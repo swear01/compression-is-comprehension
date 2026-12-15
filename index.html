@@ -498,9 +498,9 @@ const persist = () => {   // 滿了或被擋也不能害得不能打字
 };
 addEventListener('storage', e => {   // 別的分頁存了：併進來，畫面跟著更新
   if (e.key !== 'cii' && e.key !== null) return;
-  const disk = readSave(), was = lv && JSON.stringify(slot());
-  const { changed, opts } = mergeSave(disk, false);
-  synced = disk;
+  const was = lv && JSON.stringify(save.levels[lv.id]);   // 不用 slot()：它會先建一筆空的，被當成這個分頁改過
+  const { changed, opts } = mergeSave(readSave(), false);
+  synced = readSave();   // 另外讀一份：併進 save 的物件不能和 synced 共用，不然改了 save 會以為沒改
   if (opts) { applyOpts(); applyLang(); }
   if (!changed.length && !opts) return;
   if (current === 'chapters') renderChapters();
