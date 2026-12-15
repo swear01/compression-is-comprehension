@@ -37,6 +37,9 @@ class Pure(unittest.TestCase):
         self.assertEqual(len(flatten([0] * 100, 10)), 11)   # 超過 cap 就停，讓呼叫的人報長度不對
         for bad in (5, [1, 'a'], [1.5], [True]):
             with self.assertRaises(GameError): flatten(bad, 99)
+        loop = []; loop.append(loop)   # 自己包含自己：要報錯，不能卡住
+        with self.assertRaises(GameError): flatten(loop, 99)
+        with self.assertRaises(GameError): flatten([loop, 1], 99)
 
     def test_psnr_gray(self):
         a = bytes([100] * 16); b = bytes([101] * 16)   # MSE = 1

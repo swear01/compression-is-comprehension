@@ -785,6 +785,7 @@ function renderCase() {
     b.onclick = () => { caseIx = k; renderCase(); }; nav.append(b);
   });
   renderOutput();
+  if (lv.image) renderSizes();   // psnr、maxerr 是每一筆各自的，換筆時要跟著換
 }
 
 function renderEditor() {

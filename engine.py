@@ -331,10 +331,13 @@ def load_target(s): return zlib.decompress(base64.b64decode(s))
 def flatten(v, cap):
     """多層的 list（或 tuple）攤平成整數的 list，最多 cap 個值（超過就不再收，由呼叫的人報長度不對）。"""
     if not isinstance(v, (list, tuple)): raise GameError(tr('img 要是整數的 list（可以多層）', 'img must be a list of integers (nesting is fine)'))
-    out = []; stack = [iter(v)]
+    out = []; stack = [iter(v)]; opened = 0
     while stack:
         for x in stack[-1]:
-            if isinstance(x, (list, tuple)): stack.append(iter(x)); break
+            if isinstance(x, (list, tuple)):
+                opened += 1   # 自己包含自己的 list 會一直往下走，永遠碰不到整數：開了太多層 list 就停
+                if opened > 4 * cap + 16: raise GameError(tr('img 裡的 list 太多層（或是自己包含自己）', 'img has too many nested lists (or contains itself)'))
+                stack.append(iter(x)); break
             if type(x) is not int: raise GameError(tr(f'img 裡只能放整數，有一個是 {x!r}', f'img may hold only integers, found {x!r}'))
             out.append(x)
             if len(out) > cap: return out
