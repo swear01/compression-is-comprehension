@@ -96,6 +96,7 @@ const Sound = (() => {
     const p = SONGS[key] ?? SONGS.title, t = now();
     const out = C.createGain(); out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(1, t + 3); out.connect(mBus);
     const lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = p.cut; lp.Q.value = .5; lp.connect(out);
+    send(out, .6, true);   // 殘響從這首的總音量後面接出去：停掉這首時殘響也跟著停
     const s = { key, p, out, lp, nodes: [], next: t + .1, ci: Math.floor(Math.random() * 4), noteT: t + 2, staticT: t + 8 + Math.random() * 15 };
     // 船內：反應爐的低鳴和維生系統的風扇，從頭到尾都在
     const h1 = C.createOscillator(), h2 = C.createOscillator(), hg = C.createGain(); h1.frequency.value = 55; h2.frequency.value = 110.3;
@@ -112,7 +113,7 @@ const Sound = (() => {
       const o = C.createOscillator(), g = C.createGain(); o.type = i ? 'sawtooth' : 'triangle'; o.frequency.value = NOTE(n); o.detune.value = (Math.random() - .5) * 12;
       const v = (i ? .018 : .045) * s.p.pad;
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + dur * .4); g.gain.linearRampToValueAtTime(v * .8, t + dur * .75); g.gain.linearRampToValueAtTime(0, t + dur * 1.15);
-      o.connect(g); g.connect(s.lp); send(g, .5, true); o.start(t); o.stop(t + dur * 1.2);
+      o.connect(g); g.connect(s.lp); o.start(t); o.stop(t + dur * 1.2);
     });
   }
   function tick(s) {
@@ -130,10 +131,10 @@ const Sound = (() => {
     while (s.noteT < ahead) {   // 零星的音：密度跟著頻寬
       const n = PENTA[Math.floor(Math.random() * PENTA.length)] + (Math.random() < .25 ? 12 : 0);
       const o = C.createOscillator(), g = C.createGain(); o.frequency.value = NOTE(n);
-      env(g, s.noteT, .01, .04, 0, 3 + 6 / p.dens); o.connect(g); g.connect(s.lp); send(g, .8, true); o.start(s.noteT); o.stop(s.noteT + 10);
+      env(g, s.noteT, .01, .04, 0, 3 + 6 / p.dens); o.connect(g); g.connect(s.lp); o.start(s.noteT); o.stop(s.noteT + 10);
       if (p.blips && Math.random() < .5) {   // 標題：遠處零星的通訊嗶聲
         const t = s.noteT + 2 + Math.random() * 4, f = 900 + Math.floor(Math.random() * 6) * 150;
-        for (let k = 0, m = 1 + Math.floor(Math.random() * 4); k < m; k++) tone(f, t + k * .09, { a: .003, hold: .03, r: .01, v: .01, to: s.out, wet: .6 });
+        for (let k = 0, m = 1 + Math.floor(Math.random() * 4); k < m; k++) tone(f, t + k * .09, { a: .003, hold: .03, r: .01, v: .01, to: s.out });
       }
       s.noteT += (60 / p.dens) * (.5 + Math.random());
     }
@@ -148,7 +149,7 @@ const Sound = (() => {
       const o = C.createOscillator(), g = C.createGain(), f0 = 4000 + Math.random() * 3000, d = 1.2 + Math.random() * 1.5;
       o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(300 + Math.random() * 300, t + d);
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.012, t + .1); g.gain.exponentialRampToValueAtTime(1e-4, t + d);
-      o.connect(g); g.connect(to); send(g, .7, true); o.start(t); o.stop(t + d + .05);
+      o.connect(g); g.connect(to); o.start(t); o.stop(t + d + .05);
       burst(t, { f: f0 * .7, q: 1, d: .3, v: .015, to });
     } else {   // 嘶聲：一陣雜訊湧上來，抖幾下，又退掉
       const n = noise(), b = C.createBiquadFilter(), g = C.createGain(), d = 1.5 + Math.random() * 2.5;
@@ -208,13 +209,13 @@ const Sound = (() => {
       start(bits, secs, clearAt) {   // clearAt：第幾秒雜訊褪掉
         this.stop(); if (!C || C.state !== 'running' || !opts.music) return;
         const t0 = now() + .2, out = C.createGain(), sig = C.createGain(), nz = C.createGain();
-        out.connect(mBus); sig.connect(out); nz.connect(out);
+        out.connect(mBus); send(out, .25, true); sig.connect(out); nz.connect(out);   // 殘響接在 out 後面，停的時候一起靜掉
         out.gain.setValueAtTime(1, t0); out.gain.setValueAtTime(1, t0 + secs - 3); out.gain.linearRampToValueAtTime(0, t0 + secs);
         nz.gain.setValueAtTime(0, t0); nz.gain.linearRampToValueAtTime(.12, t0 + 1.5); nz.gain.setValueAtTime(.12, t0 + clearAt - 1); nz.gain.linearRampToValueAtTime(0, t0 + clearAt + .5);
         sig.gain.setValueAtTime(.12, t0); sig.gain.setValueAtTime(.12, t0 + clearAt - 1); sig.gain.linearRampToValueAtTime(1, t0 + clearAt + .5);
         const n = noise(), nb = C.createBiquadFilter(); nb.type = 'bandpass'; nb.frequency.value = 900; nb.Q.value = .4; n.connect(nb); nb.connect(nz); n.start(t0); n.stop(t0 + secs + .1);
         for (let t = t0 + .5; t < t0 + secs - 1;) {
-          for (const b of bits) { tone(660, t, { a: .004, hold: b === '1' ? .17 : .05, r: .01, v: .14, to: sig, wet: .25 }); t += b === '1' ? .26 : .14; }
+          for (const b of bits) { tone(660, t, { a: .004, hold: b === '1' ? .17 : .05, r: .01, v: .14, to: sig }); t += b === '1' ? .26 : .14; }
           t += 1.2;
         }
         cur = { out, n };
