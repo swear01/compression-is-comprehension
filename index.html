@@ -1376,7 +1376,7 @@ const song = (() => {
     for (const n of notes) {
       const o = ac.createOscillator(), v = ac.createGain(), a = s + n.at, e = a + n.d * BEAT + .35;
       o.type = 'triangle'; o.frequency.value = HZ[n.p - 1];
-      v.gain.setValueAtTime(0, a); v.gain.linearRampToValueAtTime(.18 * save.opts.music ** 2, a + .01);   // 跟著設定頁的音樂音量 v.gain.exponentialRampToValueAtTime(.001, e);
+      v.gain.setValueAtTime(0, a); v.gain.linearRampToValueAtTime(.18 * save.opts.music ** 2, a + .01); v.gain.exponentialRampToValueAtTime(.001, e);   // 音量跟著設定頁的音樂
       o.connect(v).connect(ac.destination); o.start(a); o.stop(e + .05);
     }
   }
