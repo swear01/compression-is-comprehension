@@ -1026,9 +1026,12 @@ function startWorker() {
     if (pending) { const p = pending; pending = null; if (p === lv) run(); }
   };
 }
+const SHOW_AFTER = 500;   // 跑超過 0.5 秒才出現轉圈和 stop，短的題目畫面不閃
 function runningMsg() {   // 執行中：轉圈加秒數；worker 還在載 Python 時說在載入
   if (!job || job.L !== lv) return;
-  const msg = $('msg'), sec = ((performance.now() - job.t0) / 1000).toFixed(1);
+  const ms = performance.now() - job.t0; if (ms < SHOW_AFTER) return;
+  if (!job.shown) { job.shown = true; $('run').textContent = 'stop'; $('run').classList.add('stop'); }
+  const msg = $('msg'), sec = (ms / 1000).toFixed(1);
   msg.className = 'run'; msg.innerHTML = `${SPIN}${workerReady ? t('running') : t('loadingPy')}　${sec} s`;
 }
 function runIdle() { $('run').textContent = 'run'; $('run').classList.remove('stop'); }
@@ -1037,7 +1040,7 @@ function stopRun() {   // 停止：收掉 worker（Python 停不下來，只能�
   clearInterval(job.tick); job = null; pending = null; worker?.terminate(); startWorker(); runIdle();
   $('msg').className = 'bad'; $('msg').textContent = t('stopped');
 }
-const busy = () => !!job;
+const busy = () => !!job?.shown;   // run 鍵已經變成 stop
 function run() {
   if (!lv || (!judge && !worker)) return;
   if (job) {   // 已經在跑：剛開始跑的就排在後面；跑超過一秒的是舊程式，直接停掉換新的
@@ -1054,8 +1057,7 @@ function run() {
   }
   job = { id:++jobId, L, s, t0:performance.now() };
   worker.postMessage({ id:job.id, args });
-  $('run').textContent = 'stop'; $('run').classList.add('stop');
-  runningMsg(); job.tick = setInterval(runningMsg, 100);
+  job.tick = setInterval(runningMsg, 100);
 }
 function finish({ L, s }, out, err) {
   const here = L === lv;
