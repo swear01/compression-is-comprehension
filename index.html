@@ -980,35 +980,60 @@ function renderResult() {
   else { msg.className = 'bad'; msg.textContent = (lv.holes ? r.stage === 'decoder' && r.line ? easyLine(r.line) : '' : r.line ? `${r.line}: ` : '') + r.error; }
 }
 const drawing = (() => {
-  const cv = $('draw'), g = cv.getContext('2d'), SECS = 24;
-  let pts, circles, o, u = 1, raf, t0;
+  // 兩段：先「對焦」，圓一個一個加上去（2 → 全部），整張圖從一個橢圓慢慢變清楚；再用全部的圓讓筆尖描一遍
+  const cv = $('draw'), g = cv.getContext('2d'), FOCUS = 9, TRACE = 16;
+  let pts, circles, byFreq, o, u = 1, raf, t0, ax, ay, added, m;
+  const box = () => { const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]); return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]; };
+  function addUpTo(want) {   // 每個點累加前 want 個圓（依頻率由低到高），只加還沒加過的，整段對焦總共只算一次
+    const n = pts.length;
+    for (; added < want; added++) {
+      const [f, r, a] = byFreq[added];
+      for (let i = 0; i < n; i++) { const q = 2 * Math.PI * (f * i + a) / n; ax[i] += r * Math.cos(q); ay[i] += r * Math.sin(q); }
+    }
+  }
   function paint() {
     const w = cv.clientWidth, h = cv.clientHeight, d = devicePixelRatio;
     if (!pts || !w) return;
     if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
-    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const [x0, x1, y0, y1] = box();
     const k = Math.min(w / (x1 - x0), h / (y1 - y0)) * .9, css = getComputedStyle(document.documentElement), color = v => css.getPropertyValue(v);
     g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+    const n = pts.length, ux = (u * (FOCUS + TRACE) - FOCUS) / TRACE;   // ux < 0：還在對焦；0..1：描線
+    if (u < 1) {   // 左下角：現在用了幾個圓
+      g.font = '13px ui-monospace, monospace'; g.fillStyle = color('--dim');
+      g.fillText(`${ux < 0 ? m : circles.length} ${save.opts.lang === 'en' ? 'circles' : '個圓'}`, 14, h - 14);
+    }
     g.translate(w / 2 - k * (x0 + x1) / 2, h / 2 - k * (y0 + y1) / 2); g.scale(k, k);
-    const n = pts.length, t = u * n;
+    g.lineJoin = 'round';
+    if (ux < 0) {   // 對焦：整條線用目前的圓畫出來
+      g.lineWidth = 2 / k; g.strokeStyle = color('--gold'); g.beginPath();
+      for (let i = 0; i < n; i++) g.lineTo(ax[i], ay[i]);
+      g.closePath(); g.stroke(); return;
+    }
+    const t = ux * n;
     let [x, y] = o;
     if (u < 1) {
+      g.lineWidth = 1.5 / k; g.strokeStyle = color('--gold'); g.globalAlpha = .18;   // 對焦好的圖淡淡留著，筆尖在上面描
+      g.beginPath(); for (const p of pts) g.lineTo(...p); g.closePath(); g.stroke();
       const arm = new Path2D(); arm.moveTo(x, y);
       g.lineWidth = 1 / k; g.strokeStyle = color('--line');
       for (const [f, r, a] of circles) {
         g.globalAlpha = Math.min(.5, r / 120);   // 圓圈只當背景：大圓淡，小圓更淡，疊在筆尖也不搶線
-        g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.stroke();
+        if (r * k > .5) { g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.stroke(); }   // 畫面上不到半個像素的圓不畫
         const q = 2 * Math.PI * (f * t + a) / n; x += r * Math.cos(q); y += r * Math.sin(q); arm.lineTo(x, y);
       }
       g.globalAlpha = .6; g.strokeStyle = color('--dim'); g.stroke(arm); g.globalAlpha = 1;
     }
-    g.lineWidth = 2 / k; g.lineJoin = 'round'; g.strokeStyle = color('--gold'); g.beginPath();
+    g.lineWidth = 2 / k; g.strokeStyle = color('--gold'); g.beginPath();
     for (let i = 0; i < Math.min(n, Math.floor(t) + 1); i++) g.lineTo(...pts[i]);
     if (u < 1) g.lineTo(x, y); else g.closePath();
     g.stroke();
   }
   function frame(now) {
-    t0 ??= now; u = Math.min(1, (now - t0) / (SECS * 1000)); paint();
+    t0 ??= now; u = Math.min(1, (now - t0) / ((FOCUS + TRACE) * 1000));
+    const v = u * (FOCUS + TRACE) / FOCUS;
+    if (v < 1) { m = Math.min(byFreq.length, Math.round(2 * (byFreq.length / 2) ** (v * v))); addUpTo(m); }   // 圓的數目指數成長，開頭慢一點，看得到橢圓長成人形
+    paint();
     if (u < 1) raf = requestAnimationFrame(frame); else $('msg').style.visibility = '';   // 畫完才說結尾那句
   }
   new ResizeObserver(paint).observe(cv);
@@ -1016,7 +1041,8 @@ const drawing = (() => {
     start(L, out) {
       const at = new Map(L.sym.map((c, i) => [c, i])), v = [...out].map(c => at.get(c));
       pts = Array.from({ length: v.length / 2 }, (_, i) => [v[2 * i], v[2 * i + 1]]);
-      o = L.draw.o; circles = [...L.draw.k].sort((a, b) => b[1] - a[1]);   // 大圓疊在下面
+      o = L.draw.o; byFreq = L.draw.k; circles = [...L.draw.k].sort((a, b) => b[1] - a[1]);   // 描線時大圓疊在下面
+      ax = new Float64Array(pts.length).fill(o[0]); ay = new Float64Array(pts.length).fill(o[1]); added = 0; m = 0;
       cv.setAttribute('aria-label', L.draw[save.opts.lang]);
       cancelAnimationFrame(raf); t0 = undefined;
       if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { u = 0; raf = requestAnimationFrame(frame); $('msg').style.visibility = 'hidden'; }
