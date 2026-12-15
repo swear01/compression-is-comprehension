@@ -1,11 +1,11 @@
 // 聲音：全部由程式即時合成，沒有音檔。
 // 原則：太空是空的，聲音也大多是空的。背景只有船內的低鳴和很少的音；越遠（頻寬越小、陽光越少）音越少、越暗。
 // 音效是「通訊」：送出、收到、對不上。失敗音短、低、軟，這個遊戲會一直失敗。
-// 對外：Sound.init(opts)、Sound.unlock()、Sound.music(key)、Sound.duck(on)、Sound.muffle(on)、Sound.sfx(name, arg)、
+// 對外：Sound.init(opts)、Sound.unlock()、Sound.music(key)、Sound.duck(on)、Sound.muffle(on)、Sound.sfx(name, arg)、Sound.story(kind)、
 //       Sound.setVolume()、Sound.fourier.start/set/end/stop、Sound.beacon.start/stop
 const Sound = (() => {
   const AC = window.AudioContext || window.webkitAudioContext;
-  let C = null, opts = { music:.7, sfx:.7 }, master, mBus, sBus, duckG, muffleF, revM, revS, noiseBuf, want = null, song = null;
+  let C = null, opts = { music:.7, sfx:.7 }, master, mBus, sBus, stBus, duckG, muffleF, ducked = false, held = 0, revM, revS, noiseBuf, want = null, song = null;
   const NOTE = n => 440 * 2 ** ((n - 69) / 12);
   const now = () => C.currentTime;
 
@@ -19,6 +19,7 @@ const Sound = (() => {
     mBus = C.createGain(); sBus = C.createGain(); duckG = C.createGain();
     muffleF = C.createBiquadFilter(); muffleF.type = 'lowpass'; muffleF.frequency.value = 20000;
     mBus.connect(duckG); duckG.connect(muffleF); muffleF.connect(master); sBus.connect(master);
+    stBus = C.createGain(); stBus.connect(muffleF);   // 劇情題自己的聲音（2-23 琴聲）：跟音樂音量走，但不被「寫程式時退後」壓小
     // 殘響：自己生成的衰減雜訊，3 秒。音樂和音效各一個，殘響也跟著各自的音量、退後、暫停
     const len = C.sampleRate * 3, ir = C.createBuffer(2, len, C.sampleRate);
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3; }
@@ -29,6 +30,7 @@ const Sound = (() => {
     if (!C) return;
     mBus.gain.setTargetAtTime(opts.music ** 2, now(), .05);   // 平方：滑到一半聽起來是一半
     sBus.gain.setTargetAtTime(opts.sfx ** 2, now(), .05);
+    stBus.gain.setTargetAtTime(opts.music ** 2, now(), .05);
   }
   function noise() {
     if (!noiseBuf) { noiseBuf = C.createBuffer(1, C.sampleRate * 2, C.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
@@ -72,8 +74,8 @@ const Sound = (() => {
     run: t => { burst(t, { f: 2500, q: 2, d: .006, v: .4 }); tone(1180, t + .012, { a: .004, hold: .06, r: .05, v: .06 }); },   // 繼電器加一聲短的載波：按下發送
     pass: t => { tone(NOTE(81), t, { type: 'triangle', r: .25, v: .14, wet: .3 }); tone(NOTE(88), t + .11, { type: 'triangle', r: .6, v: .16, wet: .4 }); },   // 對方回了「收到」
     stars: (t, n) => { const ns = [76, 81, 88]; for (let i = 0; i < n; i++) bell(NOTE(ns[i]), t + i * .22, .15); if (n === 3) chord(t + .7, [64, 69, 76, 83], 2, .04); },
-    wrong: t => { tone(208, t, { a: .008, hold: .04, r: .12, v: .2 }); tone(185, t + .13, { a: .008, hold: .04, r: .12, v: .2 }); },   // 訊號沒對上
-    error: t => burst(t, { f: 700, q: .7, d: .08, v: .3, type: 'lowpass' }),   // 悶悶的雜訊
+    wrong: t => { tone(208, t, { a: .008, hold: .04, r: .12, v: .1 }); tone(185, t + .13, { a: .008, hold: .04, r: .12, v: .1 }); },   // 訊號沒對上
+    error: t => burst(t, { f: 700, q: .7, d: .08, v: .15, type: 'lowpass' }),   // 悶悶的雜訊
     quindar: t => tone(2525, t, { a: .005, hold: .24, r: .01, v: .035 }),   // 阿波羅任務的通話音：船長要說話了
     unlock: t => { [0, .32, .64].forEach(d => tone(1250, t + d, { a: .005, hold: .12, r: .02, v: .035 })); chord(t + .9, [62, 69, 74, 76], 2.5, .04); },
   };
@@ -176,7 +178,21 @@ const Sound = (() => {
     if (song) { stopSong(song); song = null; }
     if (key != null) song = startSong(key);
   }
-  function duck(on) { if (C) duckG.gain.setTargetAtTime(on ? .5 : 1, now(), .4); }   // 寫程式的時候音樂退後一點
+  // 寫程式的時候音樂退後一點；劇情動畫自己在出聲時（1-12 的圓、2-23 琴聲、2-24 提示音）背景音樂幾乎讓開，結束後回到原本的大小
+  function applyDuck() { if (C) duckG.gain.setTargetAtTime(held ? .12 : ducked ? .5 : 1, now(), held ? .3 : 1.2); }
+  function duck(on) { ducked = on; applyDuck(); }
+  function hold(on) { held = Math.max(0, held + (on ? 1 : -1)); applyDuck(); }
+  // 給劇情題用：同一個 AudioContext，接在音樂（或音效）的音量後面，設定頁、靜音、暫停選單都管得到
+  function story(kind = 'music') {
+    if (!C) return null;
+    const out = C.createGain(); out.connect(kind === 'sfx' ? sBus : stBus); hold(true);
+    let done = false;
+    return { ac: C, out, close() {
+      if (done) return; done = true; hold(false);
+      out.gain.cancelScheduledValues(now()); out.gain.setValueAtTime(out.gain.value, now()); out.gain.linearRampToValueAtTime(0, now() + .08);
+      setTimeout(() => out.disconnect(), 150);
+    } };
+  }
   function muffle(on) { if (C) muffleF.frequency.setTargetAtTime(on ? 500 : 20000, now(), .15); }   // 暫停選單：像隔了一道門
 
   // ---------- 1-12：傅立葉的圓變成聲音 ----------
@@ -189,9 +205,8 @@ const Sound = (() => {
         this.stop(); if (!C || C.state !== 'running' || !opts.music) return;
         amps = byFreq.map(([f, r]) => [Math.abs(f), r]); total = amps.reduce((s, [k, r]) => s + (k && k <= MAXK ? r : 0), 0) || 1;
         g = C.createGain(); g.gain.setValueAtTime(0, now()); g.gain.linearRampToValueAtTime(1, now() + 1); g.connect(mBus); send(g, .35, true);
-        os = []; gs = [];
+        os = []; gs = []; hold(true);
         for (let k = 1; k <= MAXK; k++) { const o = C.createOscillator(), gg = C.createGain(); o.frequency.value = BASE * k; gg.gain.value = 0; o.connect(gg); gg.connect(g); o.start(); os.push(o); gs.push(gg); }
-        duck(false);
       },
       set(m) {   // 用了前 m 個圓（依頻率由低到高）
         if (!g) return; const a = new Array(MAXK + 1).fill(0);
@@ -200,7 +215,7 @@ const Sound = (() => {
       },
       end() { this.stop(4); },   // 畫完：慢慢淡掉
       stop(fade = .4) {
-        if (!g) return; const gg = g, o = os; g = null;
+        if (!g) return; const gg = g, o = os; g = null; hold(false);
         gg.gain.cancelScheduledValues(now()); gg.gain.setValueAtTime(gg.gain.value, now()); gg.gain.linearRampToValueAtTime(0, now() + fade);
         setTimeout(() => { o.forEach(x => x.stop()); gg.disconnect(); }, fade * 1000 + 200);
       },
@@ -241,6 +256,6 @@ const Sound = (() => {
       if (!AC) return;
       try { if (!C) build(); if (C.state !== 'running') C.resume().then(() => music(want)); else music(want); } catch {}
     },
-    music, duck, muffle, sfx, fourier, beacon,
+    music, duck, muffle, sfx, fourier, beacon, story,
   };
 })();
