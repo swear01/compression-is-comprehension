@@ -2020,7 +2020,6 @@ for k in range(700):
         p.append(v >> (w - 1 - i) & 1)
 Q = [0, 0, 0, 2, 8, 5, 4, 2, 2, 4]
 R = [0, 5, 1, 9, 12, 14, 15, 18, 19, 20, 3, 8, 13, 16, 21, 2, 4, 7, 25, 6, 11, 22, 23, 10, 17, 24, 26]
-mode = "huffman(Q, R)"
 pr = [0] * 27
 cd = [0] * 27
 ln = [0] * 27
@@ -2050,18 +2049,8 @@ for d in data:
                 n += 1
             rice(p, n, 1)
             for x in range(n, len(word)):
-                if mode == "huffman(Q, R)":
-                    put(p, cd[word[x]], ln[word[x]])
-                elif mode == "R[read(5)]":
-                    put(p, pr[word[x]], 5)
-                else:
-                    rice(p, pr[word[x]], 2)
-            if mode == "huffman(Q, R)":
-                put(p, cd[0], ln[0])
-            elif mode == "R[read(5)]":
-                put(p, pr[0], 5)
-            else:
-                rice(p, pr[0], 2)
+                put(p, cd[word[x]], ln[word[x]])
+            put(p, cd[0], ln[0])
             prev = word
             word = []
         else:
@@ -2242,7 +2231,6 @@ data.append(0)
         p.append(v >> (w - 1 - i) & 1)
 Q = [0, 0, 0, 2, 7, 3, 9, 5, 4, 4, 15, 2]
 R = [1, 39, 35, 42, 47, 48, 50, 51, 52, 38, 43, 45, 4, 37, 40, 41, 46, 49, 53, 55, 57, 3, 25, 33, 36, 44, 0, 24, 32, 54, 18, 19, 20, 21, 9, 13, 15, 16, 17, 22, 23, 26, 27, 28, 29, 30, 31, 34, 56, 5, 8]
-mode = "huffman(Q, R)"
 pr = [0] * 64
 cd = [0] * 64
 ln = [0] * 64
@@ -2261,12 +2249,7 @@ def rice(p, v, k):
     p.append(0)
     put(p, v % (1 << k), k)
 def letter(p, s):
-    if mode == "huffman(Q, R)":
-        put(p, cd[s], ln[s])
-    elif mode == "R[read(6)]":
-        put(p, pr[s], 6)
-    else:
-        put(p, s, 6)
+    put(p, cd[s], ln[s])
 pack = [[]]
 for d in data:
     p = []
@@ -2396,24 +2379,12 @@ def rd(d, ps, w):
         v = v * 2 + d[ps[0]]
         ps[0] += 1
     return v
-def gam(p, v):
-    z = 0
-    while (v >> (z + 1)) > 0:
-        z += 1
-    for i in range(z):
-        p.append(0)
-    p.append(1)
-    put(p, v - (1 << z), z)
 def rice(p, v, k):
     for i in range(v >> k):
         p.append(1)
     p.append(0)
     put(p, v % (1 << k), k)
-ml = "rice(2) + 3"
-lit = "huffman(Q, R)"
 cap = 400
-if ml == "read(5) + 3":
-    cap = 34
 maxd = 1 << 10
 pack = [[]]
 for d in data:
@@ -2488,20 +2459,12 @@ for d in data:
                 tr += 1
         if best >= 3:
             p.append(1)
-            if ml == "gamma() + 2":
-                gam(p, best - 2)
-            elif ml == "rice(2) + 3":
-                rice(p, best - 3, 2)
-            else:
-                put(p, best - 3, 5)
+            rice(p, best - 3, 2)
             put(p, bd - 1, 10)
             i += best
         else:
             p.append(0)
-            if lit == "huffman(Q, R)":
-                put(p, cd[t[i]], ln[t[i]])
-            else:
-                put(p, t[i], 7)
+            put(p, cd[t[i]], ln[t[i]])
             i += 1
     pack.append(p)
 ` },
@@ -3009,8 +2972,8 @@ for i in range(12288):
       { answer:`a = img[i - 2] // 85 if i % 128 > 1 else 0
 ` },
     ],
-    dec:`#zh 報紙上有我們，很小一塊。
-#en we made the paper. A small corner.
+    dec:`#zh 船長把這一角剪下來了。
+#en the captain cut this corner out.
 c = [0] * 66
 s = []
 for i in range(read(8)):
@@ -4240,24 +4203,15 @@ for p in range(3):
     e = Q[2 * (p > 0) + 1]
     g = 300 * (p > 0)
     R = [0] * (n * n)
-    md = 0
     for by in range(0, n, 8):
         for bx in range(0, n, 8):
-            A = []
-            for k in range(16):
-                A.append(R[(by - 1) * n + min(bx + k, n - 1)] if by else 128)
-            L = []
-            for k in range(8):
-                L.append(R[(by + k) * n + bx - 1] if bx else 128)
-            cr = R[(by - 1) * n + bx - 1] if bx and by else 128
-            if 0:
-                md = (md + 1 + 2 * bit(g + 6) + bit(g + 7)) % 5
             s = 8
             for k in range(8):
-                s += A[k] + L[k]
+                s += R[(by - 1) * n + bx + k] if by else 128
+                s += R[(by + k) * n + bx - 1] if bx else 128
             s = s >> 4
             F = [0] * 64
-            if bit(g + 20 + (md > 0)):
+            if bit(g + 20):
                 k = 0
                 while k < 64:
                     if bit(g + 30 + k):
@@ -4278,20 +4232,7 @@ for p in range(3):
                             G[v * 8 + x] += T[u * 8 + x] * f
             for y in range(8):
                 for x in range(8):
-                    if md == 0:
-                        q = s
-                    elif md == 1:
-                        q = A[x]
-                    elif md == 2:
-                        q = L[y]
-                    elif md == 3:
-                        q = A[x + y + 1]
-                    elif x > y:
-                        q = A[x - y - 1]
-                    elif x < y:
-                        q = L[y - x - 1]
-                    else:
-                        q = cr
+                    q = s
                     {0}
                     R[(by + y) * n + bx + x] = min(255, max(0, q + (t >> 26)))
     P.append(R)
