@@ -65,6 +65,16 @@ class SmallWork(unittest.TestCase):
         self.assertEqual(g['n'], [1])
 
 
+class Review(unittest.TestCase):
+    def test_negative_power(self):   # 2 ** -1 是小數，照樣能算
+        self.assertEqual(engine._exec('x = 2 ** -1\ny = int(x)', {}, 100)[0]['y'], 0)
+
+    def test_eq_different_length_is_cheap(self):   # 長度不同的 == 不用走過整份，也不收
+        import time
+        t = time.time(); n = steps(setup(100000) + 'for i in range(500):\n    z = x == []')
+        self.assertLess(time.time() - t, 0.5); self.assertLess(n - steps(setup(100000)), 1100)
+
+
 class Bytecode(unittest.TestCase):
     def test_no_uncharged_opcode(self):   # 插樁之後不能再有直接的 BINARY_OP、COMPARE_OP、CONTAINS_OP……
         src = 'a = 1\nb = [1, 2]\nc = -a < a + 1 <= 9 and 2 in b and a is not b\ndef f(x):\n    x += 1\n    b[0] -= x\n    return ~x if x != 3 else -1\n'

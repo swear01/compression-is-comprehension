@@ -162,7 +162,8 @@ UNCHARGED = {'BINARY_OP', 'COMPARE_OP', 'CONTAINS_OP', 'IS_OP', 'UNARY_NEGATIVE'
 def check_bytecode(code):
     import dis
     for ins in dis.get_instructions(code):
-        if ins.opname in UNCHARGED and not (ins.opname == 'LIST_EXTEND' and ins.argval == 1):   # [1, 2, 3] 由常數 tuple 展開，大小寫死在程式裡
+        if ins.opname in UNCHARGED and not (ins.opname == 'LIST_EXTEND' and ins.argval == 1   # [1, 2, 3] 由常數 tuple 展開，大小寫死在程式裡
+                                            or ins.opname == 'BINARY_OP' and ins.argrepr == '[]'):   # 3.14 起 x[i] 也編成 BINARY_OP
             raise AssertionError(f'uncharged opcode {ins.opname} in {code.co_name} line {ins.positions.lineno}')
     for c in code.co_consts:
         if hasattr(c, 'co_code'): check_bytecode(c)
@@ -219,7 +220,7 @@ def _exec(src, env, limit, start=0, libs=False):
             if o == 'Pow' and (b > 4096 or a.bit_length() * b > BIG): raise GameError(tr('次方太大', 'Exponent too large'), line[0])
             if o == 'LShift' and b > 1 << 16: raise GameError(tr('左移太多', 'Shift too large'), line[0])
             r = OPS[o](a, b)   # 1 << n、a * b：結果比運算元大很多時照結果算
-            steps[0] += max(a.bit_length(), b.bit_length(), r.bit_length()) // 64 + 1
+            steps[0] += max(a.bit_length(), b.bit_length(), r.bit_length() if type(r) is int else 0) // 64 + 1   # 2 ** -1 是小數
             return r
         elif o == 'Mult' and isinstance(a, (int, str, list)) and isinstance(b, (int, str, list)):   # 'A' * n、[0] * n
             n = len(a) * b if isinstance(b, int) and not isinstance(a, int) else len(b) * a if isinstance(a, int) and not isinstance(b, int) else 0
@@ -242,7 +243,9 @@ def _exec(src, env, limit, start=0, libs=False):
             if n >= 128: _charge(n // 64)
         elif o in ('In', 'NotIn'):
             if type(b) is not range: _charge(scan(b) + scan(a))   # 一個一個找（range 的 in 是直接算的）
-        elif o not in ('Is', 'IsNot'): _charge(min(scan(a), scan(b)))   # 一個一個比
+        elif o in ('Is', 'IsNot') or type(a) is not type(b): pass   # 種類不同：直接有答案（或出錯），不用比
+        elif o in ('Eq', 'NotEq') and isinstance(a, (str, list, tuple)) and len(a) != len(b): pass   # 長度不同的 ==：直接有答案
+        else: _charge(min(scan(a), scan(b)))   # 一個一個比
         return CMP[o](a, b)
 
     def _sz(x):
