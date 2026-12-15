@@ -257,6 +257,19 @@ for fn in ('ch1', 'ch2a', 'ch2b'):
 from earth import build as earth_build
 LV1.append(earth_build())   # 1-12：劇情題，不計分
 LV1[-1]['gzip'] = gz(LV1[-1]['data'])
+# ================= Chapter 3（圖片） =================
+# 資料由 ch3/gen.py 產生；星數和步數上限是 ch3/run.py 用作者解量出來的（stars/ch3.json）。
+sys.path.insert(0, W); sys.path.insert(0, SP + '/ch3')
+import engine as _engine, gen as ch3gen
+S3 = json.load(open(f'{SP}/stars/ch3.json')) if os.path.exists(f'{SP}/stars/ch3.json') else {}
+for G in ch3gen.build():
+    L = {'id': G['id'], 'name': G['name'], 'en': G['en'], 'image': G['image'], 'tol': G['tol'],
+         'stars': S3.get(G['id'], [None, None, None]), 'challenge': G.get('challenge', False)}
+    for k in ('limit', 'elimit'):
+        if k in G: L[k] = G[k]
+    if 'cases' in G: L['cases'] = [_engine.pack_target(c) for c in G['cases']]; L['shared'] = True
+    else: L['data'] = _engine.pack_target(G['data'])
+    LV3.append(L)
 # 資料的指紋：資料換了，舊的最佳成績就不算數（index.html 比對 ver）
 import hashlib
 for L in LV1 + LV2 + LV3:   # 圖片題的 data／cases 是壓縮過的像素；容許值也算進去（換了就不是同一題）。文字題的雜湊維持原樣，不然舊存檔的最佳成績會被清掉
