@@ -5,7 +5,7 @@
 //       Sound.setVolume()、Sound.fourier.start/set/end/stop、Sound.beacon.start/stop
 const Sound = (() => {
   const AC = window.AudioContext || window.webkitAudioContext;
-  let C = null, opts = { music:.7, sfx:.7 }, master, mBus, sBus, stBus, duckG, muffleF, ducked = false, held = 0, revM, revS, noiseBuf, want = null, song = null;
+  let C = null, opts = { music:.7, sfx:.7 }, master, mBus, sBus, stBus, revSt, duckG, muffleF, ducked = false, held = 0, revM, revS, noiseBuf, want = null, song = null;
   const NOTE = n => 440 * 2 ** ((n - 69) / 12);
   const now = () => C.currentTime;
 
@@ -23,7 +23,7 @@ const Sound = (() => {
     // 殘響：自己生成的衰減雜訊，3 秒。音樂和音效各一個，殘響也跟著各自的音量、退後、暫停
     const len = C.sampleRate * 3, ir = C.createBuffer(2, len, C.sampleRate);
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3; }
-    [revM, revS] = [mBus, sBus].map(bus => { const r = C.createConvolver(), rg = C.createGain(); r.buffer = ir; rg.gain.value = .45; r.connect(rg); rg.connect(bus); return r; });
+    [revM, revS, revSt] = [mBus, sBus, stBus].map(bus => { const r = C.createConvolver(), rg = C.createGain(); r.buffer = ir; rg.gain.value = .45; r.connect(rg); rg.connect(bus); return r; });
     setVolume();
   }
   function setVolume() {
@@ -204,7 +204,7 @@ const Sound = (() => {
       start(byFreq) {
         this.stop(); if (!C || C.state !== 'running' || !opts.music) return;
         amps = byFreq.map(([f, r]) => [Math.abs(f), r]); total = amps.reduce((s, [k, r]) => s + (k && k <= MAXK ? r : 0), 0) || 1;
-        g = C.createGain(); g.gain.setValueAtTime(0, now()); g.gain.linearRampToValueAtTime(1, now() + 1); g.connect(mBus); send(g, .35, true);
+        g = C.createGain(); g.gain.setValueAtTime(0, now()); g.gain.linearRampToValueAtTime(1, now() + 1); g.connect(stBus); const w = C.createGain(); w.gain.value = .35; g.connect(w); w.connect(revSt);   // 走劇情那條線：背景音樂讓開時它不跟著變小
         os = []; gs = []; hold(true);
         for (let k = 1; k <= MAXK; k++) { const o = C.createOscillator(), gg = C.createGain(); o.frequency.value = BASE * k; gg.gain.value = 0; o.connect(gg); gg.connect(g); o.start(); os.push(o); gs.push(gg); }
       },
