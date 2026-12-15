@@ -703,7 +703,7 @@ function easyRender() {
     box.dataset.k = k;
     const fit = () => { const ls = box.value.split('\n'); box.rows = ls.length + 1; box.cols = Math.max(40, ...ls.map(l => l.length + 2)); };
     fit();
-    box.oninput = () => { s.fill[k] = box.value; persist(); fit(); clearTimeout(easyTimer); easyTimer = setTimeout(easyRun, 900); };
+    box.oninput = () => { editRev++; s.fill[k] = box.value; persist(); fit(); clearTimeout(easyTimer); easyTimer = setTimeout(easyRun, 900); };
     box.onkeydown = e => codeKeys(box, e, () => { clearTimeout(easyTimer); easyRun(); });
     pre.append(m[1], box, nl);
   });
@@ -1011,7 +1011,7 @@ function showDraw(on) {
 }
 // 判定在 Web Worker 裡跑（judge-worker.js 載自己的 Pyodide），跑久了畫面不會凍住，也停得下來：停止 = 把 worker 收掉、重開一個。
 // 畫面上這份 Pyodide 只拿來即時量大小（measure）；瀏覽器開不了 worker 時才退回在這裡判定。
-let worker = null, workerReady = false, job = null, pending = null, jobId = 0;
+let worker = null, workerReady = false, job = null, pending = null, jobId = 0, editRev = 0;   // editRev：每改一次程式加一，跑完時對不上就不顯示舊結果
 const SPIN = '<span class="spin" aria-hidden="true"></span>';
 const WORKER_V = Date.now();   // 重新整理才換新的 worker 檔；按停止重開時用快取
 function startWorker() {
@@ -1019,16 +1019,23 @@ function startWorker() {
   workerReady = false;
   worker.onmessage = e => {
     if (e.data.ready) { workerReady = true; if (job) runningMsg(); return; }
-    if (e.data.fail) { worker.terminate(); worker = null; if (job) { const j = job; job = null; j.L === lv && run(); } return; }   // worker 載不起來：之後都在畫面上判定
+    if (e.data.fail) { workerFailed(); return; }
     if (!job || e.data.id !== job.id) return;
     const j = job; job = null; clearInterval(j.tick); runIdle();
     finish(j, e.data.out, e.data.err);
     if (pending) { const p = pending; pending = null; if (p === lv) run(); }
   };
+  worker.onerror = e => { e.preventDefault?.(); workerFailed(); };   // worker 檔或 importScripts 載不到：不會走到 fail 訊息
+}
+function workerFailed() {   // worker 載不起來：之後都在畫面上判定，跑到一半的那次改在畫面上重跑
+  worker?.terminate(); worker = null;
+  if (!job) return;
+  const j = job; job = null; pending = null; clearInterval(j.tick); runIdle();
+  if (j.L === lv) { if ($('msg').className === 'run') $('msg').textContent = ''; run(); }
 }
 const SHOW_AFTER = 500;   // 跑超過 0.5 秒才出現轉圈和 stop，短的題目畫面不閃
 function runningMsg() {   // 執行中：轉圈加秒數；worker 還在載 Python 時說在載入
-  if (!job || job.L !== lv) return;
+  if (!job || job.L !== lv || job.rev !== editRev) return;   // 程式已經改了：舊的那次在背後跑完就好，不蓋掉訊息
   const ms = performance.now() - job.t0; if (ms < SHOW_AFTER) return;
   if (!job.shown) { job.shown = true; $('run').textContent = 'stop'; $('run').classList.add('stop'); }
   const msg = $('msg'), sec = (ms / 1000).toFixed(1);
@@ -1052,22 +1059,24 @@ function run() {
   const args = [JSON.stringify(level), s.encoder, s.decoder, s.pack, save.opts.lang, given];
   if (!worker) {   // 沒有 worker：在畫面上判定（會凍住）
     $('msg').className = ''; $('msg').textContent = '…';
-    setTimeout(() => { let out, err; try { out = judge(...args); } catch (e) { err = String(e.message ?? e); } finish({ L, s }, out, err); }, 0);
+    const rev = editRev; setTimeout(() => { let out, err; try { out = judge(...args); } catch (e) { err = String(e.message ?? e); } finish({ L, s, rev }, out, err); }, 0);
     return;
   }
-  job = { id:++jobId, L, s, t0:performance.now() };
+  job = { id:++jobId, L, s, rev:editRev, t0:performance.now() };
   worker.postMessage({ id:job.id, args });
   job.tick = setInterval(runningMsg, 100);
 }
-function finish({ L, s }, out, err) {
-  const here = L === lv;
+function finish({ L, s, rev }, out, err) {
+  const stale = rev !== editRev;   // 跑的時候程式又改了：結果是舊程式的，不蓋掉畫面
+  if (stale && L === lv && $('msg').className === 'run') { $('msg').className = ''; $('msg').textContent = ''; }
+  const here = L === lv && !stale;
   if (err != null) {   // 判定本身出錯（例如運算式太深）也要讓玩家看到
     if (!here) return;
     last = null; renderResult(); $('msg').className = 'bad'; $('msg').textContent = err.trim().split('\n').pop(); return;
   }
   const r = JSON.parse(out);
   if (r.ok) { const size = r.program + r.pack; if (s.best == null || size < s.best) { s.best = size; persist(); } }
-  if (!here) return;   // 跑的時候換了題目：紀錄照存，畫面不動
+  if (!here) return;   // 跑的時候換了題目或改了程式：紀錄照存（那份程式真的做到了），畫面不動
   last = r;
   if (last.stage === 'program') last.stage = 'decoder';
   if (last.per) last.per = Object.fromEntries(Object.entries(last.per).map(([k, v]) => [+k, v]));
@@ -1081,7 +1090,7 @@ document.querySelectorAll('.backLevel').forEach(b => b.onclick = () => openChapt
 $('start').onclick = () => { quickMode = godMode = false; go('chapters'); };
 $('quick').onclick = () => { quickMode = true; godMode = false; go('chapters'); };
 $('god').onclick = () => { quickMode = false; godMode = true; go('chapters'); };
-$('code').addEventListener('input', () => { if (!$('code').readOnly) { slot()[tab] = $('code').value; persist(); renderGutter(); measureSoon(); } });
+$('code').addEventListener('input', () => { if (!$('code').readOnly) { editRev++; slot()[tab] = $('code').value; persist(); renderGutter(); measureSoon(); } });
 $('code').addEventListener('scroll', syncScroll);
 function codeKeys(c, e, go) {   // 寫程式的框共用：Ctrl/⌘+Enter 執行，Enter 自動縮排，Backspace 在縮排裡一次退一層
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); go(); }
