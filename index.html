@@ -458,13 +458,13 @@ const persist = () => { try { localStorage.setItem('cii', JSON.stringify(save));
 if (typeof LEVELS !== 'undefined' && typeof EASY !== 'undefined') {   // 題目檔沒載到就別動存檔，不然最佳成績會被當成換版清掉
   const OLD = ['1-1', '1-2', '1-7', '1-11', '2-1', '2-5', '2-9', '2-13', '2-17', '2-20', '2-21'];
   const all = Object.values(LEVELS).flat(), verOf = id => all.find(L => L.id === id)?.ver;
-  const ls = [...all.map(L => [L.id, L.ver]), ...EASY.map(E => [E.id, verOf(E.from), E.from])];
-  for (const [id, ver, from] of ls) {
+  const ls = [...all.map(L => [L.id, L.ver]), ...EASY.map(E => [E.id, verOf(E.from), E.from, E.qv ?? 2])];
+  for (const [id, ver, from, qv] of ls) {
     const s = save.levels[id];
     if (!s) continue;
     if (s.ver ? s.ver !== ver : OLD.includes(from ?? id)) s.best = null;
     s.ver = ver;
-    if (from && s.qv !== 2) { s.best = null; s.fill = undefined; s.qv = 2; }   // 快速體驗從填空改成自己寫核心那幾行：舊的填空和成績都不算了
+    if (from && s.qv !== qv) { s.best = null; s.fill = undefined; s.qv = qv; }   // 快速體驗從填空改成自己寫核心那幾行（qv 2），或某一題換了洞（題目自己的 qv）：舊寫的和成績都不算了
   }
   persist();
 }
@@ -661,7 +661,7 @@ const STEP_LIMIT = 5_000_000;   // 和 engine.py 一樣：decode 全部筆數的
 const caseData = k => isMulti() ? lv.cases[k] : lv.data;
 const OLD_ENC = { '0-7':'pack = []\nfor c in data:\n    for k in range(5):\n        pack.append((c >> (4 - k)) & 1)\n' };   // 沒記 encGiven 的舊存檔裡，題目當時給的 encoder
 const slot = () => {   // 有的題目先給好 encoder
-  const s = (save.levels[lv.id] ||= { encoder:lv.holes ? '' : lv.enc ?? '', decoder:'', pack:'', best:null, ver:lv.ver, encGiven:lv.enc, ...(lv.holes && { qv:2 }) });   // 快速體驗的新存檔一開始就標成新格式，重新整理才不會被當成舊的填空清掉
+  const s = (save.levels[lv.id] ||= { encoder:lv.holes ? '' : lv.enc ?? '', decoder:'', pack:'', best:null, ver:lv.ver, encGiven:lv.enc, ...(lv.holes && { qv:lv.qv ?? 2 }) });   // 快速體驗的新存檔一開始就標成新格式，重新整理才不會被當成舊的填空清掉
   if (!lv.holes && lv.enc && s.encGiven !== lv.enc) {   // 題目給的 encoder 改版了：玩家沒動過就換成新版，改過的不碰
     if (s.encoder === (s.encGiven ?? OLD_ENC[lv.id])) s.encoder = lv.enc;
     s.encGiven = lv.enc;
