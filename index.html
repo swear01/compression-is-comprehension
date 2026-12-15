@@ -201,6 +201,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 /* 1-12、2-23 劇情題：不用寫程式也沒有目標，左欄和 encoder 收起來，圖畫在中間 */
 #game.story :is(.left, #stars, .right > h2:nth-of-type(2), [data-tab=encoder]) { display:none; }
 #game.story .mid { grid-column:1 / 3; }
+#saveWarn { position:fixed; left:0; right:0; top:0; z-index:9; padding:calc(8 * var(--u)) calc(16 * var(--u)); background:var(--bad); color:var(--bg); text-align:center; }
 #draw { flex:1; min-height:0; width:100%; }
 #draw[hidden] { display:none; }
 #pause { background:var(--bg); color:var(--fg); border:1px solid var(--line); padding:calc(24 * var(--u)); }
@@ -210,6 +211,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 </style>
 </head>
 <body>
+<div id="saveWarn" role="alert" hidden></div>
 
 <div id="title" class="screen">
   <canvas id="bg" aria-hidden="true"></canvas>
@@ -399,7 +401,7 @@ const STR = {
     wipe:'Erase', wiped:'Erased', cancel:'Cancel', wipeTitle:'Erase everything?',
     wipeBody:'Every star, every best score, and every encoder, decoder and pack you have written will be deleted. This cannot be undone.', small:'S', medium:'M', large:'L', on:'On', off:'Off',
     code:'Program', running:'Running', loadingPy:'Loading Python', stopped:'Stopped', soon:'Coming soon', challenge:'Challenge',
-    correct:'Output correct', shared:'S', symbols:'symbols', needStars:'Unlocks at {n} ★. You have {have}.', needChapter:'Unlocks when every level of chapter {n} is cleared.', needLevel:'Unlocks when you clear “{n}”.', needClear:'Unlocks at ✓ {n}. You have ✓ {have}.', needCh:'Opens at ✓ {n} (✓ {have} so far)',
+    saveFail:'Progress is NOT being saved: browser storage is full or blocked. Clearing old levels in Settings frees space.', correct:'Output correct', shared:'S', symbols:'symbols', needStars:'Unlocks at {n} ★. You have {have}.', needChapter:'Unlocks when every level of chapter {n} is cleared.', needLevel:'Unlocks when you clear “{n}”.', needClear:'Unlocks at ✓ {n}. You have ✓ {have}.', needCh:'Opens at ✓ {n} (✓ {have} so far)',
     aboutText:`Each level gives you some data. Write a decoder that rebuilds it. Your score is the decoder's size plus the pack it reads; smaller is better.
 
 <b>Data sources</b>
@@ -419,7 +421,7 @@ Created by swear` },
     wipe:'清除', wiped:'已清除', cancel:'取消', wipeTitle:'全部清除？',
     wipeBody:'所有星星、最佳紀錄，還有你寫過的每一份 encoder、decoder、pack 都會刪掉，無法復原。', small:'小', medium:'中', large:'大', on:'開', off:'關',
     code:'程式', running:'執行中', loadingPy:'載入 Python 中', stopped:'已停止', soon:'製作中', challenge:'挑戰',
-    correct:'輸出正確', shared:'共', symbols:'個符號', needStars:'要 {n} 顆星才會打開，你現在有 {have} 顆。', needChapter:'第 {n} 章的題目全部過關就會打開。', needLevel:'過了「{n}」就會打開。', needClear:'累積 ✓ {n} 才會打開，你現在有 ✓ {have}。', needCh:'累積 ✓ {n} 後打開（現在 ✓ {have}）',
+    saveFail:'進度沒有存進去：瀏覽器的儲存空間滿了或被擋住。到設定清除進度可以騰出空間。', correct:'輸出正確', shared:'共', symbols:'個符號', needStars:'要 {n} 顆星才會打開，你現在有 {have} 顆。', needChapter:'第 {n} 章的題目全部過關就會打開。', needLevel:'過了「{n}」就會打開。', needClear:'累積 ✓ {n} 才會打開，你現在有 ✓ {have}。', needCh:'累積 ✓ {n} 後打開（現在 ✓ {have}）',
     aboutText:`每一題給一份資料。寫一支 decoder 把它還原出來；decoder 的大小加上它讀的 pack，越小越好。
 
 <b>資料來源</b>
@@ -496,7 +498,7 @@ function mergeSave(disk) {   // 把 disk（別的分頁寫的）併進 save；�
     else save.levels[id] = theirs;
   }
   let opts = false;
-  for (const k of Object.keys(dop)) if (same(save.opts[k], sop[k]) && !same(save.opts[k], dop[k])) { save.opts[k] = dop[k]; opts = true; }
+  for (const k of Object.keys(dop)) if (k !== 'guidePage' && same(save.opts[k], sop[k]) && !same(save.opts[k], dop[k])) { save.opts[k] = dop[k]; opts = true; }
   return { changed, opts };
 }
 const persist = () => {   // 滿了或被擋也不能害得不能打字
@@ -506,7 +508,8 @@ const persist = () => {   // 滿了或被擋也不能害得不能打字
     got = { ...mergeSave(readSave()), was };
     const text = JSON.stringify(save);
     localStorage.setItem('cii', text); synced = JSON.parse(text);
-  } catch {}
+    $('saveWarn').hidden = true;
+  } catch { const w = $('saveWarn'); if (w) { w.textContent = t('saveFail'); w.hidden = false; } }   // 存不進去（多半是空間滿了）：一定要讓玩家知道，不然重新整理才發現進度沒了
   if (got) try { syncedUI(got); } catch {}   // 載入途中畫面還沒準備好就算了   // 寫的時候併進來別的分頁的改動（通知還沒到）：畫面一樣要更新，之後的通知已經不會再算它有變
 };
 addEventListener('storage', e => {   // 別的分頁存了：併進來，畫面跟著更新
@@ -519,7 +522,7 @@ addEventListener('storage', e => {   // 別的分頁存了：併進來，畫面�
 function refreshChapter() { const f = document.activeElement?.textContent; openChapter(chap); [...$('chapList').querySelectorAll('button')].find(b => b.textContent === f)?.focus(); }
 function syncedUI({ changed, opts, was }) {
   if (!changed.length && !opts) return;   // 載入時也會走到這裡，那時 lv、current 都還沒宣告：沒變就先走
-  if (opts) { applyOpts(); applyLang(); Sound.setVolume(); if (lv) $('lname').textContent = levelName(lv); if (current === 'game' && !$('manual').hidden) renderGuide(); }   // 別的分頁調了音量、換了語言：題名和翻開的說明書也要換
+  if (opts) { applyOpts(); applyLang(); Sound.setVolume(); if (lv) $('lname').textContent = levelName(lv); if (current === 'game' && !$('manual').hidden) renderGuide(); if (fromGame) setBack.textContent = t('backGame'); }   // 別的分頁調了音量、換了語言：題名和翻開的說明書也要換
   if (!changed.length && !opts) return;
   if (current === 'chapters') renderChapters();
   else if (current === 'chapter' && chap) refreshChapter();
@@ -527,7 +530,7 @@ function syncedUI({ changed, opts, was }) {
   else if (current === 'guide') renderGuide();
   if (lv && (opts || JSON.stringify(save.levels[lv.id]) !== was)) {   // 開著的這題在別的分頁改過
     if (JSON.stringify(save.levels[lv.id]) !== was) { editRev++; last = null; live = null; renderResult(); }   // 程式換了：還在跑的舊結果不能蓋上來
-    if (lv.holes) easyRender(); else { renderEditor(); measureSoon(); }
+    if (lv.holes) { const k = document.activeElement?.dataset?.k; easyRender(); if (k != null) $('easyCode').querySelector(`[data-k="${k}"]`)?.focus(); } else { renderEditor(); measureSoon(); }   // 重畫框時游標留在原本那一格
   }
 }
 // 題目資料換過（ver 不同），舊的最佳成績就不算數，寫過的程式留著。
@@ -557,7 +560,7 @@ function go(id) {
   current = id; SCREENS.forEach(k => $(k).hidden = k !== id);
   if (id !== 'game') onLeaveGame.forEach(f => f());
   if (id !== 'game' && playTimer) playFrames(false);   // 影片題的播放不在背景跑
-  if (id === 'title') anim.start(); else anim.stop();
+  if (id === 'title') { anim.start(); quickMode = godMode = false; } else anim.stop();   // 回到標題就不在快速體驗裡了：標題的說明書照一般進度鎖
   if (drawer && ['title', 'chapters', 'chapter'].includes(id)) showDraw(false);   // 離開題目：1-12、2-22 的動畫和聲音一起停
   if (id === 'title' || id === 'chapters') Sound.music('title'); else if ((id === 'chapter' || id === 'game') && chap) Sound.music(chap.id);   // 設定、說明書、關於：音樂照舊
   Sound.duck(id === 'game');
@@ -1109,7 +1112,7 @@ function renderOutput() {
 // 編輯中即時算 decoder 和 pack 的大小；有 encoder 時 pack 要跑過才知道
 function measureNow() {
   if (!measure || !lv) return;
-  const s = slot(); live = JSON.parse(measure(s.decoder, s.pack, isMulti(), lv.image ? 256 : lv.sym.length, lv.id));   // 圖片題的字串一個字 8 bits
+  const s = slot(); live = JSON.parse(measure(last?.generated ?? s.decoder, s.pack, isMulti(), lv.image ? 256 : lv.sym.length, lv.id));   // 圖片題的字串一個字 8 bits
   if (s.encoder.trim() || lv.pack) live.pack = last?.pack ?? null;   // 快速體驗第三章的 pack 是題目給的，跑過才知道大小
 }
 let measureTimer;
@@ -1135,8 +1138,9 @@ function renderResult() {
   const r = last, total = r?.program != null ? r.program + r.pack : null;
   renderSizes();
   // 多筆時逐筆列出，再加總；跑到一半出錯的筆和後面的筆顯示 —
-  const rows = isMulti() ? lv.cases.map((_, k) => [k + 1, r?.caseSteps?.[k]]).concat([['total', r?.steps]]) : [['steps', r?.steps]];
-  $('stepList').innerHTML = rows.concat([['limit', lv.limit ?? STEP_LIMIT]], lv.image && !lv.pack ? [['encoder', r?.esteps], ['enc limit', encLimit()]] : []).map(([k, v]) => `<dt>${k}</dt><dd>${fmt(v)}</dd>`).join('');
+  const over = r?.over && r.stage !== 'encoder' ? `> ${fmt(lv.limit ?? STEP_LIMIT)}` : null;   // 超過上限：跑到一半停下的那一筆和合計寫「> 上限」
+  const rows = isMulti() ? lv.cases.map((_, k) => [k + 1, over && k === r.case ? over : r?.caseSteps?.[k]]).concat([['total', over ?? r?.steps]]) : [['steps', over ?? r?.steps]];
+  $('stepList').innerHTML = rows.concat([['limit', lv.limit ?? STEP_LIMIT]], lv.image && !lv.pack ? [['encoder', r?.esteps], ['enc limit', encLimit()]] : []).map(([k, v]) => `<dt>${k}</dt><dd>${typeof v === 'string' ? v : fmt(v)}</dd>`).join('');
   const ok = r?.ok ? total : null;
   $('stars').innerHTML = (lv.holes ? [] : lv.stars ?? []).map((t, i) => {
     const c = ok != null && t != null && ok <= t ? ' class="got"' : '';

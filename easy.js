@@ -1862,8 +1862,8 @@ for i in range(n):
         high = high * 2 % 4294967296 + 1
         code = code * 2 % 4294967296 + pack[q]
         q += 1
-    #zh 選 base，total = Σ T[base + s] * 24 + 1
-    #en pick base, total = Σ T[base + s] * 24 + 1
+    #zh 選 base，total = 每個 s（0 到 42）的 (T[base + s] * 24 + 1) 加起來
+    #en pick base; total = sum over s = 0..42 of (T[base + s] * 24 + 1)
     {0}
     step = (high - low + 1) // total
     v = (code - low) // step

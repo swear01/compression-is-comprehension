@@ -18,6 +18,10 @@ class GameError(Exception):
         super().__init__(msg); self.line = line
 
 
+class StepLimit(GameError):   # 超過步數：畫面的 steps 寫「> 上限」，不寫 0
+    pass
+
+
 def gamma(n): return 2 * n.bit_length() - 1
 def lg(n): return math.ceil(math.log2(n)) if n > 1 else 0
 def kind(n):
@@ -219,7 +223,7 @@ def _exec(src, env, limit, start=0, libs=False, card=None):
 
     def _t(L):
         steps[0] += 1; line[0] = L
-        if steps[0] > limit: raise GameError(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), L)
+        if steps[0] > limit: raise StepLimit(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), L)
 
     def _op(a, b, o):
         if isinstance(a, int) and isinstance(b, int):
@@ -242,7 +246,7 @@ def _exec(src, env, limit, start=0, libs=False, card=None):
 
     def _charge(n):   # 先收錢再做，免得一個很大的運算還沒停就先跑完
         steps[0] += n
-        if steps[0] > limit: raise GameError(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), line[0])
+        if steps[0] > limit: raise StepLimit(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), line[0])
 
     def _cmp(a, b, o):
         if type(a) is int and type(b) is int:
@@ -276,7 +280,7 @@ def _exec(src, env, limit, start=0, libs=False, card=None):
 
     def _tl(L, cost=1):
         steps[0] += cost
-        if steps[0] > limit: raise GameError(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), line[0])
+        if steps[0] > limit: raise StepLimit(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), line[0])
 
     env = {k: _one(v) if v is str else v for k, v in env.items()}
     g = {'__builtins__': {}, 'range': range, 'len': len, 'abs': _one(abs), 'int': _one(int), 'min': _many(min), 'max': _many(max),
@@ -543,7 +547,7 @@ def _diff_img(out, data, spec):
 def _diff(out, data):
     i = next((k for k, (a, b) in enumerate(zip(out, data)) if a != b), min(len(out), len(data)))
     msg = (tr(f'第 {i + 1} 個字開始不同', f'Differs from character {i + 1}') if i < min(len(out), len(data))
-           else tr(f'輸出 {len(out)} 個字，data 有 {len(data)} 個', f'Printed {len(out)} characters, data has {len(data)}'))
+           else tr(f'輸出 {len(out)} 個字，data 有 {len(data)} 個', f'Printed {len(out)} character{"" if len(out) == 1 else "s"}, data has {len(data)}'))
     return i, msg
 
 
@@ -614,7 +618,9 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
                     bad = next((x for x in flat if not 0 <= x <= 255), None)
                     if bad is not None: raise GameError(tr(f'img 的值要在 0–255，有一個是 {bad}', f'img values must be 0–255, found {bad}'))
             except GameError as e:
-                r['case'] = k; raise
+                r['case'] = k
+                if isinstance(e, StepLimit): r['over'] = True
+                raise
             r.setdefault('caseSteps', []).append(steps - r['steps']); r['steps'] = steps   # steps 已含前面幾筆
             if spec:
                 se, mx, n = img_error(show, data, spec['fmt'])
@@ -622,7 +628,12 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
                 if not tol_ok(L.get('tol'), se, mx, n):
                     r['case'] = k
                     r['diff'], r['error'] = _diff_img(show, data, spec)
-                    if parse_tol(L.get('tol'))[0] != 'lossless': r['error'] = tol_msg(L.get('tol'), se, mx, n)
+                    if parse_tol(L.get('tol'))[0] != 'lossless':
+                        r['error'] = tol_msg(L.get('tol'), se, mx, n)
+                        fr = spec.get('frames', 1)
+                        if fr > 1:   # 有損影片：畫面跳到誤差最大的那一幀，不是第一個有一點點不同的
+                            m = len(data) // fr
+                            r['diff'] = m * max(range(fr), key=lambda f: sum((a - b) ** 2 for a, b in zip(show[f * m:(f + 1) * m], data[f * m:(f + 1) * m])))
                     break
             else:
                 r['outputs'].append(''.join(sym[i] for i in out))

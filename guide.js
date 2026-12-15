@@ -71,7 +71,7 @@ ${FIG.screen('zh')}
 <p><b>symbols</b>：這一題用到的符號。符號表是免費的。</p>
 <p><b>encoder</b>：把 data 變成 pack 的程式。不算錢，可以不寫。</p>
 <p><b>decoder</b>：把 pack 還原成 data 的程式。要算錢，右邊的數字是每一行花了幾 bits。</p>
-<p><b>pack</b>：壓縮後的資料。可以手寫（每個字 8 bits，中文 24），也可以讓 encoder 產生 0 和 1（每個 1 bit）。</p>
+<p><b>pack</b>：壓縮後的資料。可以手寫（照 UTF-8 算，每個 byte 8 bits：英文字母 8，多數中文字 24），也可以讓 encoder 產生 0 和 1（每個 1 bit）。</p>
 <p><b>size</b> 是 decoder 加 pack，也就是你的分數。<b>targets</b> 是一到三星的門檻，<b>raw</b> 是完全不壓的大小。</p>
 <p><b>steps</b> 是 decoder 跑了幾步，不能超過 <b>limit</b>。</p>
 <p>有好幾筆 data 的題目，data 上面那排數字切換第幾筆。decoder 只有一支，每一筆各跑一次；每一筆的 pack 不同。</p>` },
@@ -81,7 +81,7 @@ ${FIG.screen('en')}
 <p><b>symbols</b>: the symbols this level uses. The symbol table is free.</p>
 <p><b>encoder</b>: a program that turns data into a pack. It costs nothing and is optional.</p>
 <p><b>decoder</b>: a program that turns the pack back into data. It is paid for; the numbers on the right are the bits each line costs.</p>
-<p><b>pack</b>: the compressed data. Type it by hand (8 bits per character, 24 for a Chinese one) or have the encoder produce 0s and 1s (1 bit each).</p>
+<p><b>pack</b>: the compressed data. Type it by hand (counted in UTF-8, 8 bits per byte: 8 for a letter, 24 for most Chinese characters) or have the encoder produce 0s and 1s (1 bit each).</p>
 <p><b>size</b> is decoder plus pack: your score. <b>targets</b> are the one- to three-star marks; <b>raw</b> is the size with no compression at all.</p>
 <p><b>steps</b> counts how long the decoder ran; it must stay under <b>limit</b>.</p>
 <p>When a level has several data sets, the numbers above data switch between them. There is one decoder, run once per set; each set has its own pack.</p>` } },
@@ -90,12 +90,12 @@ ${FIG.screen('en')}
     zh:{ title:'大小怎麼算', body:`
 <p>decoder 不是照字數算，而是照程式的結構算：每個敘述、運算、名字、數字都有自己的價錢。空白、縮排、名字取多長都不影響。</p>
 <p>常用的東西便宜：一個 for 3 bits，一個 + 2 bits。名字第一次出現比較貴，之後用越多次越划算。數字大約是位數的兩倍：7 是 7 bits，1000 是 19 bits。字串裡每個字的價錢和 data 的一個字一樣。</p>
-<p>手寫的 pack 每個字 8 bits（中文 24）。encoder 產生的 pack 見 encoder 那一頁。</p>
+<p>手寫的 pack 照 UTF-8 算，每個 byte 8 bits：英文字母 8，多數中文字 24。encoder 產生的 pack 見 encoder 那一頁。</p>
 <p>一星：用上一個基本的壓縮方法。二星：用對方法。三星：作者找到的最好的解，容許多一點點（約 5%，最少 32 bits）。</p>` },
     en:{ title:'How size is counted', body:`
 <p>The decoder isn't priced by its characters but by its structure: every statement, operator, name and number has a price. Spaces, indentation and name length don't matter.</p>
 <p>Common things are cheap: a for is 3 bits, a + is 2. A name costs more the first time and gets cheaper the more you reuse it. A number costs about twice its bit length: 7 is 7 bits, 1000 is 19. Each character in a string costs the same as one character of data.</p>
-<p>A hand-typed pack costs 8 bits per character (24 for a Chinese one). For an encoder's pack, see the encoder page.</p>
+<p>A hand-typed pack is counted in UTF-8, 8 bits per byte: 8 for a letter, 24 for most Chinese characters. For an encoder's pack, see the encoder page.</p>
 <p>One star: a basic compression method. Two stars: the right method. Three stars: the best solution the author found, with a little room to spare (about 5%, at least 32 bits).</p>` } },
 
   { id:'steps', cleared:3,
