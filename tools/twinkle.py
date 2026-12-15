@@ -47,7 +47,7 @@ def build():   # 給 make_levels.py：轉成 levels.js 的格式
     out, _ = run_program(DECODER, [int(c) for c in bits], SYM)
     assert ''.join(SYM[i] for i in out) == TEXT
     return {'id': '2-23', 'name': '練習', 'en': 'Practice', 'sym': SYM, 'data': TEXT,
-            'stars': [None, None, None], 'challenge': False, 'free': True,
+            'stars': [None, None, None], 'challenge': False, 'free': True, 'after': 8,
             'draw': {'kind': 'song', 'copies': copies,
                      'zh': '星璃彈的〈小星星〉：簡譜一個字一個字解出來，每個音在夜空亮起一顆星；第三段彈錯一個音，那一小節重來',
                      'en': 'Stella playing Twinkle Twinkle Little Star: the notation decodes letter by letter and each note lights a star in the night sky; in the third part she hits a wrong note and plays the bar again'},
