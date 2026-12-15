@@ -111,7 +111,7 @@ ${FIG.screen('en')}
 <p>程式碼就是 Python 的一小部分。沒寫過 Python 也沒關係，接下來幾頁從頭教。</p>
 <p>decoder 跑完時，要留下一個叫 <b>data</b> 的變數，內容和這一題的 data 一模一樣。最簡單的寫法是直接抄一遍：</p>
 <pre>data = 'HELLO'</pre>
-<p>這樣就過了，只是一點都沒壓縮。要變小，就把資訊放進 <b>pack</b>，讓 decoder 去讀它。</p>
+<p>如果目標是 HELLO，這樣就能過關，但沒有壓縮。要變小，就把資訊放進 <b>pack</b>，讓 decoder 去讀它。</p>
 <p>手寫的 pack 是一段文字，decoder 拿到的是字串。例如 pack 寫 <b>937</b>：</p>
 <pre>data = 'A' * int(pack)</pre>
 <p>int() 把文字「937」變成數字 937，'A' * 937 就是 937 個 A。</p>
@@ -120,7 +120,7 @@ ${FIG.screen('en')}
 <p>The code is just a small part of Python. If you have never written Python, the next few pages teach it from the start.</p>
 <p>When the decoder finishes, it must leave a variable called <b>data</b> that is exactly this level's data. The simplest way is to copy it out:</p>
 <pre>data = 'HELLO'</pre>
-<p>That passes, but it compresses nothing. To get smaller, put the information in the <b>pack</b> and have the decoder read it.</p>
+<p>If the target were HELLO, this would pass without compressing anything. To get smaller, put the information in the <b>pack</b> and have the decoder read it.</p>
 <p>A hand-typed pack is text, and the decoder gets it as a string. Say the pack is <b>937</b>:</p>
 <pre>data = 'A' * int(pack)</pre>
 <p>int() turns the text "937" into the number 937, and 'A' * 937 is 937 A's.</p>

@@ -19,7 +19,7 @@ def photo():   # tools/ch3/attach256.pgm：256×256 的灰階（P5）
 
 
 DECODER = """#zh 七封信，同一個附件。
-#en seven letters, one attachment.
+#en Seven letters, the same attachment.
 def tab(m):
     c = [0] * 66
     s = []
@@ -107,9 +107,9 @@ def build():   # 給 make_levels.py：轉成 levels.js 的格式（data 是 deco
             'limit': 10_000_000, 'free': True,
             'draw': {'kind': 'reveal',
                      'zh': '一張照片從一片黑裡一層層變清楚：圓形艙門裡三個人擠在一起，上面那個倒著抓扶手，右邊那個偷瞄著，在左邊那人頭上比了兔耳朵',
-                     'en': 'A photo sharpens out of the dark, layer by layer: three people squeezed into a round hatch, the one on top upside down on a handrail, the woman on the right sneaking bunny ears behind the man on the left'},
+                     'en': 'A photo sharpens out of the dark, layer by layer: three people squeezed into a round hatch, the one on top upside down on a handrail, the one on the right sneaking a glance and giving the person on the left bunny ears'},
             'dec': DECODER.replace('QQ', repr(Q)), 'blob': '\n'.join(''.join(map(str, bits[i:i + 64])) for i in range(0, len(bits), 64)),
-            'outro': '他每次都說這樣才擠得下。', 'outroEn': 'He always said it was the only way we\'d all fit.'}
+            'outro': '他每次都說這樣才擠得下。', 'outroEn': 'He always said that was the only way everyone would fit.'}
 
 
 if __name__ == '__main__':

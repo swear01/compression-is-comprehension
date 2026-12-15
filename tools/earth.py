@@ -90,9 +90,9 @@ def build():   # 給 make_levels.py：轉成 levels.js 的格式
             'stars': [None, None, None], 'challenge': False, 'free': True, **({'limit': LIMIT} if LIMIT != 5_000_000 else {}),
             'draw': {'o': o, 'k': [(k, r / R, a * N / P) for k, r, a in circles],   # 畫面上的圓：半徑用像素、角度用 0..N 的單位
                      'zh': '星璃畫的一筆畫：她站在左下揮手，一枚火箭剛升空，煙一路散成雲落到她腳邊',
-                     'en': 'A one-line drawing by Stella: she waves from the lower left as a rocket lifts off, its smoke rolling out into clouds at her feet'},
+                     'en': 'A continuous-line drawing by Stella: she waves from the lower left as a rocket lifts off, its smoke rolling out into clouds at her feet'},
             'dec': DECODER, 'blob': '\n'.join(''.join(map(str, bits[i:i + 64])) for i in range(0, len(bits), 64)),
-            'outro': '星璃畫的。揮手的那個是她。', 'outroEn': 'Stella drew it. The one waving is her.'}
+            'outro': '星璃畫的。她在揮手。', 'outroEn': 'Stella drew this. That’s her waving.'}
 
 
 if __name__ == '__main__':

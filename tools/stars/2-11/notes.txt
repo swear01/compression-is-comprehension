@@ -1,4 +1,4 @@
 limit: 500000
-steps: [259132, 67282, 110217]
-totals: [21262, 11297, 8968]
-repriced lib: huffman(c,s) 274 version 1: 21680, 3: 8978 (loop) -- hand versions smaller (21262, 8968), kept. 2: read+copy 11297.
+steps: [259333, 66745, 110951]
+totals: [21270, 11178, 8999]
+1 canonical Huffman. 2 fixed-width LZ77 with read and copy. 3 Huffman literals and LZ77 with variable-width distances and gamma lengths.
