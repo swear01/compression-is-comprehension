@@ -1288,6 +1288,7 @@ const song = (() => {
     if (t < total) raf = requestAnimationFrame(frame); else { t = Infinity; $('msg').style.visibility = ''; }
   }
   function play() {   // 把整首排進 Web Audio 的時間軸；開不了聲音就只有畫面
+    if (current !== 'game') return;   // 判完時玩家已經離開遊戲畫面：紀錄照存，但不在章節或標題上響起來
     if (!ac) try { ac = new AudioContext(); } catch { return; }
     ac.resume?.();
     const s = ac.currentTime + .05;
