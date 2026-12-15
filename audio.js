@@ -88,35 +88,54 @@ const Sound = (() => {
   }
 
   // ---------- 背景音樂 ----------
-  // 同一組和聲（D 大調的四個和弦），每章只換：音符密度（跟頻寬）、亮度（跟陽光）、船內低鳴的大小
-  const CHORDS = [[50, 57, 64, 69], [47, 54, 61, 66], [43, 50, 57, 66], [45, 52, 57, 64]];
+  // 每章一首，越往後越空：第零章在地上，有風、有一段慢慢的琶音；離家越遠，和聲越暗、音越少，船內的低鳴越清楚。
+  // 第三、四章是故事的轉折：第三章底下有一個藏在雜訊裡的長短訊號，第四章幾乎什麼都沒有，只有一個高音會突然被遮住。
+  // 第五章只剩低鳴和輻射，偶爾從很遠的地方傳來第零章琶音的幾個音。
+  const D = [[50, 57, 64, 69], [47, 54, 61, 66], [43, 50, 57, 66], [45, 52, 57, 64]];   // D、Bm、G、A：家
+  const BM = [[47, 54, 62, 66], [43, 50, 59, 62], [50, 57, 62, 66], [45, 52, 57, 61]];  // Bm、G、D、A：一樣的音，重心換到小調
+  const EF = [[40, 47, 52, 53], [40, 46, 52, 55], [38, 45, 50, 53]];                    // E 上面壓一個 F：暗、懸著
   const PENTA = [62, 64, 66, 69, 71, 74, 76, 78, 81, 83];
   const SONGS = {
-    title: { dens: 4, cut: 800, hum: .5, pad: .7, blips: 1 },   // 深夜的通訊室，遠處零星的嗶聲
-    '0': { dens: 12, cut: 2000, hum: .15, pad: 1 },              // 地上：最暖、最亮
-    '1': { dens: 8, cut: 1500, hum: .3, pad: .9 },
-    '2': { dens: 6, cut: 1100, hum: .4, pad: .8, gaps: 1, hiss: 1 },   // 限電：和聲時有時斷，底下有雜訊
-    '3': { dens: 4, cut: 800, hum: .5, pad: .6 },
-    '4': { dens: 3, cut: 650, hum: .6, pad: .5 },
-    '5': { dens: 2, cut: 550, hum: .7, pad: .4 },
+    title: { chords: D, pool: PENTA, dens: 4, cut: 800, hum: .5, pad: .7, blips: 1, rad: [20, 60] },   // 深夜的通訊室
+    '0': { chords: D, pool: PENTA, dens: 5, cut: 2400, hum: 0, air: 1, pad: .9, arp: 76, rest: .08, rad: 0 },   // 發射場：地上，有風，沒有輻射
+    '1': { vol: .88, chords: D, pool: PENTA, dens: 4, cut: 1500, hum: .35, pad: .85, arp: 40, rest: .35, blips: .4, rad: [40, 80] },   // 剛上船：琶音慢了一半，開始缺音
+    '2': { vol: .84, chords: BM, pool: [59, 62, 64, 66, 69, 71, 74, 76], dens: 2.5, cut: 1100, hum: .45, pad: .75, gaps: 1, hiss: 1, motif: [71, 69, 66, 64], rad: [25, 50] },   // 限電；有一段四個音一直重複
+    '3': { vol: .5, chords: EF, dur: 16, pool: [64, 65, 71, 72, 76, 77], dens: 1.5, cut: 700, hum: .55, pad: .6, hiss: 1.5, pulse: 1, signal: 1, rad: [15, 35] },   // 望遠鏡：反應爐的脈動，雜訊裡的長短音
+    '4': { vol: .4, chords: [[33, 40, 45]], dur: 28, pool: [69, 76, 81], dens: .6, cut: 550, hum: .6, pad: .5, occult: 1, wet: .9, rad: [30, 70] },   // 錄影：只有一個高音，會突然被遮住
+    '6': { vol: .35, chords: [[38, 45, 50]], dur: 32, pool: [], dens: 0, cut: 500, hum: .7, pad: .35, wet: .8, alien: 1, rad: [25, 55] },   // 第六章：同樣的低音，上面多了一個不是我們的東西
+    '5': { vol: .3, chords: [[38, 45, 50]], dur: 32, pool: [], dens: 0, cut: 500, hum: .7, pad: .3, echo: 1, wet: .9, rad: [20, 50] },   // 只剩低鳴、輻射，和很遠的回音
   };
   function startSong(key) {
     const p = SONGS[key] ?? SONGS.title, t = now();
-    const out = C.createGain(); out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(1, t + 3); out.connect(mBus);
+    const out = C.createGain(); out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(p.vol ?? 1, t + 3); out.connect(mBus);   // vol：越後面越小聲
     const lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = p.cut; lp.Q.value = .5; lp.connect(out);
-    send(out, .6, true);   // 殘響從這首的總音量後面接出去：停掉這首時殘響也跟著停
-    const s = { key, p, out, lp, nodes: [], next: t + .1, ci: Math.floor(Math.random() * 4), noteT: t + 2, staticT: t + 8 + Math.random() * 15 };
-    // 船內：反應爐的低鳴和維生系統的風扇，從頭到尾都在
-    const h1 = C.createOscillator(), h2 = C.createOscillator(), hg = C.createGain(); h1.frequency.value = 55; h2.frequency.value = 110.3;
-    hg.gain.value = .045 * p.hum; h1.connect(hg); h2.connect(hg); hg.connect(out); h1.start(); h2.start();
-    const fan = noise(), fb = C.createBiquadFilter(), fg = C.createGain(); fb.type = 'lowpass'; fb.frequency.value = 380; fg.gain.value = .05 * p.hum;
-    fan.connect(fb); fb.connect(fg); fg.connect(out); fan.start();
-    s.nodes.push(h1, h2, fan);
-    if (p.hiss) { const hs = noise(), hb = C.createBiquadFilter(), hgg = C.createGain(); hb.type = 'highpass'; hb.frequency.value = 3000; hgg.gain.value = .01; hs.connect(hb); hb.connect(hgg); hgg.connect(out); hs.start(); s.nodes.push(hs); }
+    send(out, p.wet ?? .6, true);
+    // 第五、六章額外的遠方殘響：也照這首的音量淡入、停歌時一起淡掉
+    const far = C.createGain(); far.gain.setValueAtTime(0, t); far.gain.linearRampToValueAtTime(p.vol ?? 1, t + 3); far.connect(revM);   // 殘響從這首的總音量後面接出去：停掉這首時殘響也跟著停
+    const T = (a, b) => t + a + Math.random() * b;
+    const s = { key, p, out, far, lp, nodes: [], hist: [], next: t + .1, ci: Math.floor(Math.random() * p.chords.length), noteT: t + 2, arpT: t + 1.5, ai: 0,
+      radT: T(8, 15), pktT: T(3, 4), voiceT: T(10, 8), callT: T(18, 10), learn: 0, motifT: T(6, 6), pulseT: t + 1, sigT: T(10, 10), occT: T(4, 4), echoT: T(15, 15) };
+    const loop = (src, ...chain) => { [src, ...chain].reduce((a, b) => (a.connect(b), b)).connect(out); src.start(); s.nodes.push(src); };
+    if (p.hum) {   // 船內：反應爐的低鳴和維生系統的風扇
+      const h1 = C.createOscillator(), h2 = C.createOscillator(), hg = C.createGain(); h1.frequency.value = 55; h2.frequency.value = 110.3;
+      hg.gain.value = .045 * p.hum; h1.connect(hg); h2.connect(hg); hg.connect(out); h1.start(); h2.start(); s.nodes.push(h1, h2);
+      const fb = C.createBiquadFilter(), fg = C.createGain(); fb.type = 'lowpass'; fb.frequency.value = 380; fg.gain.value = .05 * p.hum;
+      loop(noise(), fb, fg);
+    }
+    if (p.air) {   // 地上：戶外的風，很慢地起伏
+      const b = C.createBiquadFilter(), g = C.createGain(); b.type = 'bandpass'; b.frequency.value = 700; b.Q.value = .4; g.gain.value = .035;
+      const l1 = C.createOscillator(), l1g = C.createGain(), l2 = C.createOscillator(), l2g = C.createGain();
+      l1.frequency.value = .05; l1g.gain.value = 350; l1.connect(l1g); l1g.connect(b.frequency);
+      l2.frequency.value = .083; l2g.gain.value = .02; l2.connect(l2g); l2g.connect(g.gain);
+      l1.start(); l2.start(); s.nodes.push(l1, l2); loop(noise(), b, g);
+    }
+    if (p.hiss) { const b = C.createBiquadFilter(), g = C.createGain(); b.type = 'highpass'; b.frequency.value = 3000; g.gain.value = .01 * p.hiss; loop(noise(), b, g); }
     s.timer = setInterval(() => tick(s), 200); tick(s);
     return s;
   }
+  function farWet(s, g, amt) { const w = C.createGain(); w.gain.value = amt; g.connect(w); w.connect(s.far); }
   function pad(s, t, notes, dur) {
+    s.hist.push({ t, notes }); if (s.hist.length > 4) s.hist.shift();
     notes.forEach((n, i) => {
       const o = C.createOscillator(), g = C.createGain(); o.type = i ? 'sawtooth' : 'triangle'; o.frequency.value = NOTE(n); o.detune.value = (Math.random() - .5) * 12;
       const v = (i ? .018 : .045) * s.p.pad;
@@ -124,27 +143,104 @@ const Sound = (() => {
       o.connect(g); g.connect(s.lp); o.start(t); o.stop(t + dur * 1.2);
     });
   }
+  const chordAt = (s, t) => (s.hist.filter(h => h.t <= t).pop() ?? s.hist[0])?.notes;
+  function pluck(f, t, v, to, r = 1.8) {   // 琶音用：像輕輕撥一下的鐘
+    tone(f, t, { a: .004, r, v, to }); tone(f * 2, t, { a: .004, r: r * .4, v: v * .2, to });
+  }
+  // 第六章用：FM 合成的金屬音，聽起來不像任何樂器
+  function fm(f, t, { ratio = 1.414, index = 2, a = .005, d = .12, v = .02, to, glide } = {}) {
+    const c = C.createOscillator(), m = C.createOscillator(), mg = C.createGain(), g = C.createGain();
+    c.frequency.setValueAtTime(f, t); m.frequency.setValueAtTime(f * ratio, t); mg.gain.setValueAtTime(f * index, t);
+    if (glide) { c.frequency.exponentialRampToValueAtTime(glide, t + a + d); m.frequency.exponentialRampToValueAtTime(glide * ratio, t + a + d); }
+    mg.gain.exponentialRampToValueAtTime(f * index * .1, t + a + d);
+    m.connect(mg); mg.connect(c.frequency); env(g, t, a, v, 0, d); c.connect(g); g.connect(to);
+    c.start(t); m.start(t); c.stop(t + a + d + .05); m.stop(t + a + d + .05);
+  }
+  // 牠們的音階：55 Hz 的第 11、13、17、19、23、29 個泛音，每個音都落在鋼琴的兩個鍵中間
+  const ALIEN = [11, 13, 17, 19, 23, 29].map(k => 55 * k);
   function tick(s) {
-    const p = s.p, ahead = now() + .6;
-    if (s.next < now()) s.next = now() + .1;   // 分頁在背景時計時器會被放慢：錯過的就跳過，不要回來時一次全響
-    if (s.noteT < now()) s.noteT = now() + .1;
-    if (s.staticT < now()) s.staticT = now() + 5;
-    if (s.staticT < ahead) { radiation(s.staticT, s.out); s.staticT += 20 + Math.random() * 40; }   // 每二三十秒到一分鐘，突然一陣輻射雜訊
-    while (s.next < ahead) {   // 和弦：一個 12 秒
-      const dur = 12;
+    const p = s.p, n0 = now(), ahead = n0 + .6;
+    for (const k of ['next', 'noteT', 'arpT', 'radT', 'motifT', 'pulseT', 'sigT', 'occT', 'echoT', 'pktT', 'voiceT', 'callT']) if (s[k] < n0) s[k] = n0 + .1;   // 分頁在背景時計時器會被放慢：錯過的就跳過
+    if (p.rad && s.radT < ahead) { radiation(s.radT, s.out); s.radT += p.rad[0] + Math.random() * (p.rad[1] - p.rad[0]); }   // 突然一陣輻射雜訊
+    while (s.next < ahead) {   // 和弦
+      const dur = p.dur ?? 12;
       if (p.gaps && Math.random() < .35) burst(s.next + 1, { f: 2200, q: 2, d: .006, v: .15, to: s.out });   // 限電：這個和弦沒來，只聽到繼電器
-      else pad(s, s.next, CHORDS[s.ci % 4], dur);
+      else pad(s, s.next, p.chords[s.ci % p.chords.length], dur);
       s.next += dur; s.ci++;
     }
-    while (s.noteT < ahead) {   // 零星的音：密度跟著頻寬
-      const n = PENTA[Math.floor(Math.random() * PENTA.length)] + (Math.random() < .25 ? 12 : 0);
-      const o = C.createOscillator(), g = C.createGain(); o.frequency.value = NOTE(n);
-      env(g, s.noteT, .01, .04, 0, 3 + 6 / p.dens); o.connect(g); g.connect(s.lp); o.start(s.noteT); o.stop(s.noteT + 10);
-      if (p.blips && Math.random() < .5) {   // 標題：遠處零星的通訊嗶聲
+    while (p.dens && s.noteT < ahead) {   // 零星的音：越後面越少
+      const n = p.pool[Math.floor(Math.random() * p.pool.length)] + (Math.random() < .25 ? 12 : 0);
+      tone(NOTE(n), s.noteT, { a: .01, r: 3 + 6 / p.dens, v: .04, to: s.lp });
+      if (p.blips && Math.random() < .5 * p.blips) {   // 遠處零星的通訊嗶聲
         const t = s.noteT + 2 + Math.random() * 4, f = 900 + Math.floor(Math.random() * 6) * 150;
         for (let k = 0, m = 1 + Math.floor(Math.random() * 4); k < m; k++) tone(f, t + k * .09, { a: .003, hold: .03, r: .01, v: .01, to: s.out });
       }
       s.noteT += (60 / p.dens) * (.5 + Math.random());
+    }
+    while (p.arp && s.arpT < ahead) {   // 琶音：和弦的音一上一下，偶爾空一拍
+      const c = chordAt(s, s.arpT), step = [0, 1, 2, 3, 2, 1][s.ai % 6], up = (s.ai % 12) >= 6 ? 12 : 0;
+      if (c && Math.random() > p.rest) pluck(NOTE(c[step] + 12 + up), s.arpT, .028, s.lp);
+      s.arpT += 30 / p.arp; s.ai++;
+    }
+    if (p.motif && s.motifT < ahead) {   // 第二章：四個音，每隔一陣子又出現一次，一模一樣，像有人一直在說同一句話
+      const t = s.motifT, b = C.createBiquadFilter(), g = C.createGain(); b.type = 'bandpass'; b.frequency.value = 1200; b.Q.value = 1.5; g.gain.value = 1; b.connect(g); g.connect(s.out);
+      const cut = Math.random() < .3 ? 1 + Math.floor(Math.random() * 3) : 4;   // 有時候被雜訊打斷
+      p.motif.slice(0, cut).forEach((n, i) => tone(NOTE(n), t + i * .55, { type: 'square', a: .01, hold: .3, r: .25, v: .012, to: b }));
+      if (cut < 4) burst(t + cut * .55, { f: 2500, q: .7, d: .25, v: .05, to: s.out });
+      s.motifT += 18 + Math.random() * 14;
+    }
+    while (p.pulse && s.pulseT < ahead) {   // 第三章：反應爐開了，很低、很慢的脈動
+      const t = s.pulseT, o = C.createOscillator(), g = C.createGain();
+      o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(42, t + .3);
+      env(g, t, .02, .09, 0, .5); o.connect(g); g.connect(s.out); o.start(t); o.stop(t + .6);
+      s.pulseT += 2.4;
+    }
+    if (p.signal && s.sigT < ahead) {   // 第三章：雜訊底下，一串很小聲的長短音
+      let t = s.sigT; const f = 1300 + Math.random() * 40;
+      for (let i = 0, m = 6 + Math.floor(Math.random() * 6); i < m; i++) { const d = Math.random() < .4 ? .35 : .12; tone(f, t, { a: .004, hold: d, r: .02, v: .006, to: s.out }); t += d + .12; }
+      s.sigT += 25 + Math.random() * 30;
+    }
+    if (p.occult && s.occT < ahead) {   // 第四章：一個很高的音慢慢浮上來，突然被遮住，過幾秒又突然回來，再慢慢散掉
+      const t = s.occT, o = C.createOscillator(), g = C.createGain(), lfo = C.createOscillator(), lg = C.createGain(), v = .014;
+      o.frequency.value = NOTE(p.pool[Math.floor(Math.random() * p.pool.length)] + 12); lfo.frequency.value = 4.5; lg.gain.value = 3; lfo.connect(lg); lg.connect(o.frequency);
+      const a = t + 4, b = a + 3 + Math.random() * 5, c = b + 2 + Math.random() * 3, d = c + 4;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, a); g.gain.setValueAtTime(v, b); g.gain.linearRampToValueAtTime(0, b + .01);
+      g.gain.setValueAtTime(0, c); g.gain.linearRampToValueAtTime(v, c + .01); g.gain.setValueAtTime(v, d); g.gain.linearRampToValueAtTime(0, d + 5);
+      o.connect(g); g.connect(s.out); o.start(t); lfo.start(t); o.stop(d + 5.1); lfo.stop(d + 5.1);
+      s.occT = d + 5 + 12 + Math.random() * 18;
+    }
+    if (p.alien && s.pktT < ahead) {   // 網路上的流量：一陣一陣的短封包，7 拍和 11 拍兩個週期疊在一起，永遠對不齊
+      const t = s.pktT, n = 12 + Math.floor(Math.random() * 20), st = .11, f0 = ALIEN[Math.floor(Math.random() * ALIEN.length)] * 2;
+      const a7 = Math.floor(Math.random() * 128), a11 = Math.floor(Math.random() * 2048);
+      for (let i = 0; i < n; i++) {
+        if (a7 >> (i % 7) & 1) fm(f0, t + i * st, { ratio: 1.414, index: 1.5, d: .05, v: .008, to: s.out });
+        if (a11 >> (i % 11) & 1) fm(f0 * 1.5, t + i * st + st / 2, { ratio: 2.76, index: 1, d: .03, v: .005, to: s.out });
+      }
+      s.pktT += n * st + 5 + Math.random() * 10;
+    }
+    if (p.alien && s.voiceT < ahead) {   // 牠的聲音：在牠的音階上慢慢滑，帶一點金屬感
+      let t = s.voiceT; const m = 3 + Math.floor(Math.random() * 3);
+      const b = C.createBiquadFilter(), g = C.createGain(); b.type = 'lowpass'; b.frequency.value = 2500; g.gain.value = 1; b.connect(g); g.connect(s.out); farWet(s, g, .9);
+      let f = ALIEN[Math.floor(Math.random() * ALIEN.length)];
+      for (let i = 0; i < m; i++) { const nf = ALIEN[Math.floor(Math.random() * ALIEN.length)], d = .8 + Math.random() * 1.2; fm(f, t, { ratio: 1.007, index: .6, a: .3, d, v: .012, to: b, glide: nf }); f = nf; t += d * .8; }
+      s.voiceT = t + 15 + Math.random() * 15;
+    }
+    if (p.alien && s.callT < ahead) {   // 我們送出去第零章的琶音，牠回一段同樣形狀的。一開始用牠的音，回得越多次越像我們的
+      const t = s.callT, c = D[Math.floor(Math.random() * 4)], steps = [0, 1, 2, 3, 2, 1], beat = 30 / 76, near = Math.min(1, s.learn / 5);
+      steps.forEach((k, i) => pluck(NOTE(c[k] + 12), t + i * beat, .016, s.out));
+      const back = t + steps.length * beat + 1.5;
+      steps.forEach((k, i) => {
+        const ours = NOTE(c[k] + 12), theirs = ALIEN[k % ALIEN.length] * (ALIEN[k % ALIEN.length] > 900 ? .5 : 1);
+        const f = Math.random() < near ? ours : theirs;
+        fm(f, back + i * beat * (1.3 - .3 * near), { ratio: near > .8 ? 2 : 1.414, index: 1.2 - near, a: .01, d: .9, v: .012, to: s.out });
+      });
+      s.learn++; s.callT += 35 + Math.random() * 20;
+    }
+    if (p.echo && s.echoT < ahead) {   // 第五章：很遠的地方，第零章的琶音傳過來幾個音
+      const c = D[Math.floor(Math.random() * 4)], m = 3 + Math.floor(Math.random() * 4);
+      const b = C.createBiquadFilter(), g = C.createGain(); b.type = 'lowpass'; b.frequency.value = 1200; g.gain.value = 1; b.connect(g); g.connect(s.out); farWet(s, g, 1);
+      for (let i = 0; i < m; i++) pluck(NOTE(c[[0, 1, 2, 3, 2, 1][i]] + 12), s.echoT + i * 30 / 76, .016, b, 2.5);
+      s.echoT += 45 + Math.random() * 45;
     }
   }
   // 太空裡的輻射雜訊：安靜了很久，突然一陣。三種輪流：劈啪的靜電、往下滑的哨聲（電漿波的 whistler）、一陣湧上來又退掉的嘶聲
@@ -168,8 +264,8 @@ const Sound = (() => {
   }
   function stopSong(s, fade = 1.5) {
     clearInterval(s.timer); const t = now();
-    s.out.gain.cancelScheduledValues(t); s.out.gain.setValueAtTime(s.out.gain.value, t); s.out.gain.linearRampToValueAtTime(0, t + fade);
-    setTimeout(() => { s.nodes.forEach(n => { try { n.stop(); } catch {} }); s.out.disconnect(); }, fade * 1000 + 200);
+    for (const g of [s.out, s.far]) { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + fade); }
+    setTimeout(() => { s.nodes.forEach(n => { try { n.stop(); } catch {} }); s.out.disconnect(); s.far.disconnect(); }, fade * 1000 + 200);
   }
   function music(key) {   // key：'title'、章的 id，null 表示安靜
     want = key;
