@@ -1450,7 +1450,9 @@ setBack.onclick = () => fromGame ? backToGame() : go('title');
 // 聲音：瀏覽器規定玩家點第一下之後才能出聲；每顆按鈕一聲很輕的喀（run 有自己的聲音）
 Sound.init(save.opts);
 for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => Sound.unlock(), true);
-document.addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.id !== 'run' && !b.disabled) Sound.sfx('click'); }, true);
+const clickable = e => { const b = e.target.closest?.('button'); return b && b.id !== 'run' && !b.disabled; };
+document.addEventListener('pointerdown', e => { if (e.button === 0 && clickable(e)) Sound.sfx('click'); }, true);   // 按下去就響，不等放開
+document.addEventListener('click', e => { if (e.detail === 0 && clickable(e)) Sound.sfx('click'); }, true);   // 鍵盤按的（Enter、空白鍵）沒有 pointerdown
 $('pause').addEventListener('close', () => Sound.muffle(false));
 new MutationObserver(() => Sound.muffle($('pause').open)).observe($('pause'), { attributes:true, attributeFilter:['open'] });
 go('title');
