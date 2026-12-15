@@ -38,7 +38,7 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 .top { display:flex; align-items:center; gap:calc(12 * var(--u)); padding:calc(20 * var(--u)) 0 calc(32 * var(--u)); }
 .top h2 { margin:0; font-size:inherit; font-weight:normal; letter-spacing:.12em; flex:1; }
 .top .label { font-variant-numeric:tabular-nums; }
-.back { border:1px solid var(--line); }
+.back { border:1px solid var(--line); min-width:calc(120 * var(--u)); }   /* 中英文換來換去，標題不跟著橫移 */
 
 /* 章節方塊 */
 #game.quick:not(.image) .right > h2:nth-of-type(2), #game.quick:not(.image) .right > dl:nth-of-type(2) { display:none; }   /* 快速體驗只看通關：收起星數門檻；圖片題留下容許誤差 */
@@ -181,12 +181,14 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 .total { font-size:calc(26 * var(--u)); color:var(--gold); padding:calc(10 * var(--u)) calc(14 * var(--u)) calc(4 * var(--u)); text-align:right; font-variant-numeric:tabular-nums; }
 .total small { font-size:calc(12 * var(--u)); color:var(--dim); }
 .got { color:var(--gold) !important; }
-.bar { grid-area:bar; display:flex; align-items:center; border:1px solid var(--line); margin-top:-1px; }
+.bar { grid-area:bar; display:flex; align-items:center; height:calc(50 * var(--u)); box-sizing:border-box; border:1px solid var(--line); margin-top:-1px; }
 #msg { flex:1; padding:calc(12 * var(--u)) calc(14 * var(--u)); color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #msg.bad { color:var(--bad); } #msg.good { color:var(--gold); } #msg.run { color:var(--fg); }
 .spin { display:inline-block; width:.9em; height:.9em; margin-right:.6em; vertical-align:-.1em; border:2px solid var(--line); border-top-color:var(--gold); border-radius:50%; animation:spin .8s linear infinite; }   /* 判定執行中 */
 @keyframes spin { to { transform:rotate(360deg); } }
 #run.stop { color:var(--bad); }
+#run, #loadBest { min-width:calc(86 * var(--u)); }   /* run／stop、best／draft 換字時寬度不變 */
+#framePlay { width:2em; }
 .bar button { border-left:1px solid var(--line); padding:calc(12 * var(--u)) calc(24 * var(--u)); }
 /* 快速體驗：程式寫好一大半，核心那幾行挖掉，換成可以打多行的框 */
 #easy { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; }
@@ -201,7 +203,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 /* 1-12、2-23 劇情題：不用寫程式也沒有目標，左欄和 encoder 收起來，圖畫在中間 */
 #game.story :is(.left, #stars, .right > h2:nth-of-type(2), [data-tab=encoder]) { display:none; }
 #game.story .mid { grid-column:1 / 3; }
-#saveWarn { position:fixed; left:0; right:0; top:0; z-index:9; padding:calc(8 * var(--u)) calc(16 * var(--u)); background:var(--bad); color:var(--bg); text-align:center; }
+#saveWarn { position:fixed; left:50%; transform:translateX(-50%); max-width:60vw; bottom:calc(60 * var(--u)); pointer-events:none; z-index:9; padding:calc(8 * var(--u)) calc(16 * var(--u)); background:var(--bad); color:var(--bg); text-align:center; }
 #draw { flex:1; min-height:0; width:100%; }
 #draw[hidden] { display:none; }
 #pause { background:var(--bg); color:var(--fg); border:1px solid var(--line); padding:calc(24 * var(--u)); }
@@ -309,7 +311,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
   </section>
   <div class="bar">
     <span id="msg"></span>
-    <button id="loadBest" hidden>best</button>
+    <button id="loadBest">best</button>
     <button id="run" disabled>run</button>
   </div>
 </div>
@@ -519,7 +521,7 @@ addEventListener('storage', e => {   // 別的分頁存了：併進來，畫面�
   synced = readSave();   // 另外讀一份：併進 save 的物件不能和 synced 共用，不然改了 save 會以為沒改
   syncedUI({ ...got, was });
 });
-function refreshChapter() { const f = document.activeElement?.textContent; openChapter(chap); [...$('chapList').querySelectorAll('button')].find(b => b.textContent === f)?.focus(); }
+function refreshChapter() { const f = document.activeElement?.textContent; chapY = [chap, $('chapter').scrollTop]; openChapter(chap); [...$('chapList').querySelectorAll('button')].find(b => b.textContent === f)?.focus(); }
 function syncedUI({ changed, opts, was }) {
   if (!changed.length && !opts) return;   // 載入時也會走到這裡，那時 lv、current 都還沒宣告：沒變就先走
   if (opts) { applyOpts(); applyLang(); Sound.setVolume(); if (lv) $('lname').textContent = levelName(lv); if (current === 'game' && !$('manual').hidden) renderGuide(); if (fromGame) setBack.textContent = t('backGame'); }   // 別的分頁調了音量、換了語言：題名和翻開的說明書也要換
@@ -759,13 +761,16 @@ function openChapter(ch) {
       b.children[3].textContent = best == null || L.free || L.holes ? '' : fmt(best);
       if (!quickMode && !godMode && !done(L) && (L.free && !ch.free ? (L.after ? main.filter(done).length < L.after : !reward) : seq.indexOf(L) >= open)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
       else b.onclick = () => openLevel(L);
+      b.dataset.id = L.id;
       li.append(b); ol.append(li);
     });
     list.append(ol);
   }
-  go('chapter');
-  list.querySelector('button')?.focus();
+  const y = chapY?.[0] === ch ? chapY[1] : 0;   // 從題目回來、或重畫同一章：捲動位置不變，焦點回到剛才那一題
+  go('chapter'); $('chapter').scrollTop = y;
+  (list.querySelector(`[data-id="${lv?.id}"]`) || list.querySelector('button'))?.focus({ preventScroll:true });
 }
+let chapY = null;
 
 // ---------- 設定 ----------
 function choice(el, opts, val, set) {
@@ -820,9 +825,12 @@ const inflate = async s => new Uint8Array(await new Response(new Blob([b64bytes(
 const loadPixels = async L => Array.isArray(L.px) ? L.px : await (L.pxp ??= Promise.all((L.cases ?? [L.data]).map(inflate)).then(a => L.px = a));   // 解一次就留著；再進同一題、或還在解的時候進來都拿得到
 
 function openLevel(L) {
+  if (current === 'chapter') chapY = [chap, $('chapter').scrollTop];
   clearTimeout(easyTimer); lv = L; openId = L.id; last = null; live = null; tab = 'decoder'; caseIx = 0; frameIx = 0; playFrames(false);
   showDraw(false); $('game').classList.toggle('story', !!L.draw); $('game').classList.toggle('image', !!L.image);
   document.querySelector('[data-ltab=symbols]').textContent = L.id === '4-9' ? 'format + infer' : L.image ? 'format' : 'symbols';
+  $('frameNav').hidden = !(L.image?.frames > 1);   // 換題時馬上換掉上一題的播放列和畫面，不等像素載完
+  ['imgT', 'imgO', 'imgD'].forEach(id => { const c = $(id); c.getContext('2d')?.clearRect(0, 0, c.width, c.height); });
   if (L.image) loadPixels(L).then(() => { if (lv === L) drawImages(); }, e => { $('msg').className = 'bad'; $('msg').textContent = String(e.message ?? e); });
   if (L.draw) Object.assign(slot(), { encoder:`pack = [${[...L.blob.replace(/\n/g, '')]}]`, decoder:L.dec, pack:L.blob });   // 地球寫好的，每次進來都用原版
   measureNow();
@@ -868,7 +876,7 @@ function easyRender() {
   });
   pre.querySelectorAll('textarea').forEach(b => b.fit());
 }
-new ResizeObserver(() => $('easyCode').querySelectorAll('textarea').forEach(b => b.fit())).observe($('easyCode'));   // 視窗或字級變了、從隱藏變成看得到，換行的位置跟著變
+new ResizeObserver(() => { const y = $('easy').scrollTop; $('easyCode').querySelectorAll('textarea').forEach(b => b.fit()); $('easy').scrollTop = y; }).observe($('easyCode'));   // 量高度時框會先縮成一行：捲動位置要放回去   // 視窗或字級變了、從隱藏變成看得到，換行的位置跟著變
 let easyTimer, easyMap = [];
 function easyRun() {
   clearTimeout(easyTimer);   // 手動按 run 了，排著的自動判定就不用再跑一次
@@ -961,10 +969,14 @@ function renderGuide() {   // 每一頁都列在目錄；還沒解鎖的點進�
   $('page').innerHTML = `<h2></h2>${lock ? '<p class="lock"></p>' : c.body}`; $('page').querySelector('h2').textContent = c.title;
   if (lock) $('page').querySelector('.lock').textContent = t(lock[0]).replace('{n}', lock[1]).replace('{have}', lock[2]);
 }
+let guideY = null;
 function showGuide(on) {
   if ($('manual').parentNode !== $('game')) $('game').querySelector('.head').after($('manual'));   // 標題那邊借走了，搬回來
+  if (on && $('manual').hidden) guideY = [$('easy').scrollTop, document.activeElement];   // 打開前記住寫到哪裡，關掉時回到原處
   $('manual').hidden = !on; $('game').classList.toggle('reading', on); $('guideBtn').setAttribute('aria-pressed', on);
-  if (on) renderGuide(); else focusCode().focus();
+  if (on) { renderGuide(); return; }
+  const [y, el] = guideY ?? [0, null]; guideY = null;
+  (el?.isConnected && el.closest('#easy, .editor') ? el : focusCode()).focus({ preventScroll:true }); $('easy').scrollTop = y;
 }
 $('guideBtn').onclick = () => showGuide($('manual').hidden);
 let ltab = 'data';
@@ -999,7 +1011,7 @@ function renderGutter() {
     g += (last?.line === i && last.stage === tab ? `<span class="err">${label}</span>` : label) + '\n';
     b += (per && per[i] ? per[i] : '') + '\n';
   }
-  $('gutter').innerHTML = g; $('bits').textContent = b; $('bits').hidden = !per;
+  $('gutter').innerHTML = g; $('bits').textContent = b; $('bits').style.visibility = per ? '' : 'hidden';   // 欄位一直留著，只藏數字：打字打到一半時編輯區寬度不變
   syncScroll();
 }
 function syncScroll() { $('gutter').scrollTop = $('bits').scrollTop = $('code').scrollTop; }
@@ -1124,8 +1136,9 @@ function renderSizes() {
   const lib = Object.entries(src?.libs ?? {});
   const libBits = lib.reduce((a, [, v]) => a + v, 0);
   $('sprog').textContent = fmt(prog == null ? null : prog - libBits); $('spack').textContent = fmt(pack);
-  document.querySelectorAll('.lib').forEach(el => el.hidden = !lib.length);
-  $('slib').textContent = fmt(libBits); $('slib').title = lib.map(([k, v]) => `${k} ${v}`).join('\n');
+  const libRow = !!lib.length || quickMode || godMode || GUIDE.some(g => g.id.startsWith('lib-') && !lockOf(g));   // 用得到函式庫以後一直留著這一行，不會用了才冒出來
+  document.querySelectorAll('.lib').forEach(el => el.hidden = !libRow);
+  $('slib').textContent = lib.length ? fmt(libBits) : '—'; $('slib').title = lib.map(([k, v]) => `${k} ${v}`).join('\n');
   $('total').innerHTML = total == null ? '—' : `${fmt(total)} <small>bits</small>`;
   document.querySelectorAll('.img').forEach(el => el.hidden = !lv?.image);   // psnr、maxerr：只是參考值，decoder 讀不到
   if (lv?.image) {
@@ -1420,8 +1433,8 @@ const CODE = ['encoder', 'decoder', 'pack'], isCode = (s, c) => !!c && CODE.ever
 function showLoadBest() {   // 現在寫的不是最佳解：給 best 載回；剛載回最佳解：給 draft 換回原本寫到一半的
   const s = save.levels[lv?.id], b = $('loadBest'), zh = save.opts.lang === 'zh';
   const mode = !s?.bestCode ? null : !isCode(s, s.bestCode) ? 'best' : s.draftCode && !isCode(s, s.draftCode) ? 'draft' : null;
-  b.hidden = !mode; b.dataset.mode = mode ?? '';
-  b.textContent = mode ?? ''; b.title = mode === 'best' ? (zh ? '載入最佳解（現在的程式會留著，按 draft 換回來）' : 'Load your best solution (your current code is kept: press draft to go back)') : mode === 'draft' ? (zh ? '換回剛才寫到一半的程式' : 'Go back to the code you were writing') : '';
+  b.style.visibility = mode ? '' : 'hidden'; b.disabled = !mode; b.dataset.mode = mode ?? '';   // 位置一直留著，出現消失時旁邊的星星不會跳
+  b.textContent = mode ?? 'draft'; b.title = mode === 'best' ? (zh ? '載入最佳解（現在的程式會留著，按 draft 換回來）' : 'Load your best solution (your current code is kept: press draft to go back)') : mode === 'draft' ? (zh ? '換回剛才寫到一半的程式' : 'Go back to the code you were writing') : '';
 }
 $('loadBest').onclick = () => {
   const s = slot(), cur = Object.fromEntries(CODE.map(k => [k, s[k]]));
