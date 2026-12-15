@@ -396,7 +396,7 @@ let easyReady = false;
 function easyLevels() {   // 快速體驗的題目借正式題目的資料
   if (!easyReady && typeof EASY !== 'undefined' && typeof LEVELS !== 'undefined') {
     const all = Object.values(LEVELS).flat();
-    for (const L of EASY) { const src = all.find(x => x.id === L.from); if (src) Object.assign(L, { sym:src.sym, cases:src.cases, data:src.data, image:src.image, tol:src.tol, elimit:src.elimit, challenge:src.challenge, ver:src.ver, free:src.free, outro:src.outro, outroEn:src.outroEn, found:true }); }   // 第零章的快速版也不算 bits；第三章借圖片的尺寸、格式、容許值
+    for (const L of EASY) { const src = all.find(x => x.id === L.from); if (src) Object.assign(L, { sym:src.sym, cases:src.cases, data:src.data, image:src.image, tol:src.tol, elimit:src.elimit, challenge:src.challenge, ver:src.ver, free:src.free, outro:src.outro, outroEn:src.outroEn, gen:src.gen, found:true }); }   // 第零章的快速版也不算 bits；第三章借圖片的尺寸、格式、容許值
     easyReady = true;
   }
   return easyReady ? EASY.filter(L => L.found) : [];
@@ -871,7 +871,56 @@ const encLimit = () => Math.max(lv.elimit ?? STEP_LIMIT * 4, lv.limit ?? STEP_LI
 const tolText = () => { const t = lv.tol; return !t ? 'lossless' : typeof t === 'string' ? t.replace('maxerr:', 'maxerr ≤ ').replace('psnr:', 'psnr ≥ ') : `psnr ≥ ${t}`; };
 const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const inflate = async s => new Uint8Array(await new Response(new Blob([b64bytes(s)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());   // 題目檔裡的像素是 base64(zlib)
-const loadPixels = async L => Array.isArray(L.px) ? L.px : await (L.pxp ??= Promise.all((L.cases ?? [L.data]).map(inflate)).then(a => L.px = a));   // 解一次就留著；再進同一題、或還在解的時候進來都拿得到
+// 第三、四章的圖片和影片不存在 levels.js 裡：瀏覽器的 Python 跑 tools/levelgen.py（產生器 ch3/gen.py、ch4/gen.py）即時算，
+// 在自己的 worker（gen-worker.js）裡算，畫面不會凍住。算完和 levels.js 記下的指紋（gen.sha）比對，對不上就報錯，不會拿不一樣的資料判定。每一題只算一次，快速體驗的同一題共用。
+// 劇情題 3-19 的照片由這一題自己的 decoder 解 blob 得到（gen.dec）；blob 在 levels.js 裡打包成 base64（blob64、blobN）。
+let pyResolve; const pyReady = new Promise(r => pyResolve = r);
+const GEN = {};
+const GEN_FILES = ['engine.py', 'tools/levelgen.py', 'tools/ch3/gen.py', 'tools/ch3/font.py', 'tools/ch4/gen.py'];   // 和 gen-worker.js 一樣
+let genSetup, genWorker, genWait = {}, genKey = 0;
+async function genHere(id, dec, blob) {   // 在畫面上這份 Pyodide 算（會凍住一下）：開不了 worker 時才用
+  const py = await pyReady;
+  await (genSetup ??= (async () => {
+    for (const f of GEN_FILES) {
+      const r = await fetch(f, { cache:'no-cache' }); if (!r.ok) throw new Error(`${f}: ${r.status}`);
+      py.FS.mkdirTree('/game/' + f.slice(0, f.lastIndexOf('/') + 1)); py.FS.writeFile('/game/' + f, await r.text());
+    }
+    py.runPython("import sys\nsys.path[:0] = ['/game', '/game/tools']\nimport levelgen");
+  })());
+  return py.globals.get('levelgen').make(id, dec, blob);
+}
+function genNoWorker() {   // worker 載不起來：等著的全部改在畫面上算
+  genWorker?.terminate(); genWorker = false;
+  const w = genWait; genWait = {};
+  for (const { args, ok, no } of Object.values(w)) genHere(...args).then(ok, no);
+}
+function genCall(...args) {   // 回傳 levelgen.make 的 JSON 字串
+  if (genWorker === undefined) {
+    try {
+      genWorker = new Worker('gen-worker.js?' + Date.now());
+      genWorker.onmessage = e => {
+        if (e.data.fail) return genNoWorker();
+        const w = genWait[e.data.key]; delete genWait[e.data.key];
+        if (w) e.data.err ? w.no(new Error(e.data.err)) : w.ok(e.data.out);
+      };
+      genWorker.onerror = e => { e.preventDefault?.(); genNoWorker(); };
+    } catch { genWorker = false; }
+  }
+  if (!genWorker) return genHere(...args);
+  return new Promise((ok, no) => { const key = ++genKey; genWait[key] = { args, ok, no }; genWorker.postMessage({ key, id:args[0], dec:args[1], blob:args[2] }); });
+}
+const genPacked = L => GEN[L.from ?? L.id] ??= (async () => {
+  const id = L.from ?? L.id, out = JSON.parse(await genCall(id, L.gen.dec ? L.dec : null, L.gen.dec ? L.blob : null));
+  if (JSON.stringify(out.sha) !== JSON.stringify(L.gen.sha)) throw new Error(`${id}: generated data does not match (${out.sha} ≠ ${L.gen.sha})`);
+  return out.packed;
+})();
+const genFill = async L => { if (!L.gen) return; const p = await genPacked(L); if (L.gen.multi) L.cases = p; else L.data = p[0]; };
+const blobText = (b64, n) => { const s = [...atob(b64)].map(c => c.charCodeAt(0).toString(2).padStart(8, '0')).join('').slice(0, n); return s.match(/.{1,64}/g).join('\n'); };   // 和 levelgen.bits_unpack 一樣：每行 64 個
+for (const L of Object.values(LEVELS).flat()) {
+  if (L.blob64) { L.blob = blobText(L.blob64, L.blobN); delete L.blob64; }
+  if (L.gen) { if (L.gen.multi) L.cases = L.gen.sha.map(() => ''); else L.data = ''; }   // 還沒算之前先放空的，筆數照舊（isMulti、rawBits 用得到）
+}
+const loadPixels = async L => Array.isArray(L.px) ? L.px : await (L.pxp ??= genFill(L).then(() => Promise.all((L.cases ?? [L.data]).map(inflate))).then(a => L.px = a));   // 解一次就留著；再進同一題、或還在解的時候進來都拿得到
 
 function openLevel(L) {
   if (current === 'chapter') chapY = [chap, $('chapter').scrollTop];
@@ -1818,6 +1867,7 @@ function run() {
   if (lv?.draw?.kind === 'song') song.prime();
   if (lv?.draw?.kind === 'targets') targets.prime();
   if (!lv || (!judge && !worker)) return;
+  if (lv.gen && !Array.isArray(lv.px)) { const L = lv; loadPixels(L).then(() => { if (lv === L) run(); }, () => {}); return; }   // 即時產生的題目：資料算好再判定
   const noisy = loud; loud = 0;   // 這次執行要不要出聲，跟著這次執行走，舊的結果拿不走
   if (job) {   // 已經在跑：剛開始跑的就排在後面；跑超過一秒的是舊程式，直接停掉換新的
     if (performance.now() - job.t0 < 1000) { pending = lv; pendingLoud = Math.max(pendingLoud, noisy); return; }
@@ -1940,7 +1990,7 @@ go('title');
   try {
     const py = await loadPyodide();
     py.runPython(await (await fetch('engine.py', { cache:'no-cache' })).text());
-    judge = py.globals.get('judge'); measure = py.globals.get('measure');
+    judge = py.globals.get('judge'); measure = py.globals.get('measure'); pyResolve(py);
     startWorker();   // 畫面上的 Python 載好再開 worker，第二份就從快取拿
     $('run').disabled = false;
     if (lv?.holes) easyRun(); else if (lv) { measureNow(); renderResult(); renderGutter(); }

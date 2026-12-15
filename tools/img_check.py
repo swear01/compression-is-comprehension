@@ -14,6 +14,7 @@
 # 某一題教的就是某一種時，那一種不算萬用解（EXCLUDE）。
 # 用法：python3 -I tools/img_check.py [題號 …]
 import os, sys, re, json, math
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import levelgen   # 第三、四章的圖片影片由產生器即時算
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, ROOT)
 import engine
 PROG = {'raw0': 390, 'left': 450, 'leftup': 500, 'med': 600, 'medctx': 750, 'near': 750, 'down': 600, 'quant': 500, 'jpeg': 2700}
@@ -199,7 +200,7 @@ if __name__ == '__main__':
     js = open(os.path.join(ROOT, 'levels.js'), encoding='utf-8').read()
     js = re.sub(r"^  '(\d)':", r'  "\1":', js[js.index('{'):js.rindex('}') + 1], flags=re.M).replace('],\n}', ']\n}')
     want = sys.argv[1:]; bad = 0
-    for L in (L for ch in json.loads(js).values() for L in ch if 'image' in L and (not want or L['id'] in want)):
+    for L in (L for ch in levelgen.levels_json(js).values() for L in ch if 'image' in L and (not want or L['id'] in want)):
         px = [list(engine.load_target(x)) for x in (L['cases'] if 'cases' in L else [L['data']])]
         res = check(L, px); k, u = min(res.items(), key=lambda kv: kv[1]); three = L['stars'][2]
         good = three is not None and u > three; bad += not good

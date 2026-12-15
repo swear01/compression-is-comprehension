@@ -317,6 +317,20 @@ import hashlib
 for L in LV1 + LV2 + LV3 + LV4:   # 圖片、影片題的 data／cases 是壓縮過的像素；容許值也算進去（換了就不是同一題）。文字題的雜湊維持原樣，不然舊存檔的最佳成績會被清掉
     key = [L['sym'], L.get('data'), L.get('cases')] if 'image' not in L else [L['image'], L.get('tol'), L.get('data'), L.get('cases')]
     L['ver'] = hashlib.sha1(json.dumps(key, ensure_ascii=False).encode()).hexdigest()[:8]
+# 第三、四章由產生器算得出來的圖片和影片不寫進 levels.js：只記 gen（每一筆的指紋），瀏覽器用 levelgen.py 即時產生（ver 已經照原本的資料算好）
+import levelgen
+GEN = set(levelgen.ids())
+for L in LV3 + LV4:
+    if L['id'] not in GEN: continue
+    multi = 'cases' in L
+    L['gen'] = {'sha': [levelgen.sha(_engine.load_target(x)) for x in (L['cases'] if multi else [L['data']])], **({'multi': True} if multi else {})}
+    L.pop('cases', None); L.pop('data', None)
+for L in LV3:   # 3-19：照片由這一題自己的 dec 解 blob 得到；blob 打包成 base64
+    if L['id'] != '3-19': continue
+    b64, n = levelgen.bits_pack(L['blob']); assert levelgen.bits_unpack(b64, n) == L['blob']
+    px = _engine.load_target(L['data']); assert bytes(levelgen.run_dec(L['dec'], L['blob'])) == px
+    L['gen'] = {'sha': [levelgen.sha(px)], 'dec': True}
+    L['blob64'], L['blobN'] = b64, n; L.pop('blob'); L.pop('data')
 def dump(L): return '    ' + json.dumps(L, ensure_ascii=False, separators=(',', ':'))
 for lst in (LV1, LV2):   # 圖片題（第三章）沒有符號表
     for L in lst:
