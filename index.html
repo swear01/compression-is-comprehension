@@ -323,14 +323,14 @@ function easyLevels() {   // 快速體驗的題目借正式題目的資料
 const realLevels = ch => (typeof LEVELS !== 'undefined' && LEVELS[ch.id]) || [];
 const levelsOf = ch => quickMode ? realLevels(ch).map(L => easyLevels().find(E => E.from === L.id)).filter(Boolean) : realLevels(ch);
 const $ = id => document.getElementById(id);
-const save = JSON.parse(localStorage.getItem('cii') || '{}');
-if (!save.levels) {   // 舊版存的是 {關卡: {...}}
+const save = (() => { try { const o = JSON.parse(localStorage.getItem('cii') || '{}'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } })();   // 存檔讀不到或壞掉就當全新
+if (!save.levels || typeof save.levels !== 'object') {   // 舊版存的是 {關卡: {...}}
   for (const k of Object.keys(save)) delete save[k];
   save.levels = {}; save.opts = { fs:13, anim:true };
 }
 save.opts ||= { fs:13, anim:true };
 save.opts.lang ||= 'en';
-for (const v of Object.values(save.levels)) if ('blob' in v) { v.pack ??= v.blob; delete v.blob; }   // 舊版叫 blob
+for (const v of Object.values(save.levels)) if (v && typeof v === 'object' && 'blob' in v) { v.pack ??= v.blob; delete v.blob; }   // 舊版叫 blob
 
 // ---------- 語言 ----------
 const STR = {
@@ -412,13 +412,13 @@ function applyLang() {
   document.querySelectorAll('[data-h]').forEach(e => e.innerHTML = t(e.dataset.h));
   document.querySelectorAll('[data-ia]').forEach(e => e.setAttribute('aria-label', t(e.dataset.ia)));
 }
-const persist = () => localStorage.setItem('cii', JSON.stringify(save));
+const persist = () => { try { localStorage.setItem('cii', JSON.stringify(save)); } catch {} };   // 滿了或被擋也不能害得不能打字
 // 題目資料換過（ver 不同），舊的最佳成績就不算數，寫過的程式留著。
 // 還沒有 ver 的舊存檔：這幾題在改成太空船版時換過資料。
 {
   const OLD = ['1-1', '1-2', '1-7', '1-11', '2-1', '2-5', '2-9', '2-13', '2-17', '2-20', '2-21'];
-  const all = Object.values(LEVELS).flat(), verOf = id => all.find(L => L.id === id)?.ver;
-  const ls = [...all.map(L => [L.id, L.ver]), ...EASY.map(E => [E.id, verOf(E.from), E.from])];
+  const all = Object.values(typeof LEVELS === 'undefined' ? {} : LEVELS).flat(), verOf = id => all.find(L => L.id === id)?.ver;
+  const ls = [...all.map(L => [L.id, L.ver]), ...(typeof EASY === 'undefined' ? [] : EASY).map(E => [E.id, verOf(E.from), E.from])];
   for (const [id, ver, from] of ls) {
     const s = save.levels[id];
     if (!s) continue;
@@ -604,7 +604,10 @@ function renderSettings() {
 }
 $('wipe').onclick = () => $('wipeDlg').showModal();
 $('wipeCancel').onclick = () => $('wipeDlg').close();
-$('wipeYes').onclick = () => { save.levels = {}; persist(); $('wipeDlg').close(); $('wipe').textContent = t('wiped'); };
+$('wipeYes').onclick = () => {
+  save.levels = {}; persist(); $('wipeDlg').close(); $('wipe').textContent = t('wiped');
+  if (lv) { const was = current; openLevel(lv); go(was); }   // 正在開的題目：程式和結果都要跟著清掉，不然打一個字就把舊程式寫回去；人還在設定頁就留在設定頁
+};
 applyOpts(); applyLang();
 
 // ---------- 關卡 ----------
@@ -953,7 +956,7 @@ let fromGame = false;
 const leave = f => () => { $('pause').close(); f(); };
 $('resume').onclick = () => $('pause').close();
 const setBack = $('settings').querySelector('.back');
-const backToGame = () => { fromGame = false; setBack.textContent = t('backTitle'); $('lname').textContent = levelName(lv); if (lv.blanks) easyRender(); go('game'); };
+const backToGame = () => { fromGame = false; setBack.textContent = t('backTitle'); $('lname').textContent = levelName(lv); renderSym(); if (lv.blanks) { easyRender(); easyRun(); } else renderResult(); go('game'); };
 $('pSettings').onclick = leave(() => { fromGame = true; setBack.textContent = t('backGame'); go('settings'); });
 $('pChapter').onclick = leave(() => openChapter(chap));
 $('pTitle').onclick = leave(() => go('title'));
