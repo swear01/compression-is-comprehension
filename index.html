@@ -828,7 +828,7 @@ function openLevel(L) {
   $('game').classList.toggle('quick', !!L.holes);   // 快速體驗：只看通關，不列星數門檻
   ltab = 'data'; go('game'); renderSym(); renderLeftTab(); renderCase(); renderEditor(); renderResult();
   const easy = !!L.holes;
-  $('easy').hidden = !easy; document.querySelector('.mid .tabs').hidden = easy && !L.enc; document.querySelector('.mid .editor').hidden = easy;
+  $('easy').hidden = !easy; document.querySelector('.mid .tabs').hidden = easy && !(L.enc || L.encView); document.querySelector('.mid .editor').hidden = easy;
   document.querySelector('[data-tab=pack]').hidden = easy;   // 快速體驗：encoder 是寫好的、看得到（和正式題一樣的程式），pack 由它產生
   if (easy) { showGuide(false); easyTab(); easyRender(); easyRun(); $('easyCode').querySelector('textarea')?.focus(); return; }
   if (L.guide && !slot().seen) { save.opts.guidePage = L.guide; slot().seen = true; showGuide(true); }   // 第零章第一次進來，翻到這題教的那一頁
@@ -873,10 +873,10 @@ function easyRender() {
 new ResizeObserver(() => $('easyCode').querySelectorAll('textarea').forEach(b => b.fit())).observe($('easyCode'));   // 視窗或字級變了、從隱藏變成看得到，換行的位置跟著變
 let easyTimer, easyMap = [];
 function easyTab() {   // 快速體驗的 encoder 分頁：寫好的 encoder，唯讀；decoder 分頁是有洞的範本
-  const enc = tab === 'encoder' && !!lv.enc;
+  const src = lv.enc || lv.encView || '', enc = tab === 'encoder' && !!src;   // 第三章的 encView 只給人看，不在瀏覽器裡跑
   $('easy').hidden = enc; document.querySelector('.mid .editor').hidden = !enc;
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === (enc ? 'encoder' : 'decoder')));
-  if (enc) { slot().encoder = lv.enc; renderEditor(); } else $('easyCode').querySelector('textarea')?.fit?.();
+  if (enc) { renderEditor(); $('code').value = src; renderGutter(); } else $('easyCode').querySelector('textarea')?.fit?.();
 }
 function easyRun() {
   if (!lv?.holes) return;
