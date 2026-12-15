@@ -1,10 +1,10 @@
-# 用目前的 原型/engine.py 重判 stars/ 下每一題的三份作者解，和 stars/ch*.json 記的大小比對。只讀不寫。
+# 用目前的 engine.py 重判 stars/ 下每一題的三份作者解，和 stars/ch*.json 記的大小比對。只讀不寫。
 # 用法：python3 -I tools/verify.py [ch1 ch2a ch2b]
 import sys, os, re, json
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
-sys.path.insert(0, os.path.join(ROOT, '原型')); from engine import judge, LIBCOST
+sys.path.insert(0, ROOT); from engine import judge, LIBCOST
 
-js = open(os.path.join(ROOT, '原型', 'levels.js'), encoding='utf-8').read()
+js = open(os.path.join(ROOT, 'levels.js'), encoding='utf-8').read()
 js = re.sub(r"^  '(\d)':", r'  "\1":', js[js.index('{'):js.rindex('}') + 1], flags=re.M).replace('],\n}', ']\n}')
 LV = {L['id']: L for ch in json.loads(js).values() for L in ch}
 
@@ -32,7 +32,7 @@ for fn in sys.argv[1:] or ['ch1', 'ch2a', 'ch2b']:
         ok = got == w == L['stars'] and got[0] > got[1] > got[2]
         bad += not ok; print(k, got, 'OK' if ok else f'MISMATCH ch={w} levels.js={L["stars"]}')
 # 說明頁（guide.js）裡寫死的函式庫價錢要和 engine 算出來的一樣
-G = open(os.path.join(ROOT, '原型', 'guide.js'), encoding='utf-8').read()
+G = open(os.path.join(ROOT, 'guide.js'), encoding='utf-8').read()
 for sec in re.split(r"\bid:'", G)[1:]:
     k = sec.split("'")[0].removeprefix('lib-')
     for n in re.findall(r'<b>(\d+) bits</b>', sec):

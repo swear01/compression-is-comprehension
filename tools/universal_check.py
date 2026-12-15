@@ -1,11 +1,11 @@
 # 萬用解檢查：12 行的自適應算術編碼（關卡設計.md「萬用解的威脅」）不能拿三星。
 # 它的大小用下限估：program 約 390 bits，加上每一筆各自從空白次數表開始、邊解邊數的理論碼長（Laplace 估計）。
 # 實際的萬用解只會比這個大，所以下限都超過三星門檻就安全。邊解邊數每個字至少要 10 步，
-# 字數 × 10 超過步數上限的題目，萬用解跑不完，也算安全。只讀 原型/levels.js。
+# 字數 × 10 超過步數上限的題目，萬用解跑不完，也算安全。只讀 levels.js。
 # 用法：python3 -I tools/universal_check.py
 import os, re, json, math
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-js = open(os.path.join(ROOT, '原型', 'levels.js'), encoding='utf-8').read()
+js = open(os.path.join(ROOT, 'levels.js'), encoding='utf-8').read()
 js = re.sub(r"^  '(\d)':", r'  "\1":', js[js.index('{'):js.rindex('}') + 1], flags=re.M).replace('],\n}', ']\n}')
 PROGRAM = 390
 SKIP = {'1-10'}   # 真亂數：三星就是原封不動，萬用解本來就碰不到

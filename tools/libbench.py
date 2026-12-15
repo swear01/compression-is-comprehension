@@ -1,6 +1,6 @@
 # 比較函式庫各種寫法：價錢（含 read）與在真實資料上的步數
 import sys, json, ast, heapq, collections, importlib.util
-import os; os.chdir(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, '../原型')
+import os; os.chdir(os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, '..')
 import engine
 
 def install(src):   # 把一份函式庫原始碼換進引擎（p、h 換成底線名，玩家碰不到）

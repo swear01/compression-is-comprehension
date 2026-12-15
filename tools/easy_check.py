@@ -1,12 +1,12 @@
-# 拿 原型/easy.js 每一題 tries 的所有組合用 engine 判定，核對 stars：
+# 拿 easy.js 每一題 tries 的所有組合用 engine 判定，核對 stars：
 # 作者的答案要過關而且最小（3★），1★ 是 tries 裡最大的正確解。
 # 用法：python3 -I tools/easy_check.py [另外的 .js（裡面 EASY.push(...)）…] [只看的題號，例如 1-4 …]
 # （要有 node，用來讀 easy.js 和它的 easyFill）。點選格沒寫 tries 就試全部 options。
 import sys, os, re, json, subprocess
-HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); PROTO = os.path.join(ROOT, '原型')
-sys.path.insert(0, PROTO); from engine import judge
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
+sys.path.insert(0, ROOT); from engine import judge
 
-js = open(os.path.join(PROTO, 'levels.js'), encoding='utf-8').read()
+js = open(os.path.join(ROOT, 'levels.js'), encoding='utf-8').read()
 js = re.sub(r"^  '(\d)':", r'  "\1":', js[js.index('{'):js.rindex('}') + 1], flags=re.M).replace('],\n}', ']\n}')
 LV = {L['id']: L for ch in json.loads(js).values() for L in ch}
 
@@ -19,7 +19,7 @@ const out = EASY.map(L => {
     combos: combos.map(c => ({ fill:c, dec:easyFill(L, c, 'dec'), enc:easyFill(L, c, 'enc') })) };
 });
 console.log(JSON.stringify(out));
-''', os.path.join(PROTO, 'easy.js'), *[a for a in sys.argv[1:] if a.endswith('.js')]], capture_output=True, text=True)
+''', os.path.join(ROOT, 'easy.js'), *[a for a in sys.argv[1:] if a.endswith('.js')]], capture_output=True, text=True)
 if node.returncode: sys.exit(node.stderr)   # easy.js 寫壞時看得到 node 的錯誤
 only = [a for a in sys.argv[1:] if not a.endswith('.js')]
 filled = [L for L in json.loads(node.stdout) if not only or L['from'] in only]
