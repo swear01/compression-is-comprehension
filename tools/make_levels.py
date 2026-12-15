@@ -245,6 +245,24 @@ for L in LV1 + LV2:
     L.pop('data', None); L['cases'] = m.cases(); L['sym'] = list(m.SYM); L['shared'] = True
     L['gzip'] = sum(gz(t) for t in L['cases'])
 
+# 三星 = 作者解再容許一點小失誤（作者 2026-12-15 決定）：多 5%，至少 32 bits（約一兩行多寫的程式），
+# 但最多到和二星差距的一半；給了 univ（萬用解的下限，見 universal_check.py）時也不能超過它。
+def star3(s, univ=None):
+    if None in s: return s
+    slack = min(max(round(s[2] * 0.05), 32), (s[1] - s[2]) // 2)
+    if univ is not None and univ > s[2]: slack = min(slack, univ - 1 - s[2])
+    return [s[0], s[1], s[2] + slack]
+
+def univ_bound(L):   # 和 universal_check.py 同一個式子；步數擋得住萬用解、或真亂數（1-10）時不設限
+    ts = L['cases'] if 'cases' in L else [L['data']]
+    if L['id'] == '1-10' or sum(map(len, ts)) * 10 > L.get('limit', 5_000_000): return None
+    bits = 0.0
+    for t in ts:
+        cnt = {}
+        for i, c in enumerate(t):
+            bits += math.log2((i + len(L['sym'])) / (cnt.get(c, 0) + 1)); cnt[c] = cnt.get(c, 0) + 1
+    return 390 + math.ceil(bits)
+
 # 實測的星數與步數上限（stars/ch*.json，每題三份作者解量出來的）蓋過上面的暫定值
 LIMIT_FIX = {'1-6': 20_000_000}   # 二星的笨模擬要 1,270 萬步，留點空間
 for fn in ('ch1', 'ch2a', 'ch2b'):
@@ -252,8 +270,8 @@ for fn in ('ch1', 'ch2a', 'ch2b'):
     S = json.load(open(f'{SP}/stars/{fn}.json')); lim = S.pop('limit', {})
     if os.path.exists(f'{SP}/stars/{fn}_limits.json'): lim = {**json.load(open(f'{SP}/stars/{fn}_limits.json')), **lim}
     for L in LV1 + LV2:
-        if L['id'] in S: L['stars'] = S[L['id']]
         if L['id'] in lim: L['limit'] = LIMIT_FIX.get(L['id'], lim[L['id']])
+        if L['id'] in S: L['stars'] = star3(S[L['id']], univ_bound(L))
 from earth import build as earth_build
 LV1.append(earth_build())   # 1-12：劇情題，不計分
 LV1[-1]['gzip'] = gz(LV1[-1]['data'])
@@ -262,9 +280,6 @@ LV1[-1]['gzip'] = gz(LV1[-1]['data'])
 sys.path.insert(0, W); sys.path.insert(0, SP + '/ch3')
 import engine as _engine, gen as ch3gen
 S3 = json.load(open(f'{SP}/stars/ch3.json')) if os.path.exists(f'{SP}/stars/ch3.json') else {}
-def star3(s):   # 三星 = 作者解再容許一點小失誤：多 5%，但最多到和二星差距的一半
-    if None in s: return s
-    return [s[0], s[1], s[2] + min(round(s[2] * 0.05), (s[1] - s[2]) // 2)]
 for G in ch3gen.build():
     L = {'id': G['id'], 'name': G['name'], 'en': G['en'], 'image': G['image'], 'tol': G['tol'],
          'stars': star3(S3.get(G['id'], [None, None, None])), 'challenge': G.get('challenge', False)}
