@@ -2,7 +2,7 @@ import random
 ITEMS = [('Salary', 45000), ('Rent', 12000), ('Coffee', None), ('Snacks', None), ('Books', None), ('Soap', None)]
 RANGE = {2: (60, 150), 3: (90, 250), 4: (200, 900), 5: (15, 30)}
 MDAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-MONTHS = [(1, 50000, 11), (2, 31250, 12), (6, 78100, 13), (11, 22000, 14)]   # month, opening balance, seed
+MONTHS = [(1, 50000, 22), (2, 31250, 12), (6, 78100, 13), (11, 22000, 14)]   # month, opening balance, seed
 ROWS = 22
 def month(m, bal, seed):
     r = random.Random(seed); day = 1; rows = []

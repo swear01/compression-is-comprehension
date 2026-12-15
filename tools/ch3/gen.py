@@ -71,7 +71,7 @@ def lv_3_4():
     r = random.Random(34); T = [tile(r) for _ in range(4)]
     Q = [[T[(y >= 32) * 2 + (x >= 32)][y % 32][x % 32] for x in range(64)] for y in range(64)]   # 左上的 64×64：四塊不同的磚
     img = [Q[min(y, 127 - y)][min(x, 127 - x)] for y in range(128) for x in range(128)]       # 整張：左右、上下鏡射
-    return dict(id='3-4', name='窗花', en='Paper Cut', image=dict(w=128, h=128, fmt='rgb332'), tol=0, data=img)
+    return dict(id='3-4', name='窗花', en='Window Papercut', image=dict(w=128, h=128, fmt='rgb332'), tol=0, data=img)
 
 
 # ---------------- 3-5 色塊與直條紋 ----------------
@@ -87,7 +87,7 @@ def lv_3_5():
     cols = []
     while len(cols) < 64: cols += [r.choice(P5)] * r.randint(1, 7)
     cols = cols[:64]; cases.append([cols[x] for y in range(64) for x in range(64)])
-    return dict(id='3-5', name='兩張旗子', en='Two Flags', image=dict(w=64, h=64, fmt='rgb332'), tol=0, cases=cases)
+    return dict(id='3-5', name='兩幅圖樣', en='Two Designs', image=dict(w=64, h=64, fmt='rgb332'), tol=0, cases=cases)
 
 
 # ---------------- 3-6 幾何海報 ----------------
@@ -135,7 +135,7 @@ def lv_3_8():
                 data=planet(64, 45, (0.7, -0.5, 0.5), 0.3, 38, noise=4.0, stars=0, freq=11), limit=10_000_000)   # 近看，整張都是地表
 
 
-# ---------------- 3-9 三張濾鏡照 ----------------
+# ---------------- 3-9 濾鏡下的星球 ----------------
 def lv_3_9():
     r = random.Random(39); w = 64
     tex = [[r.gauss(0, 7) for x in range(w)] for y in range(w)]   # 三個色版共用的紋理（地表）
@@ -146,7 +146,7 @@ def lv_3_9():
             L = base[y * w + x]; t = tex[y][x] if L else 0
             for gain, off in ((1.0, 6), (0.86, 0), (0.62, 3)):
                 img.append(max(0, min(255, int(round(gain * L + t + (off if L else 0) + r.gauss(0, 0.6))))))
-    return dict(id='3-9', name='三張濾鏡照', en='Three Filters', image=dict(w=64, h=64, fmt='rgb24'), tol=0, data=img, limit=10_000_000)
+    return dict(id='3-9', name='濾鏡下的星球', en='A Planet Through Filters', image=dict(w=64, h=64, fmt='rgb24'), tol=0, data=img, limit=10_000_000)
 
 
 # ---------------- 3-10 報紙上的照片 ----------------
@@ -266,7 +266,7 @@ def lv_3_15():
 
 
 # ================= 挑戰題 =================
-# ---------------- 3-16 地表的原片（無損，自然的照片） ----------------
+# ---------------- 3-16 地表原照（無損，自然的照片） ----------------
 def lv_3_16():
     n = 256; H, r = terrain(n, 316, octaves=((64, 1.0), (32, .5), (16, .3), (8, .16), (4, .07)))
     for _ in range(12):
@@ -282,7 +282,7 @@ def lv_3_16():
             gx = H[y][min(n - 1, x + 1)] - H[y][max(0, x - 1)]; gy = H[min(n - 1, y + 1)][x] - H[max(0, y - 1)][x]
             v = (120 + 50 * H[y][x]) * max(0.2, min(1.6, 1 + 3 * (-gx - gy))) + r.gauss(0, 1)
             img.append(max(0, min(255, int(round(v)))))
-    return dict(id='3-16', name='地表的原片', en='The Raw Surface', image=dict(w=256, h=256, fmt='gray'), tol=0, data=img,
+    return dict(id='3-16', name='地表原照', en='Raw Surface Image', image=dict(w=256, h=256, fmt='gray'), tol=0, data=img,
                 challenge=True, limit=50_000_000, elimit=100_000_000)
 
 
@@ -318,7 +318,7 @@ def lv_3_17():
         put(x0, y0, frame)
     window(92, 10, 150, 104, DOC)
     window(100, 130, 150, 104, DOC)   # 同一份文件開了兩次
-    window(20, 196, 70, 54, DOC[:3])
+    window(20, 196, 73, 54, DOC[:3])
     return dict(id='3-17', name='桌面的截圖', en='Desktop Screenshot', image=dict(w=256, h=256, fmt='rgb24'), tol=0,
                 data=[v for row in img for c in row for v in c], challenge=True, limit=50_000_000, elimit=100_000_000)
 

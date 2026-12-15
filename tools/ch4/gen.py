@@ -27,7 +27,7 @@ def lv_4_1():
     return dict(id='4-1', name='兩張星空', en='Two Skies', image=dict(w=n, h=n, fmt='gray', frames=2), tol=0, data=a + b)
 
 
-# ---------------- 4-2 掃過的地表（鏡頭平移） ----------------
+# ---------------- 4-2 掠過地表（鏡頭平移） ----------------
 PAN = [(0, 0), (3, 1), (3, 1), (2, 2), (3, 1), (4, 0), (3, -1), (2, -2), (3, -1), (3, 0), (2, 1), (3, 2)]   # 每一幀相對前一幀
 def lv_4_2():
     H, r = terrain(128, 42, ((32, 1.0), (16, .5), (8, .3), (4, .2), (2, .1)))
@@ -36,7 +36,7 @@ def lv_4_2():
     for dx, dy in PAN:
         x0 += dx; y0 += dy
         out += [big[y0 + y][x0 + x] for y in range(64) for x in range(64)]
-    return dict(id='4-2', name='掃過的地表', en='Sweeping the Ground', image=dict(w=64, h=64, fmt='gray', frames=len(PAN)), tol=0, data=out)
+    return dict(id='4-2', name='掠過地表', en='A Pass over the Surface', image=dict(w=64, h=64, fmt='gray', frames=len(PAN)), tol=0, data=out)
 
 
 # ---------------- 4-3 窗外飄過的石頭（固定背景、移動的物體） ----------------
@@ -72,7 +72,7 @@ LEVELS = [lv_4_1, lv_4_2, lv_4_3]
 
 
 
-# ---------------- 4-4 半速錄的雲（時間內插） ----------------
+# ---------------- 4-4 雲與雲之間（時間內插） ----------------
 # 相機只錄了偶數幀；播放的時候，奇數幀是前後兩幀的平均（四捨五入），像把影片補成兩倍的幀率。
 # 偶數幀：雲（兩層平滑雜訊，格點每一幀隨機走一點）加上不動的地表細節。
 def lv_4_4():
@@ -98,13 +98,13 @@ def lv_4_4():
     for k in range(K):
         if k: out += [(a + b + 1) >> 1 for a, b in zip(ev[k - 1], ev[k])]
         out += ev[k]
-    return dict(id='4-4', name='半速錄的雲', en='Clouds at Half Speed', image=dict(w=n, h=n, fmt='gray', frames=2 * K - 1), tol=30, data=out)
+    return dict(id='4-4', name='雲與雲之間', en='Between Clouds', image=dict(w=n, h=n, fmt='gray', frames=2 * K - 1), tol=30, data=out)
 
 
 LEVELS.append(lv_4_4)
 
 
-# ---------------- 4-5 三段錄影（場景切換） ----------------
+# ---------------- 4-5 旅途剪影（場景切換） ----------------
 # 三段不同的地表，各自平移；第 6、11 幀突然換到下一段。
 SCENES = [(451, 6, [(2, 1), (3, 0), (2, 1), (3, 1), (2, 0)]), (452, 5, [(-2, 2), (-3, 1), (-2, 2), (-2, 1)]), (453, 5, [(1, -2), (2, -3), (1, -2), (2, -2)])]
 def lv_4_5():
@@ -117,7 +117,7 @@ def lv_4_5():
         for t in range(k):
             if t: x0 += mv[t - 1][0]; y0 += mv[t - 1][1]
             out += [big[y0 + y][x0 + x] for y in range(64) for x in range(64)]
-    return dict(id='4-5', name='三段錄影', en='Three Clips', image=dict(w=64, h=64, fmt='gray', frames=16), tol=0, data=out)
+    return dict(id='4-5', name='旅途剪影', en='Scenes from the Journey', image=dict(w=64, h=64, fmt='gray', frames=16), tol=0, data=out)
 
 
 LEVELS.append(lv_4_5)

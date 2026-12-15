@@ -1,7 +1,7 @@
 # 第二章結尾的劇情題「練習」：地球傳上來星璃彈〈小星星〉的紀錄（鋼琴 app 記下來的簡譜）。不計分，玩家只按執行。
 # 曲子是公版的兒歌。紀錄是她真的彈的樣子：第三段彈錯一個音，那一小節重來。
 # 地球寫好 LZ 的 decoder：一個 bit 分開「新的字」和「往前複製」，複製的距離和長度用 gamma。
-# 結尾不放任何字，最上面那行「星璃 練習」就夠了。
+# 結尾不放任何字，最上面那行「星璃｜練習」就夠了。
 # 畫面：簡譜一個字一個字解出來，複製的那段從前面拉一條弧線過來；同時照音高在夜空點亮一顆顆星，發出琴聲。
 # 用法：python3 -I tools/twinkle.py 用目前的 engine 跑一遍，確認解得出來並印出大小。
 import os, sys, json
@@ -10,7 +10,7 @@ SCORE = ('1 1 5 5 | 6 6 5 - | 4 4 3 3 | 2 2 1 - |\n'
         '5 5 4 4 | 3 3 2 - | 5 5 4 4 | 3 3 2 - |\n'
         '1 1 5 5 | 6 6 5 - | 4 4 3 4 |\n'
          '4 4 3 3 | 2 2 1 - |\n')
-TEXTS = {'zh': '星璃 練習\n' + SCORE, 'en': 'Stella Practice\n' + SCORE}   # 英文版第一行換成英文名字，其他一樣
+TEXTS = {'zh': '星璃｜練習\n' + SCORE, 'en': 'Stella | Practice\n' + SCORE}   # 英文版第一行換成英文名字，其他一樣
 MIN = 3   # 複製至少 3 個字才划算
 
 def variant(text):   # 一個語言的符號表、decoder、bits、複製清單
@@ -56,8 +56,8 @@ def build():   # 給 make_levels.py：轉成 levels.js 的格式
     return {'id': '2-23', 'name': '練習', 'en': 'Practice', 'sym': SYM, 'data': TEXTS['zh'],
             'stars': [None, None, None], 'challenge': False, 'free': True, 'after': 8,
             'draw': {'kind': 'song', 'copies': copies,
-                     'zh': '星璃彈的〈小星星〉：簡譜一個字一個字解出來，每個音在夜空亮起一顆星；第三段彈錯一個音，那一小節重來',
-                     'en': 'Stella playing Twinkle Twinkle Little Star: the notation decodes letter by letter and each note lights a star in the night sky; in the third part she hits a wrong note and plays the bar again'},
+                     'zh': '星璃彈〈小星星〉。簡譜逐個符號浮現，每個音在夜空點亮一顆星。第三段彈錯一個音，她重彈了那一小節。',
+                     'en': 'Stella plays “Twinkle, Twinkle, Little Star.” The score appears one symbol at a time, and each note lights up a star. In the third section, she misses a note and plays the bar again.'},
             'dec': DECODER, 'blob': blob(bits),
             'lang': {'en': {'sym': sE, 'data': TEXTS['en'], 'dec': dE, 'blob': blob(bE), 'copies': cE}},   # 英文介面換這一份
             'outro': '', 'outroEn': ''}   # 結尾不說話

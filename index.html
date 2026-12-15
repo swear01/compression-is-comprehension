@@ -470,16 +470,16 @@ Created by swear` },
 };
 const LEVEL_EN = {
   '1-1':'All Systems Normal',
-  '1-2':'Stars in One Turn',
+  '1-2':'That Star Again',
   '1-3':'Calibration Signal',
   '1-4':'Month-End Expenses',
   '1-5':'The Asteroid Survey Route',
   '1-6':'Petri Dish Notebook',
   '1-7':'The Sky Survey Log',
   '1-8':'The Endless Download',
-  '1-10':'A Signal from Nowhere',
+  '1-10':'A Signal of Unknown Origin',
   '1-11':'Happy Birthday',
-  '1-9':'The Pi Recitation Contest',
+  '1-9':'Recite for a Slice of Pie',
   '2-1':'Static on Ten Channels',
   '2-2':'An Email Attachment',
   '2-3':'Signs from Home',
@@ -489,14 +489,14 @@ const LEVEL_EN = {
   '2-7':'The Seismometer on the Asteroid',
   '2-8':'How Long Each Asteroid Stayed in View',
   '2-9':'The Asteroid Photo Index',
-  '2-10':"The Next Day's Downloads",
+  '2-10':"Downloading Again",
   '2-11':'Lesson 7 Handout',
   '2-12':"The Hero's Autosaves",
   '2-13':'Letters to the Captain',
   '2-14':'Sensor Self-Tests',
   '2-15':'A Day on the Link',
-  '2-16':'Letter from a Pen Pal',
-  '2-17':'The Same Noise, Ten Times',
+  '2-16':'Letters from a Pen Pal in Japan',
+  '2-17':'Channel One, Say Again',
   '2-18':'Words Already Played',
   '2-19':'The Slanted Neon Sign',
   '2-20':"The Captain's Folder",
@@ -1412,7 +1412,7 @@ const song = (() => {
     const live = copies.find(([p, , n]) => cur && cur.i >= p && cur.i < p + n && t < total - TAIL);
     if (live) upto = Math.max(upto, live[0] + live[2]);
     const pos = [], cw = g.measureText('0').width, x0 = 60, y0 = 40, lh = 32;
-    { let i = 0; lines.forEach((ln, r) => { let x = x0; for (const c of ln + '\n') { pos[i++] = [x, y0 + r * lh]; x += c === '\n' ? 0 : /[一-鿿]/.test(c) ? 2 * cw : cw; } }); }
+    { let i = 0; lines.forEach((ln, r) => { let x = x0; for (const c of ln + '\n') { pos[i++] = [x, y0 + r * lh]; x += c === '\n' ? 0 : /[一-鿿｜]/.test(c) ? 2 * cw : cw; } }); }
     // 往前複製：先讓前面那段亮一下，接著同樣的一段整段出現在後面，兩塊淡金底色再慢慢退掉；不畫線，先後順序自己會說明
     const band = (a, n, alpha) => {   // 一段字的底色，跨行就每行各畫一塊，不含頭尾的空白和換行
       if (alpha <= 0) return;

@@ -64,7 +64,7 @@ def render(word, sx, sy, slant=0, pad=2):
 LV1, LV2, LV3, LV4 = [], [], [], []
 # ================= Chapter 1 =================
 LV1.append(lv('1-1', '一切正常', list('ABCDEFGHIJKLMNOPQRSTUVWXYZ'), data='A' * 937, stars=[136, 90, 63]))
-LV1.append(lv('1-2', '轉一圈看到的星星', list('ABCDEFGHIJKLMNOPQRSTUVWXYZ'), data='QWERTYUIOPASD' * 40, stars=[208, 160, 128]))
+LV1.append(lv('1-2', '又見那顆星', list('ABCDEFGHIJKLMNOPQRSTUVWXYZ'), data='QWERTYUIOPASD' * 40, stars=[208, 160, 128]))
 pr = [n for n in range(2, 10001) if all(n % d for d in range(2, int(n ** .5) + 1))]
 LV1.append(lv('1-3', '校準訊號', list('0123456789') + [' '], data=' '.join(map(str, pr)), stars=[2000, 600, 413]))
 LV1.append(text_lv('1-4', '月底記帳', LEDGER, stars=[gz(LEDGER), None, 4043]))
@@ -118,7 +118,7 @@ MONKEY = open(f'{SP}/monkey.txt').read()   # secrets 產生一次後固定；沒
 LV1.append(lv('1-10', '來路不明的訊號', list("abcdefghijklmnopqrstuvwxyz .,'!?"), data=MONKEY,
               stars=[gz(MONKEY), 6170, 6016], limit=200_000))   # 一星 = gzip（比原檔還大）；三星 = 原封不動
 LV1.append(lv('1-11', '生日快樂', ['\n'], data='\n'))   # 資料在 multi/1-11.py
-LV1.append(lv('1-9', '圓周率背誦大賽', list('0123456789.'), data=PI, stars=[3600, 1500, 927], challenge=True))
+LV1.append(lv('1-9', '背誦大賽，獎品是派', list('0123456789.'), data=PI, stars=[3600, 1500, 927], challenge=True))
 
 # ================= Chapter 2 =================
 r = random.Random(11)
@@ -176,7 +176,7 @@ def gen2(N, seed=3):
         o.append(f'{clk()} INFO  done {name}'); t += 5 + int(r.expovariate(1 / 40))
     return '\n'.join(o) + '\n'
 LOG2 = gen2(25)
-LV2.append(text_lv('2-10', '第二天的下載', LOG2))
+LV2.append(text_lv('2-10', '又在下載', LOG2))
 LZ_V2 = LZ_V1
 for a, b in LZ_EDITS:
     assert a in LZ_V2, a; LZ_V2 = LZ_V2.replace(a, b)
@@ -201,9 +201,9 @@ SEG = [(0, 7, [.80, .15, .04, .01]), (7, 12, [.05, .15, .40, .40]), (12, 19, [.0
 TR = ''
 for a, b, w in SEG: TR += ''.join(r.choices('.-+#', weights=w)[0] for _ in range((b - a) * 360))
 LV2.append(text_lv('2-15', '通訊線路的一天', TR))
-LV2.append(text_lv('2-16', '日本筆友的信', ROMAJI))
+LV2.append(text_lv('2-16', '日本筆友的來信', ROMAJI))
 # challenge A
-LV2.append(lv('2-17', '同一段雜訊，收到十次', list('ABCDEFGHIJKLMNOPQRSTUVWXYZ'), data='A', challenge=True))   # 資料在 multi/2-17.py
+LV2.append(lv('2-17', '第一頻道，請再說一次', list('ABCDEFGHIJKLMNOPQRSTUVWXYZ'), data='A', challenge=True))   # 資料在 multi/2-17.py
 # words.txt：macOS /usr/share/dict/words 的小寫單字，存一份才不受機器影響
 ws = [x for x in open(f'{SP}/words.txt').read().split('\n') if x.isalpha() and x.islower()]
 WORDS = '\n'.join(ws[::40][:2000])

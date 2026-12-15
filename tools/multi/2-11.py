@@ -10,7 +10,7 @@ Chorus
 Oh, row, row to the other shore,
 the river is wide and the night is long.
 Oh, row, row to the other shore,
-and we will be home before the song.
+and we'll be home before the song is through.
 
 Verse 2
 The captain hums an old, old tune,
@@ -22,7 +22,7 @@ Chorus
 Oh, row, row to the other shore,
 the river is wide and the night is long.
 Oh, row, row to the other shore,
-and we will be home before the song.
+and we'll be home before the song is through.
 
 Verse 3
 The far town sleeps, the bells are still,
@@ -34,7 +34,7 @@ Chorus
 Oh, row, row to the other shore,
 the river is wide and the night is long.
 Oh, row, row to the other shore,
-and we will be home before the song.
+and we'll be home before the song is through.
 """
 T2 = """Notice to all neighbours
 
@@ -54,25 +54,26 @@ Dear neighbour,
 
 The town library will be closed on Monday 25 May for the holiday. All books that are due on Monday may be returned on Tuesday 26 May without a fine. The reading room will be open as usual on Tuesday, and the children's room will be open as usual on Tuesday.
 
-With thanks, the librarians
+With thanks,
+The librarians
 """
 T3 = """Pumpkin soup in six steps
 
 Step 1. Peel the pumpkin and cut it into small cubes. Put the cubes in a large pot.
 Step 2. Add one chopped onion and two cups of water. Stir the pot for two minutes.
-Step 3. Heat the pot on a low fire for twenty minutes. Stir the pot for two minutes every five minutes.
-Step 4. Turn off the fire and let the pot cool for ten minutes. Stir the pot for two minutes.
-Step 5. Mix the soup until it is smooth. Add a little salt and a little pepper, and stir the pot for two minutes.
-Step 6. Heat the pot on a low fire for five minutes. Pour the soup into a bowl and add a little cream.
+Step 3. Simmer over low heat for twenty minutes. Stir the pot for two minutes every five minutes.
+Step 4. Turn off the heat and let the pot cool for ten minutes. Stir the pot for two minutes.
+Step 5. Blend the soup until smooth. Add a little salt and a little pepper, and stir the pot for two minutes.
+Step 6. Simmer over low heat for five minutes. Pour the soup into a bowl and add a little cream.
 
 Pumpkin soup with ginger in six steps
 
 Step 1. Peel the pumpkin and cut it into small cubes. Put the cubes in a large pot.
 Step 2. Add one chopped onion, a piece of ginger and two cups of water. Stir the pot for two minutes.
-Step 3. Heat the pot on a low fire for twenty minutes. Stir the pot for two minutes every five minutes.
-Step 4. Turn off the fire and let the pot cool for ten minutes. Stir the pot for two minutes.
-Step 5. Mix the soup until it is smooth. Add a little salt and a little pepper, and stir the pot for two minutes.
-Step 6. Heat the pot on a low fire for five minutes. Pour the soup into a bowl and add a little cream.
+Step 3. Simmer over low heat for twenty minutes. Stir the pot for two minutes every five minutes.
+Step 4. Turn off the heat and let the pot cool for ten minutes. Stir the pot for two minutes.
+Step 5. Blend the soup until smooth. Add a little salt and a little pepper, and stir the pot for two minutes.
+Step 6. Simmer over low heat for five minutes. Pour the soup into a bowl and add a little cream.
 """
 T4 = """Bus timetable, line 12
 

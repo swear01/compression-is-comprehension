@@ -5,8 +5,8 @@ DASH = '|------------|--------|-------:|--------:|\n'
 RANGE = {2: (60, 150), 3: (90, 250), 4: (200, 900), 5: (15, 30)}
 # (seed, rows, start month, start balance, salary, rent, six item names)
 SPEC = [
-    (4, 31, 1, 50000, 45000, 12000, ['Salary', 'Rent', 'Coffee', 'Lunch', 'Books', 'Bus']),
-    (11, 22, 3, 31500, 38000, 9500, ['Pay', 'Fees', 'Tea', 'Dinner', 'Games', 'Tram']),
+    (29, 31, 1, 50000, 45000, 12000, ['Salary', 'Rent', 'Coffee', 'Lunch', 'Books', 'Bus']),
+    (31, 22, 3, 31500, 38000, 9500, ['Pay', 'Fees', 'Tea', 'Dinner', 'Games', 'Tram']),
     (23, 25, 6, 62000, 51000, 14800, ['Wages', 'Lease', 'Bread', 'Pizza', 'Shoes', 'Taxi']),
     (37, 19, 9, 24800, 41200, 11000, ['Income', 'Rent', 'Latte', 'Ramen', 'Gifts', 'Metro']),
 ]

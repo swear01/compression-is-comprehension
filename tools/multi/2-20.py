@@ -28,16 +28,17 @@ def banner(word, sx=3, sy=2, pad=3):
     rows += [' ' * width] * sy
     return '\n'.join(rows) + '\n'
 PROSE = [
- 'The official report runs to four pages and says almost nothing. It lists the date of the last packet, the name of the antenna that was listening, and the words communications fault. I have read it more times than I can count. Everything in this folder is what the report left out: the small numbers, the letters, the gaps between the signals.',
- 'For six years the Albatross sent home a little every day. On good days it was a long file of pictures and logs; on bad days only the status lines. If you plot the daily totals they look like noise, but they are not. Most days are small, a few are huge, and in the last months the huge days stop altogether.',
- 'Tom wrote that the generator was making a strange noise. Two letters later he wrote that they restarted it by hand. Nobody on the ground asked him about it, because nobody on the ground saw those letters. They came to me, and I put them in a drawer, and I told myself it was nothing.',
- 'The index is mine. I went through every log from its last 480 days and wrote down the days on which each word appears. Reactor appears more often toward the end. Headache appears for the first time on day 384. Turn appears on the last day of all.',
- 'The link record from the final month is mostly dots. Each dot is a second in which the packet arrived whole. The errors are rare at first, then they come in clusters, and then the record simply ends. I wrote the program that made those packets. I would know its rhythm anywhere.',
- 'I asked to command this ship so that I could keep listening. The board agreed because the ship was going the same way anyway. They think I am chasing a ghost. Perhaps I am. But a ghost does not repeat itself, and the noise on channel one does.',
+ 'The official report, four pages. A fold across the date on the first page. I held it up to the light and there was the date again, in my own hand, on the back. Page two: the name of the receiving station. Pages three and four are a list of the people who got a copy. My name is at the bottom. I had forgotten that.',
+ 'Albatross, year four. Printed another copy. I cannot find the first one. Coffee on the corner of this one already. Day 36, coffee. Day 66, coffee. Day 90, coffee. I meant to ask Tom who hid the coffee beans behind the spare filters. I still think it was Ana. He always said he could tell by the smell who had been on watch before him.',
+ 'The letter from Tom, day 1236. A strange noise on Tuesday. Next letter, day 1301. Manual restart. I had put the two letters in different drawers. The first was with the bills. The second was still in the envelope, folded so the line about the night watch was on the outside.',
+ 'Day 28, garden. Day 64, garden. I have a picture of the back row somewhere. White flowers and the end of a thumb over the lens. On the back, in blue ink: the other row too. I used to keep it under the glass on my desk.',
+ 'Link log excerpt. I took the headphones off to answer the door and left them on the chair. When I came back I could hear a little of it from the hall. I sat on the floor with my back against the door and let it play to the end. That pause is still there. I tried again from the hall today. I could hear nothing now.',
+ 'Day 39. Headache. I had written 93 in the margin. Day 59, the same word. Day 73. Day 97. The pencil went through the paper here. I put a clean sheet under it so I could see what I had written on the other side. What was on the other side? A list for the grocer. Bread, milk, a tin of pea soup and a new pencil.',
+ 'My shift is over. I still have my headphones on. The man who took over brought me a cup of coffee and left it on the chart. I moved it to the sill. There is a ring on the chart now, wide enough to go round the little dot that marks the Earth. Channel one. Same time tomorrow.',
 ]
 TERMS = """airlock,alarm,antenna,battery,birthday,blanket,bread,cable,captain,coffee,cold,dark,dinner,doctor,dream,engine,fan,filter,fuel,garden,generator,greenhouse,hatch,headache,heater,home,lamp,letter,lettuce,link,medicine,meeting,music,noise,orbit,oxygen,packet,panel,pepper,pump,radio,reactor,repair,shift,signal,sleep,solar,soup,spare,storm,sun,potato,telescope,tired,tofu,turn,valve,water,window,wrench""".split(',')
 # (word, seed, prose paragraphs, numbers, terms, sparse length)
-CFG = [('LOG', 31, [0, 1], 30, 10, 320), ('AIR', 32, [2, 3, 4], 30, 10, 320), ('NAV', 33, [5, 0], 30, 10, 320)]
+CFG = [('LOG', 31, [0, 1], 30, 10, 320), ('AIR', 32, [2, 3, 4], 30, 10, 320), ('NAV', 33, [5, 6], 30, 10, 320)]
 def parts():
     out = []
     for word, seed, ps, nn, nt, ns in CFG:
