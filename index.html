@@ -752,7 +752,7 @@ function openChapter(ch) {
   chap = ch;
   $('chapNum').textContent = [loc(ch, 'num'), loc(ch, 'name')].filter(Boolean).join('　');
   $('chapStars').innerHTML = progHTML(ch);
-  const quickHint = quickMode && !CHAPTERS.some(c => !c.free && levelsOf(c).some(done));   // 快速體驗的一句說明，過了第一題就不再出現
+  const quickHint = quickMode && !CHAPTERS.some(c => levelsOf(c).some(done));   // 快速體驗的一句說明，過了第一題就不再出現
   $('chapIntro').textContent = [loc(ch, 'intro'), quickHint && loc(QUICK, 'intro')].filter(Boolean).join('\n\n');
   const list = $('chapList'); list.innerHTML = '';
   const groups = [['', levelsOf(ch).filter(L => !L.challenge)], [t('challenge'), levelsOf(ch).filter(L => L.challenge)]];
