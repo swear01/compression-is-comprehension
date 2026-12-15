@@ -122,7 +122,7 @@ def encoder(text):   # 和 index.html 一樣：把 blob 的每個 bit 原樣寫�
     return 'pack = [' + ','.join(''.join(text.split())) + ']'
 
 def build():   # 給 make_levels.py：轉成 levels.js 的格式
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '原型'))
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     from engine import run_program
     o, circles = coefficients()
     bits = blob(o, circles)

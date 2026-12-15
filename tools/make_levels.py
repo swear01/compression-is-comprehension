@@ -3,7 +3,7 @@ SP = os.path.dirname(os.path.abspath(__file__))   # tools/
 sys.path.insert(0, SP)
 from prose import HUFFMAN, LZ_V1, LZ_EDITS, GZIP, ROMAJI
 W = os.path.dirname(SP)   # 專案根目錄
-OUT = W + '/原型/levels.js'
+OUT = W + '/levels.js'
 
 def gz(s): return len(zlib.compress(s.encode('utf-8'), 9)) * 8
 def src_slice(fn, start, end, pre='import random, math, datetime\n'):

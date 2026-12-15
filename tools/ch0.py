@@ -106,7 +106,7 @@ def build():   # 給 make_levels.py：轉成 levels.js 的格式
 
 if __name__ == '__main__':
     import os, sys, json
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '原型'))
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     from engine import judge
     bad = 0
     for L in build():
