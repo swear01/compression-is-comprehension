@@ -596,6 +596,7 @@ const SCREENS = ['title', 'chapters', 'chapter', 'settings', 'about', 'guide', '
 let current = 'title';
 const onLeaveGame = [];   // 離開遊戲畫面時要停的東西（2-23 的琴聲、2-24 的提示音）
 function go(id) {
+  if (openLevel.wait) { openLevel.wait = null; document.body.style.cursor = ''; }   // 等資料解好才開的那一題：換畫面就不開了
   current = id; SCREENS.forEach(k => $(k).hidden = k !== id);
   if (id !== 'game') onLeaveGame.forEach(f => f());
   if (id !== 'game' && playTimer) playFrames(false);   // 影片題的播放不在背景跑
