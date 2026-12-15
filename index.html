@@ -676,9 +676,10 @@ const inflate = async s => new Uint8Array(await new Response(new Blob([b64bytes(
 const loadPixels = async L => Array.isArray(L.px) ? L.px : await (L.pxp ??= Promise.all((L.cases ?? [L.data]).map(inflate)).then(a => L.px = a));   // 解一次就留著；再進同一題、或還在解的時候進來都拿得到
 
 function openLevel(L) {
+  runId++;
   clearTimeout(easyTimer); lv = L; last = null; live = null; tab = 'decoder'; caseIx = 0; frameIx = 0; playFrames(false);
   showDraw(false); $('game').classList.toggle('story', !!L.draw); $('game').classList.toggle('image', !!L.image);
-  document.querySelector('[data-ltab=symbols]').textContent = L.image ? 'format' : 'symbols';
+  document.querySelector('[data-ltab=symbols]').textContent = L.id === '4-9' ? 'format + infer' : L.image ? 'format' : 'symbols';
   if (L.image) loadPixels(L).then(() => { if (lv === L) drawImages(); }, e => { $('msg').className = 'bad'; $('msg').textContent = String(e.message ?? e); });
   if (L.draw) Object.assign(slot(), { encoder:`pack = [${[...L.blob.replace(/\n/g, '')]}]`, decoder:L.dec, pack:L.blob });   // 地球寫好的，每次進來都用原版
   measureNow();
@@ -756,7 +757,24 @@ function renderSym() {   // 題目免費給的符號表：總數和範圍；圖�
   if (lv.image) {
     const f = { rgb332:'RGB332 · 8 bits / pixel · R3 G3 B2', gray:'gray · 8 bits / pixel', rgb24:'RGB · 24 bits / pixel · R,G,B,R,G,B…' }[lv.image.fmt];
     const fr = nFrames() > 1 ? `${nFrames()} frames: img[t] is frame t\n${imgValues()} values a frame, ${t('imgOrder')}` : `${imgValues()} values, ${t('imgOrder')}`;
-    $('symList').textContent = `${lv.image.w} × ${lv.image.h}\n${f}\n${fr}\n\ntolerance: ${tolText()}\nreads: pack   leaves: img`; return;
+    $('symList').textContent = `${lv.image.w} × ${lv.image.h}\n${f}\n${fr}\n\ntolerance: ${tolText()}\nreads: pack   leaves: img`;
+    if (lv.id === '4-9') {
+      const zh = save.opts.lang === 'zh';
+      $('symList').append(`\n\nWebGPU ${zh ? '推論卡' : 'inference card'} · 4,096 bits
+img = infer(pack)
+
+pack = [bias, wx, wy, wt, b, a, …]
+${zh ? '每項 0–255，bias 後接 1–64 組權重' : 'Bytes, 1–64 units after bias'}
+
+${zh ? '每個單元' : 'Per unit'} (x, y, t ${zh ? '從 0 起' : 'from 0'})
+p = wx·x + wy·y + wt·t + b
+h = round(128·sin(2π·p/256))
+s = (a − 128)·h
+
+${zh ? '灰階' : 'Gray'} = bias + ((Σs + 64) >> 7)
+${zh ? '限制在 0–255，輸出攤平' : 'Clipped to 0–255, flat list'}`);
+    }
+    return;
   }
   $('symList').innerHTML = `<b>${lv.sym.length}</b> ${t('symbols')}\n\n`;
   $('symList').append(symRanges(lv.sym));
@@ -935,7 +953,7 @@ function renderOutput() {
 // 編輯中即時算 decoder 和 pack 的大小；有 encoder 時 pack 要跑過才知道
 function measureNow() {
   if (!measure || !lv) return;
-  const s = slot(); live = JSON.parse(measure(s.decoder, s.pack, isMulti(), lv.image ? 256 : lv.sym.length));   // 圖片題的字串一個字 8 bits
+  const s = slot(); live = JSON.parse(measure(s.decoder, s.pack, isMulti(), lv.image ? 256 : lv.sym.length, lv.id));   // 圖片題的字串一個字 8 bits
   if (s.encoder.trim()) live.pack = last?.pack ?? null;
 }
 let measureTimer;
@@ -1027,12 +1045,26 @@ function showDraw(on) {
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', false));
   drawing.start(lv, last.outputs[0]);
 }
+let runId = 0;
 function run() {
   if (!judge || !lv) return;
-  const s = slot(), level = { sym:lv.sym, limit:lv.limit ?? STEP_LIMIT, elimit:lv.elimit, image:lv.image, tol:lv.tol, ...(isMulti() ? { cases:lv.cases } : { data:lv.data }) };
+  const id = ++runId, s = slot(), level = { id:lv.id, sym:lv.sym, limit:lv.limit ?? STEP_LIMIT, elimit:lv.elimit, image:lv.image, tol:lv.tol, ...(isMulti() ? { cases:lv.cases } : { data:lv.data }) };
   $('msg').className = ''; $('msg').textContent = '…';
-  setTimeout(() => {
-    try { last = JSON.parse(judge(JSON.stringify(level), s.encoder, s.decoder, s.pack, save.opts.lang)); }
+  setTimeout(async () => {
+    if (id !== runId) return;
+    try {
+      const args = [JSON.stringify(level), s.encoder, s.decoder, s.pack, save.opts.lang];
+      let result = JSON.parse(judge(...args, level.id === '4-9' && navigator.gpu ? 'request' : null));
+      if (result.weights) {   // Python 同步執行。拿到第一次 infer 的實參後，等 GPU 算完再帶回原程式，可繼續修正像素。
+        let pixels = null;
+        try { pixels = await (await import('./infer.js')).inferGPU(result, level.image); }
+        catch { /* 裝置不可用時讓同一份判定走 CPU */ }
+        if (id !== runId) return;
+        if (s.encoder !== args[1] || s.decoder !== args[2] || s.pack !== args[3]) return renderResult();
+        result = JSON.parse(judge(...args, pixels));
+      }
+      last = result;
+    }
     catch (e) { last = null; renderResult(); $('msg').className = 'bad'; $('msg').textContent = String(e.message ?? e).trim().split('\n').pop(); return; }   // 判定本身出錯（例如運算式太深）也要讓玩家看到
     if (last.stage === 'program') last.stage = 'decoder';
     if (last.per) last.per = Object.fromEntries(Object.entries(last.per).map(([k, v]) => [+k, v]));
