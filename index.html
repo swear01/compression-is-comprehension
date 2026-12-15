@@ -504,18 +504,37 @@ const CORPUS = [
   'ACGTTGCAAGGCTTACCGTAACGTTGCAAGGCTTACCGTA',
   'Every pattern you notice is a bit you never have to pay for.',
 ].join('\n') + '\n';
-// 偶爾混進來的一行：沒看過的東西 model 猜不到，會亮起來。只放玩到才認得出的東西，不放後面章節的祕密
-const STRAYS = [
-  'GFXOFFOGQOGSZRFXQFFRGROOFXOGFQOFRFORORXQ',   // 2-1 雜訊的開頭（2-22 才知道它是誰）；新玩家看來就是亂碼
-  '| 2026-01-03 | Snacks |   -240 |   49731 |',   // 1-4 月底記帳
-  'HAPPY BIRTHDAY, STELLA.  HAPPY BIRTHDAY, JERRY.',   // 1-11 生日快樂
-];
+// 偶爾混進來的一行，跟其他字一樣暗，要仔細看才看得到。似懂非懂：知道劇情的人回來看才會心一笑，不把祕密講白
+const STRAYS = {
+  zh: [
+    '訊號延遲 43 分鐘。昨天是 42。',   // 越飛越遠
+    '回程燃料：0 kg',   // 第一章的祕密，講得像一行報表
+    '這條線上不只有我們。',   // 信天翁號、還有更遠的東西
+    '呼號 DIOMEDEA：無載波',   // Diomedea 是信天翁的屬名
+    '它還在說話。',   // 2-22 船長的話
+    '行星：水 金 地 火 木 土 天 海 ？',   // 第九顆
+    '星璃說第九顆叫阿普拉斯。',   // 小孩給看不見的行星取的名字
+    '殘差加速度 8.7e-10 m/s²，原因不明',   // 有東西在拉
+    '焦點在 550 AU 以外。',   // 太陽重力透鏡的焦線
+  ],
+  en: [
+    'LIGHT DELAY 43 MIN. YESTERDAY 42.',
+    'RETURN FUEL: 0 KG',
+    'WE ARE NOT THE ONLY ONES ON THIS LINE.',
+    'CALLSIGN DIOMEDEA: NO CARRIER',
+    'IT IS STILL TALKING.',
+    'PLANETS: MER VEN EAR MAR JUP SAT URA NEP ?',
+    'STELLA SAYS THE NINTH ONE IS CALLED APULAS.',
+    'RESIDUAL ACCEL 8.7E-10 M/S2, CAUSE UNKNOWN',
+    'THE FOCUS LIES BEYOND 550 AU.',
+  ],
+};
 let K = 1;   // 介面倍率：以 16:9 的 1280×720 為準，大螢幕整個介面一起放大（只放大不縮小）
 function fitUI() { K = Math.min(2, Math.max(1, Math.min(innerWidth / 1280, innerHeight / 720))); document.documentElement.style.setProperty('--k', K); }
 fitUI(); addEventListener('resize', fitUI);
 const anim = (() => {
   const cv = $('bg'), g = cv.getContext('2d');
-  let LH, ox, cw, cols, rows, x = 0, y = 0, pos = 0, ctx3 = '', raf = 0, passes = 0, stray = '';
+  let LH, ox, cw, cols, rows, x = 0, y = 0, pos = 0, ctx3 = '', raf = 0, passes = 0, stray = '', strayNew = false;
   let counts = new Map(), uni = new Map(), uniTotal = 0;
   function reset() { counts = new Map(); uni = new Map(); uniTotal = 0; passes = 0; }
   function prob(c) {   // 看過這三個字之後的統計就用它，否則用單字頻率
@@ -552,10 +571,19 @@ const anim = (() => {
     else {
       c = CORPUS[pos]; pos = (pos + 1) % CORPUS.length;
       if (pos === 0 && ++passes >= 4) reset();
-      if (c === '\n' && Math.random() < 0.03) stray = STRAYS[Math.random() * STRAYS.length | 0] + '\n';   // 平均三十多行出現一次
+      if (c === '\n' && Math.random() < 0.02) { const L = STRAYS[save.opts.lang] || STRAYS.en; stray = L[Math.random() * L.length | 0] + '\n'; strayNew = true; }   // 平均五十行出現一次
     }
-    const bits = -Math.log2(prob(c)); if (!isStray) learn(c);   // 彩蛋行不學：不讓它變暗，也不打斷正常字流的上下文
-    if (x >= cols) newline();
+    const w = c > '\u2e7f' ? 2 : 1;   // 中文字佔兩格
+    if (strayNew && isStray) {   // 彩蛋行不從中間折斷：這一行放不下就整行換到下一行
+      strayNew = false;
+      if (x + [...c + stray].reduce((n, d) => n + (d > '\u2e7f' ? 2 : 1), 0) - 1 > cols) newline();
+    }
+    if (x + w > cols) newline();
+    if (isStray) {   // 彩蛋行不進 model（不打斷正常字流），畫成和猜中的字一樣暗
+      if (c === '\n') { x += 3; return; }
+      g.fillStyle = 'rgba(240,238,230,.2)'; g.fillText(c, ox + x * cw + (w - 1) * (cw * 2 - g.measureText(c).width) / 2, 8 + y * LH); x += w; return;
+    }
+    const bits = -Math.log2(prob(c)); learn(c);
     if (c === '\n') { x += 3; return; }   // 不換行，讓字鋪滿整面
     const a = Math.min(1, Math.max(0.07, bits / 7));
     g.fillStyle = bits > 5 ? `rgba(228,207,160,${a})` : `rgba(240,238,230,${a})`;
