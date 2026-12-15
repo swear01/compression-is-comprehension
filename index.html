@@ -41,7 +41,7 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 .back { border:1px solid var(--line); }
 
 /* 章節方塊 */
-#game.quick .right > h2:nth-of-type(2), #game.quick .right > dl:nth-of-type(2) { display:none; }   /* 快速體驗只看通關：收起星數門檻 */
+#game.quick:not(.image) .right > h2:nth-of-type(2), #game.quick:not(.image) .right > dl:nth-of-type(2) { display:none; }   /* 快速體驗只看通關：收起星數門檻；圖片題留下容許誤差 */
 #game.free .right > h2:nth-of-type(-n+2), #game.free .right > dl:nth-of-type(-n+2), #game.free #total, #game.free #bits { display:none; }
 #chapterGrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(calc(280 * var(--u)), 1fr)); gap:calc(16 * var(--u)); }
 .block { display:grid; align-content:start; gap:calc(10 * var(--u)); min-height:calc(180 * var(--u)); padding:calc(20 * var(--u)); text-align:left;
@@ -305,6 +305,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
   </section>
   <div class="bar">
     <span id="msg"></span>
+    <button id="loadBest" hidden>best</button>
     <button id="run" disabled>run</button>
   </div>
 </div>
@@ -476,7 +477,7 @@ function mergeSave(disk) {   // 把 disk（別的分頁寫的）併進 save；�
     const mine = save.levels[id], theirs = dl[id];
     if (!same(mine, sl[id])) {   // 這個分頁改過：留自己的，但別的分頁在這之後破了更好的成績（同一版題目）就留那個
       const b = plain(theirs).best;   // 存檔裡的成績和上次同步時一樣，就不是別的分頁新破的（例如這邊剛清除進度），不拿回來
-      if (mine && b != null && b !== plain(sl[id]).best && plain(theirs).ver === mine.ver && (mine.best == null || b < mine.best)) mine.best = b;
+      if (mine && b != null && b !== plain(sl[id]).best && plain(theirs).ver === mine.ver && (mine.best == null || b < mine.best)) { mine.best = b; mine.bestCode = plain(theirs).bestCode; }
       continue;
     }
     if (same(mine, theirs)) continue;
@@ -528,9 +529,9 @@ if (typeof LEVELS !== 'undefined' && typeof EASY !== 'undefined') {   // 題目�
   for (const [id, ver, from, qv] of ls) {
     const s = save.levels[id];
     if (!s) continue;
-    if (s.ver ? s.ver !== ver : OLD.includes(from ?? id)) s.best = null;
+    if (s.ver ? s.ver !== ver : OLD.includes(from ?? id)) { s.best = null; delete s.bestCode; }
     s.ver = ver;
-    if (from && s.qv !== qv) { s.best = null; s.fill = undefined; s.qv = qv; }   // 快速體驗從填空改成自己寫核心那幾行（qv 2），或某一題換了洞（題目自己的 qv）：舊寫的和成績都不算了
+    if (from && s.qv !== qv) { s.best = null; delete s.bestCode; s.fill = undefined; s.qv = qv; }   // 快速體驗從填空改成自己寫核心那幾行（qv 2），或某一題換了洞（題目自己的 qv）：舊寫的和成績都不算了
   }
   persist();
 }
@@ -958,6 +959,7 @@ function renderCase() {
 }
 
 function renderEditor() {
+  showLoadBest();
   const s = slot(), gen = tab === 'decoder' && last?.generated != null;
   $('code').value = gen ? last.generated : s[tab];
   $('code').readOnly = gen || !!lv.draw;
@@ -1103,7 +1105,7 @@ function renderSizes() {
   document.querySelectorAll('.img').forEach(el => el.hidden = !lv?.image);   // psnr、maxerr：只是參考值，decoder 讀不到
   if (lv?.image) {
     const p = last?.psnr?.[caseIx], m = last?.maxerr?.[caseIx];
-    $('spsnr').textContent = !last?.psnr || caseIx >= last.psnr.length ? '—' : p == null ? '∞' : `${p.toFixed(2)} dB`;
+    $('spsnr').textContent = !last?.psnr || caseIx >= last.psnr.length ? '—' : p == null ? '∞' : `${(Math.floor(p * 100) / 100).toFixed(2)} dB`;
     $('smaxerr').textContent = m == null ? '—' : m;
   }
 }
@@ -1114,10 +1116,10 @@ function renderResult() {
   const rows = isMulti() ? lv.cases.map((_, k) => [k + 1, r?.caseSteps?.[k]]).concat([['total', r?.steps]]) : [['steps', r?.steps]];
   $('stepList').innerHTML = rows.concat([['limit', lv.limit ?? STEP_LIMIT]], lv.image && !lv.pack ? [['encoder', r?.esteps], ['enc limit', encLimit()]] : []).map(([k, v]) => `<dt>${k}</dt><dd>${fmt(v)}</dd>`).join('');
   const ok = r?.ok ? total : null;
-  $('stars').innerHTML = (lv.stars ?? []).map((t, i) => {
+  $('stars').innerHTML = (lv.holes ? [] : lv.stars ?? []).map((t, i) => {
     const c = ok != null && t != null && ok <= t ? ' class="got"' : '';
     return `<dt${c}><span class="stars">${'★'.repeat(i + 1)}</span></dt><dd${c}>${t == null ? '?' : fmt(t)}</dd>`;
-  }).join('') + `<dt>raw</dt><dd>${fmt(rawBits())}</dd>` + (lv.image ? `<dt>tolerance</dt><dd>${tolText()}</dd>` : '');
+  }).join('') + (lv.holes ? '' : `<dt>raw</dt><dd>${fmt(rawBits())}</dd>`) + (lv.image ? `<dt>tolerance</dt><dd>${tolText()}</dd>` : '');
   renderOutput();
   const msg = $('msg'); msg.className = ''; msg.textContent = ''; msg.style.visibility = '';   // 畫圖動畫只在 showDraw 時才藏起結尾句
   if (!r) return;
@@ -1340,17 +1342,17 @@ function run() {
   }
   const s = slot(), L = lv, level = { id:lv.id, sym:lv.sym, limit:lv.limit ?? STEP_LIMIT, elimit:lv.elimit, image:lv.image, tol:lv.tol, ...(isMulti() ? { cases:lv.cases } : { data:lv.data }) };
   const given = lv.pack ? (lv.givenJSON ??= JSON.stringify(easyPack(lv.pack))) : '';   // 快速體驗第三章：題目給好的 pack
-  const args = [JSON.stringify(level), s.encoder, s.decoder, s.pack, save.opts.lang, given];
+  const args = [JSON.stringify(level), s.encoder, s.decoder, s.pack, save.opts.lang, given], code = { encoder:s.encoder, decoder:s.decoder, pack:s.pack };   // code：跑的那一份，破紀錄時存成最佳解
   if (!worker) {   // 沒有 worker：在畫面上判定（會凍住）
     $('msg').className = ''; $('msg').textContent = '…';
-    const rev = editRev; setTimeout(() => { let out, err; try { out = judge(...args); } catch (e) { err = String(e.message ?? e); } finish({ L, s, rev }, out, err); }, 0);
+    const rev = editRev; setTimeout(() => { let out, err; try { out = judge(...args); } catch (e) { err = String(e.message ?? e); } finish({ L, s, rev, code }, out, err); }, 0);
     return;
   }
-  job = { id:++jobId, L, s, rev:editRev, t0:performance.now() };
+  job = { id:++jobId, L, s, rev:editRev, code, t0:performance.now() };
   worker.postMessage({ id:job.id, args });
   job.tick = setInterval(runningMsg, 100);
 }
-function finish({ L, s, rev }, out, err) {
+function finish({ L, s, rev, code }, out, err) {
   const stale = rev !== editRev;   // 跑的時候程式又改了：結果是舊程式的，不蓋掉畫面
   if (stale && L === lv && $('msg').className === 'run') { $('msg').className = ''; $('msg').textContent = ''; }
   const here = L === lv && !stale;
@@ -1359,7 +1361,7 @@ function finish({ L, s, rev }, out, err) {
     last = null; renderResult(); $('msg').className = 'bad'; $('msg').textContent = err.trim().split('\n').pop(); return;
   }
   const r = JSON.parse(out);
-  if (r.ok) { const size = r.program + r.pack; if (s.best == null || size < s.best) { s.best = size; persist(); } }
+  if (r.ok) { const size = r.program + r.pack; if (s.best == null || size < s.best) { s.best = size; if (!L.holes) s.bestCode = code; persist(); } }
   if (!here) return;   // 跑的時候換了題目或改了程式：紀錄照存（那份程式真的做到了），畫面不動
   last = r;
   if (last.stage === 'program') last.stage = 'decoder';
@@ -1371,10 +1373,18 @@ function finish({ L, s, rev }, out, err) {
 }
 
 document.querySelectorAll('.backLevel').forEach(b => b.onclick = () => openChapter(chap));
+function showLoadBest() {   // 拿過最佳解、而且現在寫的不是那一份，才給「載入最佳解」
+  const s = save.levels[lv?.id], b = s?.bestCode;
+  $('loadBest').hidden = !b || ['encoder', 'decoder', 'pack'].every(k => b[k] === s[k]);
+}
+$('loadBest').onclick = () => {
+  const s = slot(); Object.assign(s, s.bestCode); editRev++; last = null; live = null; persist();
+  renderEditor(); renderResult(); measureSoon();
+};
 $('start').onclick = () => { quickMode = godMode = false; go('chapters'); };
 $('quick').onclick = () => { quickMode = true; godMode = false; go('chapters'); };
 $('god').onclick = () => { quickMode = false; godMode = true; go('chapters'); };
-$('code').addEventListener('input', () => { if (!$('code').readOnly) { editRev++; slot()[tab] = $('code').value; persist(); renderGutter(); measureSoon(); } });
+$('code').addEventListener('input', () => { if (!$('code').readOnly) { editRev++; slot()[tab] = $('code').value; persist(); showLoadBest(); renderGutter(); measureSoon(); } });
 $('code').addEventListener('scroll', syncScroll);
 function codeKeys(c, e, go) {   // 寫程式的框共用：Ctrl/⌘+Enter 執行，Enter 自動縮排，Backspace 在縮排裡一次退一層
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); go(); }

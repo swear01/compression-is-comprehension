@@ -86,7 +86,7 @@ ${FIG.screen('en')}
 <p><b>steps</b> counts how long the decoder ran; it must stay under <b>limit</b>.</p>
 <p>When a level has several data sets, the numbers above data switch between them. There is one decoder, run once per set; each set has its own pack.</p>` } },
 
-  { id:'size', cleared:1,
+  { id:'size',
     zh:{ title:'大小怎麼算', body:`
 <p>decoder 不是照字數算，而是照程式的結構算：每個敘述、運算、名字、數字都有自己的價錢。空白、縮排、名字取多長都不影響。</p>
 <p>常用的東西便宜：一個 for 3 bits，一個 + 2 bits。名字第一次出現比較貴，之後用越多次越划算。數字大約是位數的兩倍：7 是 7 bits，1000 是 19 bits。字串裡每個字的價錢和 data 的一個字一樣。</p>
