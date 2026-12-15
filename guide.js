@@ -402,6 +402,40 @@ ${FIG.copy()}
     for i in range(n):
         data.append(data[-back])</pre>` } },
 
+  { id:'image', cleared:20, group:{ zh:'圖片和影片', en:'Pictures and video' },
+    zh:{ title:'圖片題', body:`
+<p><b>target</b> 是要還原的圖。下面那格點 <b>output</b> 看你還原的結果，點 <b>difference</b> 看哪裡不一樣，越亮差越多。指著一個像素會寫出它的數值。</p>
+<p>decoder 讀 pack，最後留下 <b>img</b>：一串整數，一個像素接一個像素，由上到下、由左到右。img 可以是多層的 list（例如一列一個 list），判定時會攤平。</p>
+<p>encoder 拿到的 <b>img</b> 是目標的像素值，結束時留下 pack。</p>
+<p><b>format</b> 寫這一題的大小和格式：</p>
+<pre>gray     每個像素 1 個值，0–255
+RGB332   每個像素 1 個值：前 3 bits 紅、中間 3 bits 綠、最後 2 bits 藍
+RGB      每個像素 3 個值，R,G,B,R,G,B…</pre>
+<p>右邊 targets 下面的 <b>tolerance</b> 是容許多少誤差：<b>lossless</b> 要一模一樣；<b>psnr ≥ 32</b> 是整張圖的 PSNR 至少 32 dB；<b>maxerr ≤ 1</b> 是每個值最多差 1。</p>
+<p>PSNR = 10·log₁₀(255² ÷ 誤差平方的平均)，越高越像，30 左右肉眼就很難看出差別。RGB332 比較時，紅綠藍各自先放大到 0–255。</p>` },
+    en:{ title:'Picture levels', body:`
+<p><b>target</b> is the picture to rebuild. In the box below, click <b>output</b> to see your result, or <b>difference</b> to see where it differs: the brighter, the bigger the error. Point at a pixel to see its values.</p>
+<p>The decoder reads pack and must leave <b>img</b>: a list of integers, one pixel after another, top to bottom, left to right. img may be nested (say one list per row); it is flattened when judged.</p>
+<p>The encoder gets <b>img</b>, the target's pixel values, and must leave pack.</p>
+<p><b>format</b> gives this level's size and format:</p>
+<pre>gray     1 value per pixel, 0–255
+RGB332   1 value per pixel: top 3 bits red, middle 3 green, last 2 blue
+RGB      3 values per pixel, R,G,B,R,G,B…</pre>
+<p><b>tolerance</b>, on the right under targets, is how much error is allowed: <b>lossless</b> means identical; <b>psnr ≥ 32</b> means the whole picture's PSNR is at least 32 dB; <b>maxerr ≤ 1</b> means no value is off by more than 1.</p>
+<p>PSNR = 10·log₁₀(255² ÷ mean squared error). Higher is closer; around 30 the eye can hardly tell. For RGB332, red, green and blue are each scaled to 0–255 before comparing.</p>` } },
+
+  { id:'video', cleared:32,
+    zh:{ title:'影片題', body:`
+<p>影片有好幾幀。上面的 ▶ 播放，‹ › 是上一幀、下一幀，數字是現在第幾幀和最後一幀，從 0 數。</p>
+<p>decoder 留下的 img 是所有幀接起來：一幀接一幀，每一幀裡由上到下、由左到右。也可以一幀一個 list。</p>
+<p>encoder 拿到的 img 是一幀一個 list：<b>img[t]</b> 是第 t 幀。</p>
+<p>PSNR 和最大誤差是整段影片一起算。</p>` },
+    en:{ title:'Video levels', body:`
+<p>A video has several frames. ▶ plays it, ‹ › step back and forward, and the numbers are the current frame and the last one, counting from 0.</p>
+<p>The decoder's img is all frames joined: one frame after another, each top to bottom, left to right. One list per frame is fine too.</p>
+<p>The encoder's img has one list per frame: <b>img[t]</b> is frame t.</p>
+<p>PSNR and max error are taken over the whole video.</p>` } },
+
   { id:'morse', group:{ zh:'小故事', en:'Stories' }, stars:10,
     zh:{ title:'為什麼 E 只有一個點', body:`
 <p>1830 年代設計電碼的時候，據說 Alfred Vail 跑去報社的印刷廠，數鉛字盤裡每個字母各有幾個。鉛字越多的字母越常用，就給越短的碼：E 是一個點，Q 是「— — · —」。</p>
