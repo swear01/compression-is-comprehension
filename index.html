@@ -328,9 +328,12 @@ if (!save.levels || typeof save.levels !== 'object' || Array.isArray(save.levels
   for (const k of Object.keys(save)) delete save[k];
   save.levels = {}; save.opts = { fs:13, anim:true };
 }
-save.opts ||= { fs:13, anim:true };
-save.opts.lang ||= 'en';
-for (const v of Object.values(save.levels)) if (v && typeof v === 'object' && 'blob' in v) { v.pack ??= v.blob; delete v.blob; }   // 舊版叫 blob
+if (!save.opts || typeof save.opts !== 'object' || Array.isArray(save.opts)) save.opts = { fs:13, anim:true };
+if (!['en', 'zh'].includes(save.opts.lang)) save.opts.lang = 'en';
+for (const [k, v] of Object.entries(save.levels)) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) delete save.levels[k];   // 壞掉的單筆紀錄丟掉
+  else if ('blob' in v) { v.pack ??= v.blob; delete v.blob; }
+}   // 舊版叫 blob
 
 // ---------- 語言 ----------
 const STR = {
@@ -605,8 +608,9 @@ function renderSettings() {
 $('wipe').onclick = () => $('wipeDlg').showModal();
 $('wipeCancel').onclick = () => $('wipeDlg').close();
 $('wipeYes').onclick = () => {
-  save.levels = {}; persist(); $('wipeDlg').close(); $('wipe').textContent = t('wiped');
-  if (lv) { const was = current; openLevel(lv); go(was); }   // 正在開的題目：程式和結果都要跟著清掉，不然打一個字就把舊程式寫回去；人還在設定頁就留在設定頁
+  save.levels = {}; $('wipeDlg').close();
+  if (lv) { const was = current; openLevel(lv); delete slot().seen; go(was); }   // 開著的題目也要清掉，不然打一個字就把舊程式寫回去；openLevel 會標成看過教學，要還原；人在設定頁就留在設定頁
+  persist(); $('wipe').textContent = t('wiped');
 };
 applyOpts(); applyLang();
 
@@ -956,7 +960,7 @@ let fromGame = false;
 const leave = f => () => { $('pause').close(); f(); };
 $('resume').onclick = () => $('pause').close();
 const setBack = $('settings').querySelector('.back');
-const backToGame = () => { fromGame = false; setBack.textContent = t('backTitle'); $('lname').textContent = levelName(lv); renderSym(); if (lv.blanks) { easyRender(); easyRun(); } else renderResult(); go('game'); };
+const backToGame = () => { fromGame = false; setBack.textContent = t('backTitle'); $('lname').textContent = levelName(lv); renderSym(); if (lv.blanks) { easyRender(); easyRun(); } else if (last) renderResult(); renderGutter(); go('game'); };
 $('pSettings').onclick = leave(() => { fromGame = true; setBack.textContent = t('backGame'); go('settings'); });
 $('pChapter').onclick = leave(() => openChapter(chap));
 $('pTitle').onclick = leave(() => go('title'));
