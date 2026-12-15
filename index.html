@@ -28,9 +28,10 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 #title nav { display:grid; gap:calc(6 * var(--u)); min-width:calc(280 * var(--u)); }
 #title nav button { border:1px solid transparent; font-size:calc(var(--fs) * var(--k) * 1.5); font-weight:600; letter-spacing:.24em; text-indent:.24em; padding:calc(14 * var(--u)) calc(24 * var(--u)); }
 #title nav button:hover { border-color:var(--line); }
-#aboutBtn { position:absolute; right:calc(16 * var(--u)); bottom:calc(16 * var(--u)); z-index:2; border:1px solid var(--line); background:rgba(11,11,10,.95);
-  color:var(--fg); font-size:calc(11 * var(--u)); letter-spacing:.12em; padding:calc(6 * var(--u)) calc(10 * var(--u)); }   /* 關於：右下角小字，不跟主選單搶；右上角是祕技熱區 */
-#aboutBtn:hover { border-color:var(--dim); }
+#aboutBtn { position:absolute; right:calc(16 * var(--u)); bottom:calc(16 * var(--u)); z-index:2; border:1px solid transparent; background:none; opacity:.45;
+  color:var(--dim); font-size:calc(11 * var(--u)); letter-spacing:.12em; padding:calc(6 * var(--u)) calc(10 * var(--u)); }   /* 關於：右下角小字，不跟主選單搶；右上角是祕技熱區 */
+#aboutBtn:hover, #aboutBtn:focus-visible { opacity:1; color:var(--fg); background:rgba(11,11,10,.85); }
+#aboutBtn:hover { border-color:var(--line); }
 
 /* 選單類的頁面 */
 .page { max-width:calc(960 * var(--u)); margin:0 auto; padding:0 calc(24 * var(--u)) calc(64 * var(--u)); }
