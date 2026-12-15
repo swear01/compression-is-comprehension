@@ -1,27 +1,27 @@
 // 快速體驗：第零到二章，程式寫好一大半，核心演算法（第零章是那一題教的重點行）挖掉，玩家自己寫那幾行（不是填一個數字或選選項）。
 // 資料借正式題目（from）。dec 是畫面上的 decoder，獨佔一行的 {k} 是第 k 個洞，玩家寫的程式會照那一行的縮排放進去；
-// enc 是看不到的 encoder，pack 的格式固定，hint 把格式講清楚。
+// enc 是看不到的 encoder，pack 的格式固定。提示只寫成洞上方一兩行註解：#zh、#en 開頭的行只在那個語言顯示（判定時就是一般註解）。
 // 快速體驗沒有星數，輸出對了就過關。holes[k].answer 是作者的寫法，refs 是別的寫法，tools/easy_check.py 判定它們都要過關。
 const EASY = [
   { id:'e0-1', from:'0-1', name:'第一則訊息', en:'The First Message', limit:5000000,
-    hint:{ zh:'整支 decoder 只要一行：把 data 設成左邊那段文字（字串用引號包起來）。',
-           en:'The whole decoder is one line: set data to the text on the left (put the string in quotes).' },
     holes:[
       { answer:`data = 'THIS IS GROUND CONTROL. IF YOU CAN READ THIS, YOU ARE READY.'
 ` },
     ],
-    dec:`{0}
+    dec:`#zh data = 左邊那段文字
+#en data = the text on the left
+{0}
 `,
     enc:`` },
 
   { id:'e0-2', from:'0-2', name:'船員名單', en:'The Crew List', limit:5000000,
-    hint:{ zh:'下面用了三次 line。寫出 line：那一整排 = 加上換行。\n提示：字串可以乘上次數，換行寫成 \\n。',
-           en:'line is used three times below. Write line: the whole row of = plus a newline.\nHint: a string can be multiplied by a count, and a newline is written \\n.' },
     holes:[
       { answer:`line = '=' * 30 + '\\n'
 ` },
     ],
-    dec:`{0}
+    dec:`#zh line = 一整排 = 再換行
+#en line = a full row of = and a newline
+{0}
 data = line + 'CREW\\n' + line
 data += 'CAPTAIN\\nCOMMS OFFICER\\nPLANETARY SCIENTIST\\nBIOLOGIST\\nMATHEMATICIAN\\nENGINEER\\nAGRONOMIST\\nCOOK\\n'
 data += line
@@ -29,8 +29,6 @@ data += line
     enc:`` },
 
   { id:'e0-3', from:'0-3', name:'補給清單', en:'The Cargo Manifest', limit:5000000,
-    hint:{ zh:'s 已經是貨艙編號 n 寫成的字。寫出一行，把「BAY 編號 貨物」加上換行接到 data 後面。\n第 i 個貨艙裝的東西，要怎麼從 bays 拿出來？',
-           en:'s already holds the bay number n as text. Write the line that appends "BAY number cargo" plus a newline to data.\nHow do you get what bay i holds out of bays?' },
     holes:[
       { answer:`data += 'BAY ' + s + ' ' + bays[i] + '\\n'
 ` },
@@ -43,13 +41,13 @@ for i in range(len(bays)):
     s = d[n % 10]
     if n >= 10:
         s = d[n // 10] + s
+    #zh 'BAY ' + 編號 s + ' ' + 第 i 個貨物 + 換行
+    #en 'BAY ' + number s + ' ' + cargo i + newline
     {0}
 `,
     enc:`` },
 
   { id:'e0-4', from:'0-4', name:'太陽能板', en:'The Solar Panels', limit:5000000,
-    hint:{ zh:'48 行幾乎一樣，只有排（A–F）和號碼（1–8）在變。\n寫出兩層迴圈，每一行是 PANEL、排、號碼、OK 再換行。',
-           en:'48 lines that are almost the same: only the row (A–F) and the number (1–8) change.\nWrite two nested loops; each line is PANEL, row, number, OK and a newline.' },
     holes:[
       { answer:`for r in range(6):
     for c in range(8):
@@ -57,13 +55,13 @@ for i in range(len(bays)):
 ` },
     ],
     dec:`data = ''
+#zh 排 A–F × 號碼 1–8：'PANEL A1 OK\\n'
+#en rows A–F × numbers 1–8: 'PANEL A1 OK\\n'
 {0}
 `,
     enc:`` },
 
   { id:'e0-5', from:'0-5', name:'發射場的天氣', en:'Launch Site Weather', limit:5000000,
-    hint:{ zh:'每一行的時間和風速已經寫好了，最後還差 GO 或 HOLD 和換行。\n看左邊的資料：風速多少以下可以發射？用 if 和 else 寫出來。',
-           en:'Each line already has the hour and wind speed; it still needs GO or HOLD and a newline.\nLook at the data: up to what wind speed is launch a GO? Write it with if and else.' },
     holes:[
       { answer:`if w <= 30:
     data += ' GO\\n'
@@ -80,18 +78,20 @@ for h in range(24):
     if w >= 10:
         s = d[w // 10] + s
     data += d[h // 10] + d[h % 10] + ' WIND ' + s
+    #zh ' GO\\n' 還是 ' HOLD\\n'？
+    #en ' GO\\n' or ' HOLD\\n'?
     {0}
 `,
     enc:`` },
 
   { id:'e0-6', from:'0-6', name:'燃料加注', en:'Fuelling', limit:5000000,
-    hint:{ zh:'下面呼叫了六次 tank(k, what)。寫出 tank 的內容：用 return 回傳一行「TANK k: what: FULL」加上換行。',
-           en:'tank(k, what) is called six times below. Write its body: return one line "TANK k: what: FULL" plus a newline.' },
     holes:[
       { answer:`return 'TANK ' + k + ': ' + what + ': FULL\\n'
 ` },
     ],
     dec:`def tank(k, what):
+    #zh 回傳 'TANK k: what: FULL\\n'
+    #en return 'TANK k: what: FULL\\n'
     {0}
 
 data = tank('A', 'LIQUID OXYGEN') + tank('B', 'LIQUID OXYGEN')
@@ -102,8 +102,6 @@ data += 'CORE: FUEL RODS: LOADED\\n'
     enc:`` },
 
   { id:'e0-7', from:'0-7', name:'發射公告', en:'The Launch Notice', limit:5000000,
-    hint:{ zh:'encoder 已經寫好了：pack 先用 10 bits 寫長度，再把每個字的編號寫成 5 bits。\n寫出 decoder 的核心：用 read 讀出長度，再一個一個讀出每個字放進 data。',
-           en:'The encoder is given: the pack holds the length in 10 bits, then each character\'s number in 5 bits.\nWrite the core of the decoder: read the length with read, then read each character into data.' },
     holes:[
       { answer:`n = read(10)
 for i in range(n):
@@ -111,6 +109,8 @@ for i in range(n):
 ` },
     ],
     dec:`data = []
+#zh pack：長度 (10) | 每個字 (5)
+#en pack: length (10) | each char (5)
 {0}
 `,
     enc:`pack = []
@@ -122,8 +122,6 @@ for c in data:
 ` },
 
   { id:'e0-8', from:'0-8', name:'倒數', en:'Countdown', limit:5000000,
-    hint:{ zh:'10 和 LIFTOFF 已經寫好了，中間是 9 倒數到 1。\n寫出這個迴圈。range 可以倒著數嗎？',
-           en:'10 and LIFTOFF are written already; in between, count down from 9 to 1.\nWrite the loop. Can range count backwards?' },
     holes:[
       { answer:`for n in range(9, 0, -1):
     data += d[n] + '\\n'
@@ -131,14 +129,14 @@ for c in data:
     ],
     dec:`d = '0123456789'
 data = '10\\n'
+#zh 9 到 1，每個一行
+#en 9 down to 1, one per line
 {0}
 data += 'LIFTOFF\\n'
 `,
     enc:`` },
 
   { id:'e1-1', from:'1-1', name:'一切正常', en:'All Systems Normal', limit:1000000,
-    hint:{ zh:'pack 裡先是 5 bits 的字母編號（A 是 0），再來 11 bits 是字母重複幾次。\n整支 decoder 由你寫：讀出這兩個數，做出 data（一串一樣的字母）。',
-           en:'The pack holds a 5-bit letter number (A is 0), then 11 bits for how many times it repeats.\nWrite the whole decoder: read both numbers and build data (one letter, repeated).' },
     holes:[
       { answer:`key = read(5)
 n = read(11)
@@ -150,7 +148,9 @@ k = read(5)
 for i in range(read(11)):
     data.append(k)
 `]],
-    dec:`{0}
+    dec:`#zh pack：字母 (5) | 次數 (11)
+#en pack: letter (5) | count (11)
+{0}
 `,
     enc:`def put(p, v, w):
     for i in range(w):
@@ -164,8 +164,6 @@ for d in data:
 ` },
 
   { id:'e1-2', from:'1-2', name:'轉一圈看到的星星', en:'Stars in One Turn', limit:1000000,
-    hint:{ zh:'pack：4 bits 是一圈有幾顆星 m，接著 m 個 5 bits 的字母，最後 7 bits 是轉了幾圈。\n整支 decoder 由你寫。一圈看到的星星，要怎麼變成整筆資料？',
-           en:'The pack: 4 bits for how many stars one turn shows (m), then m letters of 5 bits each, then 7 bits for how many turns.\nWrite the whole decoder. How does one turn of stars become the whole report?' },
     holes:[
       { answer:`unit = []
 for i in range(read(4)):
@@ -174,7 +172,9 @@ t = read(7)
 data = unit * t
 ` },
     ],
-    dec:`{0}
+    dec:`#zh pack：m (4) | m 個字母 (5) | 圈數 (7)
+#en pack: m (4) | m letters (5) | turns (7)
+{0}
 `,
     enc:`def put(p, v, w):
     for i in range(w):
@@ -198,8 +198,6 @@ for d in data:
 ` },
 
   { id:'e1-3', from:'1-3', name:'校準訊號', en:'Calibration Signal', limit:2000000,
-    hint:{ zh:'已經有 prime(n)（質數回傳 1）和 f(n)（把 n 的每一位數放進 data）。\npack：20 bits 是起點，12 bits 是從起點往後看幾個整數。\n寫出主迴圈：哪些數要寫出來？數字之間放一個空格（符號 10）。',
-           en:'prime(n) (returns 1 for a prime) and f(n) (appends the digits of n to data) are given.\nThe pack: 20 bits for the starting number, 12 bits for how many integers to look at from there.\nWrite the main loop: which numbers get written out? Put a space (symbol 10) between numbers.' },
     holes:[
       { answer:`n = read(20)
 for i in range(read(12)):
@@ -222,6 +220,10 @@ def prime(n):
         d += 1
     return 1
 data = []
+#zh pack：起點 (20) | 往後看幾個整數 (12)
+#en pack: start (20) | how many integers to check (12)
+#zh 數字之間放 10
+#en put 10 between numbers
 {0}
 `,
     enc:`def put(p, v, w):
@@ -245,8 +247,6 @@ for d in data:
 ` },
 
   { id:'e1-4', from:'1-4', name:'月底記帳', en:'Month-End Expenses', limit:1000000,
-    hint:{ zh:'已經有月份 mon、月初餘額 bal、日期 day；下面那行會把 day、it、amt、bal 印成表格的一列。\n每一列的 pack：2 bits 是離上一筆隔幾天，3 bits 是項目 it（0 薪水 +45000、1 房租 −12000，其他是花費），花費再接 10 bits 金額。\n寫出一列：餘額沒有存在 pack 裡，要怎麼算出來？',
-           en:'mon, the opening balance bal and day are given; the line below prints day, it, amt and bal as one row.\nPer row the pack has 2 bits for days since the last entry and 3 bits for the item it (0 salary +45000, 1 rent −12000, anything else is an expense), and an expense adds 10 bits for the amount.\nWrite one row. The balance is not in the pack: how do you get it?' },
     holes:[
       { answer:`day += read(2)
 it = read(3)
@@ -277,6 +277,10 @@ bal = read(17)
 day = 1
 data = "| Date       | Item   | Amount | Balance |\\n|------------|--------|-------:|--------:|\\n"
 for i in range(22):
+    #zh 每列：隔幾天 (2) | it (3) | it > 1 才有花費 (10)
+    #en each row: days since last (2) | it (3) | expense (10) only if it > 1
+    #zh it 0 = +45000，1 = −12000；算出 day、it、amt、bal
+    #en it 0 = +45000, 1 = −12000; set day, it, amt, bal
     {0}
     data += "| 2026-" + two(mon) + "-" + two(day) + " | " + N[it] + " | " + num(amt, 6) + " | " + num(bal, 7) + " |\\n"
 `,
@@ -322,8 +326,6 @@ for d in data:
 ` },
 
   { id:'e1-5', from:'1-5', name:'小行星的探勘路線', en:'The Asteroid Survey Route', limit:1000000,
-    hint:{ zh:'已經有 n×n 的表 g（一開始全是 0）、位置 x, y 和方向 dx, dy（先往右）。\n你要把 1 到 n×n 依序填進 g[y * n + x]，下面會把 g 印成表。\n看左邊的資料：數字是怎麼走的？走到底的時候往哪邊轉？',
-           en:'An n×n grid g (all zeros), a position x, y and a direction dx, dy (heading right) are given.\nFill 1 to n×n into g[y * n + x] in order; the code below prints g.\nLook at the data: how do the numbers walk? Which way do they turn at a dead end?' },
     holes:[
       { answer:`for k in range(1, n * n + 1):
     g[y * n + x] = k
@@ -348,6 +350,8 @@ x = 0
 y = 0
 dx = 1
 dy = 0
+#zh 把 1..n*n 填進 g[y * n + x]
+#en fill 1..n*n into g[y * n + x]
 {0}
 w = 2 + (n * n > 99)
 data = []
@@ -376,8 +380,6 @@ for d in data:
 ` },
 
   { id:'e1-6', from:'1-6', name:'培養皿觀察簿', en:'Petri Dish Notebook', limit:25000000,
-    hint:{ zh:'已經有寬 W、高 H，和這一張的細胞 b（b[y * W + x] 是 1 就是活的）；上面已經把這一張印出來了。\n你要算出下一張，最後放回 b。\n前後兩張比一比：一個格子什麼時候會活，什麼時候會死？周圍八格各有幾個活的？',
-           en:'The width W, height H and this snapshot b (b[y * W + x] is 1 for a live cell) are given; the code above already printed it.\nCompute the next snapshot and put it back in b.\nCompare two snapshots: when does a cell live, when does it die? How many of its eight neighbours are alive?' },
     holes:[
       { answer:`n = [0] * (W * H)
 for y in range(H):
@@ -406,6 +408,8 @@ for g in range(read(8)):
             data.append(b[y * W + x])
         data.append(2)
     data.append(2)
+    #zh 從 b 算出下一張，放回 b
+    #en compute the next b from b
     {0}
 `,
     enc:`def put(p, v, w):
@@ -438,8 +442,6 @@ for d in data:
 ` },
 
   { id:'e1-7', from:'1-7', name:'巡天紀錄', en:'The Sky Survey Log', limit:2000000,
-    hint:{ zh:'每一筆的 id 由 step(x) 一步一步產生：記錄第一行就說了，產生器是 xorshift32。\n寫出 step 的內容：把 32 位元的 x 往前推一步（最後 return x 已經寫好）。\n提示：xorshift32 是三次「x 和自己位移後的值做 xor」，左移的結果要用 & 4294967295 留在 32 位元。',
-           en:'Each id comes from step(x), one step at a time. The first log line names the generator: xorshift32.\nWrite the body of step: advance the 32-bit x by one step (return x is already there).\nHint: xorshift32 is three rounds of "xor x with a shifted copy of itself"; keep left shifts within 32 bits with & 4294967295.' },
     holes:[
       { answer:`x ^= x << 13 & 4294967295
 x ^= x >> 17
@@ -452,6 +454,8 @@ A = ["Aquarius", "Aries", "Cancer", "Capricornus", "Cetus", "Gemini", "Leo", "Li
 def two(v):
     data.append(H[v // 10] + H[v % 10])
 def step(x):
+    #zh xorshift32：13, 17, 5（左移後 & 4294967295）
+    #en xorshift32: 13, 17, 5 (& 4294967295 after a left shift)
     {0}
     return x
 x = read(32)
@@ -533,8 +537,6 @@ for d in data:
 ` },
 
   { id:'e1-8', from:'1-8', name:'等不完的下載', en:'The Endless Download', limit:2000000,
-    hint:{ zh:'已經有 bar(p)（印出進度 p 成的那一行）、warn()（印出 retry 那一行），時間 t 會在印的時候用到。\n每個套件的 pack：1 bit 表示有沒有中斷，有的話 4 bits 是在第幾成中斷；每印一行前，2 bits 是過了幾秒；中斷那一行也是。\n寫出一個套件從 1 成跑到 10 成的過程：中斷之後要從哪裡重來？',
-           en:'bar(p) (prints the line for progress p tenths) and warn() (prints the retry line) are given; both use the time t.\nPer package the pack has 1 bit for whether the download breaks, and if so 4 bits for the tenth where it breaks; before each printed line, 2 bits for the seconds that passed, the retry line included.\nWrite one package running from 1 to 10 tenths. After a break, where does it start again?' },
     holes:[
       { answer:`r = read(4) if read(1) else 0
 p = 1
@@ -586,6 +588,8 @@ for k in range(1, read(5) + 1):
     data.append(" INFO  start " + name + " (")
     num(read(14), 1)
     data.append(" KB)\\n")
+    #zh 斷不斷 (1) → 斷在第幾成 (4) | 每印一行前：秒 (2)
+    #en breaks? (1) → at which tenth (4) | before each line: seconds (2)
     {0}
     clock()
     data.append(" INFO  done " + name + "\\n")
@@ -651,8 +655,6 @@ for d in data:
 ` },
 
   { id:'e1-9', from:'1-9', name:'圓周率背誦大賽', en:'The Pi Recitation Contest', limit:400000,
-    hint:{ zh:'p 是 10 的 1010 次方，下面用 n = 16 * f(5) - 4 * f(239) 算出 π × p，再一位一位印出來。\n寫出 f(x)：回傳 p × arctan(1/x)，只用整數。\n提示：arctan(1/x) = 1/x − 1/(3x³) + 1/(5x⁵) − …，每一項都比前一項小 x² 倍。',
-           en:'p is 10 to the 1010th; below, n = 16 * f(5) - 4 * f(239) gives π × p, printed digit by digit.\nWrite f(x): return p × arctan(1/x) using whole numbers only.\nHint: arctan(1/x) = 1/x − 1/(3x³) + 1/(5x⁵) − …, each term x² times smaller than the last.' },
     holes:[
       { answer:`t = p // x
 s = t
@@ -667,6 +669,8 @@ return s
     dec:`data = []
 p = 10 ** 1010
 def f(x):
+    #zh 回傳 p * arctan(1/x)
+    #en return p * arctan(1/x)
     {0}
 n = 16 * f(5) - 4 * f(239)
 data.append(n // p)
@@ -679,15 +683,15 @@ for i in range(999):
 ` },
 
   { id:'e1-10', from:'1-10', name:'來路不明的訊號', en:'A Signal from Nowhere', limit:1000000,
-    hint:{ zh:'pack 裡是 1200 個 5 bits 的數，每個數就是一個符號的編號。\n整支 decoder 由你寫。這份資料有規律可以省嗎？',
-           en:'The pack holds 1200 numbers of 5 bits, each one a symbol number.\nWrite the whole decoder. Is there any pattern here to save on?' },
     holes:[
       { answer:`data = []
 for i in range(1200):
     data.append(read(5))
 ` },
     ],
-    dec:`{0}
+    dec:`#zh pack：1200 個符號 (5)
+#en pack: 1200 symbols (5)
+{0}
 `,
     enc:`def put(p, v, w):
     for i in range(w):
@@ -698,8 +702,6 @@ for c in data:
 ` },
 
   { id:'e1-11', from:'1-11', name:'生日快樂', en:'Happy Birthday', limit:1000000,
-    hint:{ zh:'已經有 line(年, 月, 日, 名字第一個字, 第二個字, 歲數)，會印出一行生日快樂。\npack：6 bits 是幾年、11 bits 是第一年；2 bits 是有幾個家人，每人 4 bits 月、5 bits 日、兩個 5 bits 名字縮寫、6 bits 是第一年的歲數。\n寫出整份：每過一年，哪些東西會變？',
-           en:'line(year, month, day, initial 1, initial 2, age) is given and prints one birthday line.\nThe pack: 6 bits for the number of years, 11 bits for the first year; 2 bits for how many family members, each with 4 bits month, 5 bits day, two 5-bit initials and 6 bits for the age in the first year.\nWrite the whole thing. What changes from one year to the next?' },
     holes:[
       { answer:`n = read(6)
 y = read(11)
@@ -730,6 +732,10 @@ def line(y, m, d, a, b, age):
     data.append(age % 10 + 3)
     data.append(" 歲生日快樂\\n")
 data = []
+#zh pack：年數 (6) | 第一年 (11) | 家人數 (2)
+#en pack: years (6) | first year (11) | family size (2)
+#zh 每人：月 (4) 日 (5) 縮寫 (5) (5) 歲 (6)
+#en each: month (4) day (5) initials (5) (5) age (6)
 {0}
 `,
     enc:`def put(p, v, w):
@@ -771,8 +777,6 @@ for d in data:
 ` },
 
   { id:'e2-1', from:'2-1', name:'十個頻道的雜訊', en:'Static on Ten Channels', limit:1000000,
-    hint:{ zh:'pack：8 個 5 bits 的字母（這個頻道用到的字母表），11 bits 是長度，接著每個字 3 bits。\n寫出整份 decoder：3 bits 只分得出 8 種，要怎麼還原成字母？',
-           en:'The pack: 8 letters of 5 bits (the letters this channel uses), 11 bits for the length, then 3 bits per letter.\nWrite the whole decoder. 3 bits only tell 8 things apart: how do they turn back into letters?' },
     holes:[
       { answer:`t = []
 for i in range(8):
@@ -782,6 +786,8 @@ for i in range(read(11)):
 ` },
     ],
     dec:`data = []
+#zh pack：字母表 8 × (5) | 長度 (11) | 每個字 (3)
+#en pack: alphabet 8 × (5) | length (11) | each char (3)
 {0}
 `,
     enc:`def put(p, v, w):
@@ -808,8 +814,6 @@ for d in data:
 ` },
 
   { id:'e2-2', from:'2-2', name:'郵件附件', en:'An Email Attachment', limit:3000000,
-    hint:{ zh:'上面已經用 LZ 解出附件的原始位元組 txt（長度 n，是 3 的倍數），B 是 base64 的 64 個字。\n寫出 base64：每 3 個位元組變成 4 個字。\n3 × 8 = 4 × 6：24 個 bits 要怎麼切成四段 6 bits？',
-           en:'Above, LZ already unpacked the attachment into the raw bytes txt (length n, a multiple of 3), and B holds the 64 base64 characters.\nWrite the base64 step: every 3 bytes become 4 characters.\n3 × 8 = 4 × 6: how do you cut 24 bits into four 6-bit pieces?' },
     holes:[
       { answer:`for i in range(0, n, 3):
     v = txt[i] * 65536 + txt[i + 1] * 256 + txt[i + 2]
@@ -828,6 +832,8 @@ while len(txt) < n:
         txt.append(read(7))
 B = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 data = []
+#zh txt 每 3 個 byte → 4 個 B 裡的字
+#en every 3 bytes of txt → 4 characters of B
 {0}
 `,
     enc:`def put(p, v, w):
@@ -876,8 +882,6 @@ for d in data:
 ` },
 
   { id:'e2-3', from:'2-3', name:'家鄉的招牌', en:'Signs from Home', limit:1000000,
-    hint:{ zh:'已經有招牌的寬度 n；每一列寫完會自動換行。\n每一列的 pack：一段一段 5 bits 的長度，第一段是空白、下一段是 #，輪流，加起來剛好 n。每段畫出來是長度的 3 倍寬。\n寫出一列。空白是符號 1，# 是符號 2。',
-           en:'The sign width n is given; each row ends with a newline for you.\nPer row the pack has a run of 5-bit lengths: the first run is spaces, the next #, taking turns, adding up to exactly n. Each run is drawn 3 times as wide as its length.\nWrite one row. Space is symbol 1, # is symbol 2.' },
     holes:[
       { answer:`x = 0
 c = 1
@@ -892,6 +896,8 @@ while x < n:
     dec:`data = []
 n = read(5)
 for r in range(18):
+    #zh 一段段長度 (5)，空白 (1)、# (2) 輪流，合計 n；每段 3 倍寬
+    #en run lengths (5), space (1) and # (2) taking turns, summing to n; 3× wide
     {0}
     data.append(0)
 `,
@@ -921,8 +927,6 @@ for d in data:
 ` },
 
   { id:'e2-4', from:'2-4', name:'各區的小行星數量', en:'Asteroid Counts by Zone', limit:2000000,
-    hint:{ zh:'每個區的數量在 pack 裡是 17 bits 的二進位數。\n寫出一個區：讀出數字，用十進位一位一位寫出來，區與區之間換行。\n換行是符號 0，數字 d 是符號 d + 1。最高位數要從哪一位開始？',
-           en:'Each zone\'s count is a 17-bit binary number in the pack.\nWrite one zone: read the number and write it out in decimal, digit by digit, with a newline between zones.\nNewline is symbol 0, digit d is symbol d + 1. Which place does the top digit start at?' },
     holes:[
       { answer:`v = read(17)
 d = 1
@@ -937,6 +941,8 @@ while d:
     ],
     dec:`data = []
 for i in range(read(8)):
+    #zh 數字 (17) → 十進位；換行 = 0，數字 d = d + 1
+    #en number (17) → decimal; newline = 0, digit d = d + 1
     {0}
 `,
     enc:`def put(p, v, w):
@@ -961,8 +967,6 @@ for d in data:
 ` },
 
   { id:'e2-5', from:'2-5', name:'每日回報', en:'Daily Reports', limit:3000000,
-    hint:{ zh:'已經有每個字的碼長 L[i]（40 種字）。函式庫的 huffman(c, s) 要兩樣東西：c[l] 是長度 l 的碼有幾個，s 是所有字照碼長由短到長排好（一樣長的照編號）。\n寫出 c 和 s，下面就會用 huffman(c, s) 一個字一個字解出來。',
-           en:'The code length L[i] of each of the 40 characters is given. The library\'s huffman(c, s) needs two things: c[l], how many codes have length l, and s, every character sorted by code length, shortest first (ties by number).\nBuild c and s; below, huffman(c, s) decodes one character at a time.' },
     holes:[
       { answer:`c = [0] * 16
 s = []
@@ -977,6 +981,8 @@ for l in range(1, 16):
 L = [0] * 40
 for i in range(40):
     L[i] = read(4)
+#zh c[l] = 碼長 l 的個數；s = 照碼長排好的 i
+#en c[l] = how many have length l; s = the i sorted by length
 {0}
 for k in range(read(10)):
     data.append(huffman(c, s))
@@ -1036,8 +1042,6 @@ for d in data:
 ` },
 
   { id:'e2-6', from:'2-6', name:'寫給學校的專欄', en:'A Column for Schools', limit:3000000,
-    hint:{ zh:'已經有常用字表 t（32 個字，每個字是 9 bits 的編號）。\n每個字的 pack：1 bit 表示是不是常用字；是的話 5 bits 查 t，不是的話直接 9 bits。最前面 11 bits 是總字數。\n寫出整段解碼。',
-           en:'The common-word table t is given (32 characters, each a 9-bit number).\nPer character the pack has 1 bit for whether it is common; if so, 5 bits look it up in t, otherwise 9 bits give it directly. 11 bits up front give the count.\nWrite the decoding loop.' },
     holes:[
       { answer:`for i in range(read(11)):
     if read(1):
@@ -1050,6 +1054,8 @@ for d in data:
 t = []
 for i in range(1 << 5):
     t.append(read(9))
+#zh pack：字數 (11) | 每字：常用? (1) → t[(5)]，否則 (9)
+#en pack: count (11) | each: common? (1) → t[(5)], else (9)
 {0}
 `,
     enc:`def put(p, v, w):
@@ -1085,8 +1091,6 @@ for d in data:
 ` },
 
   { id:'e2-7', from:'2-7', name:'小行星上的地震儀', en:'The Seismometer on the Asteroid', limit:3000000,
-    hint:{ zh:'pack：10 bits 是地震次數；每次地震前的空檔（幾個 .）用 Rice 碼存：先是幾個 1 再一個 0（q 個 1），再接 5 bits 的 r，空檔 = q × 32 + r。\n寫出整份：每次地震是空檔個 . 再一個 E。\n（函式庫的 rice(5) 就是這樣讀的，也可以自己寫。）',
-           en:'The pack: 10 bits for the number of quakes; the quiet gap before each (how many dots) is a Rice code: some 1s ended by a 0 (q ones), then 5 bits r, and the gap is q × 32 + r.\nWrite the whole thing: each quake is that many dots, then an E.\n(The library\'s rice(5) reads exactly this; you can also write it yourself.)' },
     holes:[
       { answer:`for i in range(read(10)):
     data.append('.' * rice(5) + 'E')
@@ -1099,6 +1103,10 @@ for d in data:
     data.append('.' * (q * 32 + read(5)) + 'E')
 `]],
     dec:`data = []
+#zh pack：地震數 (10) | 每次：q 個 1 + 0，r (5)
+#en pack: quakes (10) | each: q ones + a 0, r (5)
+#zh q * 32 + r 個 '.'，再 'E'
+#en q * 32 + r dots, then 'E'
 {0}
 `,
     enc:`def put(p, v, w):
@@ -1125,8 +1133,6 @@ for d in data:
 ` },
 
   { id:'e2-8', from:'2-8', name:'小行星在視野裡停留了幾秒', en:'How Long Each Asteroid Stayed in View', limit:1000000,
-    hint:{ zh:'已經有 inp(w)（讀 w bits）和 pr(x)（寫出 x 的十進位）。\n每一筆的 pack：x − 1 的商 q = (x − 1) // 4 用一元碼存（q 個 1 再一個 0），餘數用 2 bits。\n寫出一筆：還原 x，用 pr 寫出來，筆與筆之間換行（符號 0）。',
-           en:'inp(w) (reads w bits) and pr(x) (writes x in decimal) are given.\nPer entry the pack stores q = (x − 1) // 4 in unary (q ones, then a 0), then the remainder in 2 bits.\nWrite one entry: rebuild x, write it with pr, and put a newline (symbol 0) between entries.' },
     holes:[
       { answer:`q = 0
 while inp(1):
@@ -1149,6 +1155,8 @@ def pr(x):
         pr(x // 10)
     data.append(x % 10 + 1)
 for i in range(inp(9)):
+    #zh q 個 1 + 0，r (2)；x = q * 4 + r + 1；筆間 0
+    #en q ones + a 0, r (2); x = q * 4 + r + 1; 0 between entries
     {0}
 `,
     enc:`def put(p, v, w):
@@ -1180,8 +1188,6 @@ for v in vs:
 ` },
 
   { id:'e2-9', from:'2-9', name:'小行星的照片索引', en:'The Asteroid Photo Index', limit:1000000,
-    hint:{ zh:'已經有 inp(w)、pr(x)，名字已經寫好了。\n號碼那一段的 pack：6 bits 是第一個號碼，4 bits 是有幾個；之後每個號碼存「比前一個大多少再減 1」：先 4 bits，後面每個 1 bit 的 1 再加 16，讀到 0 停。\n寫出號碼：號碼之間是「, 」（符號 2、1）。',
-           en:'inp(w) and pr(x) are given, and the name is already written.\nFor the numbers the pack has 6 bits for the first one and 4 bits for how many; each later number stores how much bigger it is than the one before, minus 1: 4 bits, then each 1 bit adds 16, stopping at a 0.\nWrite the numbers, separated by ", " (symbols 2, 1).' },
     holes:[
       { answer:`v = inp(6)
 for j in range(inp(4)):
@@ -1216,6 +1222,10 @@ while p[0] < len(pack):
         else:
             data.append(13 + c)
     data.append(1)
+    #zh 第一個 (6) | 個數 (4) | 之後每個：差 − 1 = (4)，每個 1 再 +16
+    #en first (6) | count (4) | then each: gap − 1 = (4), +16 per 1
+    #zh 「, 」= 2, 1
+    #en ", " = 2, 1
     {0}
 `,
     enc:`def put(p, v, w):
@@ -1271,8 +1281,6 @@ for d in data:
 ` },
 
   { id:'e2-10', from:'2-10', name:'第二天的下載', en:'The Next Day\'s Downloads', limit:1000000,
-    hint:{ zh:'已經有 L(訊息)（印出時間和套件名）、bar(q)（印出進度 q 成那一行），f 是這個套件在第幾成中斷（0 是不中斷）。\n每印一行前的 pack：1 bit 表示時間有沒有變，有的話 5 bits 是多了幾秒再減 1。每行結尾是換行（符號 0）。\n寫出從 1 成跑到 10 成的過程：中斷那一行印 WARN retry，之後從 1 成重來，而且只會斷一次。',
-           en:'L(message) (prints the time and package name) and bar(q) (prints the line for q tenths) are given, and f is the tenth where this package breaks (0 for never).\nBefore each printed line the pack has 1 bit for whether the clock moved, and if so 5 bits for the seconds, minus 1. Each line ends with a newline (symbol 0).\nWrite the run from 1 to 10 tenths: the break prints WARN retry, starts again at 1 tenth, and only happens once.' },
     holes:[
       { answer:`q = 1
 w = 0
@@ -1337,6 +1345,10 @@ for k in range(1, read(5) + 1):
     pr(S)
     data.append(" KB)")
     data.append(0)
+    #zh 每印一行前：時間動了? (1) → 秒 − 1 (5)；行尾 0
+    #en before each line: clock moved? (1) → seconds − 1 (5); 0 ends a line
+    #zh f = 斷在第幾成，只斷一次
+    #en f = the tenth where it breaks, once
     {0}
     L("INFO  done ")
     data.append(0)
@@ -1408,8 +1420,6 @@ for d in data:
 ` },
 
   { id:'e2-11', from:'2-11', name:'第七課講義', en:'Lesson 7 Handout', limit:2000000,
-    hint:{ zh:'已經有講義的長度 n。\n每一步的 pack：1 bit 旗標；1 表示「往回 10 bits 那麼遠，複製 6 bits + 3 那麼長」，0 表示接著 6 bits 的一個字。\n寫出解碼迴圈。往回複製的時候，複製的範圍可以蓋到正在寫的地方嗎？',
-           en:'The handout length n is given.\nEach step of the pack has a 1-bit flag: 1 means "go back (10 bits) and copy (6 bits + 3) characters", 0 means a single 6-bit character follows.\nWrite the decoding loop. When copying, can the copied stretch run into what you are writing right now?' },
     holes:[
       { answer:`while len(data) < n:
     if read(1):
@@ -1428,6 +1438,8 @@ for d in data:
 `]],
     dec:`data = []
 n = read(11)
+#zh 旗標 (1)：1 → 往回 (10)、長度 (6) + 3；0 → 一個字 (6)
+#en flag (1): 1 → back (10), length (6) + 3; 0 → one char (6)
 {0}
 `,
     enc:`def put(p, v, w):
@@ -1465,8 +1477,6 @@ for d in data:
 ` },
 
   { id:'e2-12', from:'2-12', name:'勇者的自動存檔', en:'The Hero\'s Autosaves', limit:1000000,
-    hint:{ zh:'V 是 [回合, 血量, 金幣, x, y]，n 是道具數，都已經讀好了第一回合；下面會把 V 和 n 印成存檔。\n第二回合起，每回合的 pack：1 bit 選 x 或 y、1 bit 加一或減一；然後三個 1 bit 旗標，依序是掉血（再 4 bits 掉多少）、拿錢（再 5 bits 拿多少）、多一個道具。\n寫出一回合的變化。',
-           en:'V is [turn, hp, gold, x, y] and n is the item count, already read for the first turn; the code below prints V and n as a save.\nFrom the second turn on, each turn the pack has 1 bit choosing x or y and 1 bit for +1 or −1, then three 1-bit flags: HP lost (4 more bits for how much), gold gained (5 more bits), one more item.\nWrite one turn\'s changes.' },
     holes:[
       { answer:`if i:
     a = read(1)
@@ -1493,6 +1503,8 @@ V = [0, read(7), read(9), read(6), read(6)]
 n = read(3) + 1
 for i in range(30):
     V[0] += 1
+    #zh x 或 y (1)、+1 或 −1 (1) | 掉血? (1) → (4) | 拿錢? (1) → (5) | 多道具? (1)
+    #en x or y (1), +1 or −1 (1) | hp lost? (1) → (4) | gold? (1) → (5) | item? (1)
     {0}
     data.append('{\\n  "turn": ')
     num(V[0])
@@ -1594,8 +1606,6 @@ for d in data:
 ` },
 
   { id:'e2-13', from:'2-13', name:'寄給船長的信', en:'Letters to the Captain', limit:2000000,
-    hint:{ zh:'已經有 Huffman 碼表 C, S；huffman(C, S) 解出下一個字。b 是到目前為止的文字。\n每封信是一串 huffman 字：一般的字直接接上；\\t 表示「往回 10 bits 那麼遠、複製 6 bits + 4 那麼長」；\\r 表示這封信結束。\n寫出一封信。第二封可以抄第一封嗎？',
-           en:'The Huffman tables C, S are given; huffman(C, S) decodes the next character. b is the text so far.\nEach letter is a run of huffman characters: ordinary ones are appended; \\t means "go back (10 bits) and copy (6 bits + 4) characters"; \\r ends the letter.\nWrite one letter. Can the second letter copy from the first?' },
     holes:[
       { answer:`c = huffman(C, S)
 while c != '\\r':
@@ -1612,6 +1622,8 @@ C = [0, 0, 0, 2, 6, 4, 12, 3, 4, 7, 4, 12]
 b = []
 for z in range(2):
     m = len(b)
+    #zh huffman(C, S)：'\\t' → 往回 (10)、長度 (6) + 4；'\\r' → 結束
+    #en huffman(C, S): '\\t' → back (10), length (6) + 4; '\\r' → end
     {0}
 for j in range(m, len(b)):
     data.append(b[j])
@@ -1678,8 +1690,6 @@ for d in data:
 ` },
 
   { id:'e2-14', from:'2-14', name:'感測器自我檢查', en:'Sensor Self-Tests', limit:6000000,
-    hint:{ zh:'上面是算術解碼器：c 是計數，給了「0 出現 c[h] 次、1 出現 c[h + 1] 次」，就會解出下一個 bit s。\n① 選這一個 bit 用哪一組計數 h（0 或 2）；② 解出 s 之後更新計數。\n看左邊的資料：每 100 個裡面，哪幾個特別容易是 F？',
-           en:'Above is an arithmetic decoder: c holds counts; given "0 seen c[h] times, 1 seen c[h + 1] times" it decodes the next bit s.\n① Pick which pair of counts h (0 or 2) this bit uses; ② update the counts once s is known.\nLook at the data: in every 100, which ones are especially likely to be F?' },
     holes:[
       { answer:`if i % 100 < 8:
     h = 2
@@ -1705,6 +1715,8 @@ for i in range(2000):
         high = high * 2 % 4294967296 + 1
         code = code * 2 % 4294967296 + pack[q]
         q += 1
+    #zh h = 這個 bit 用哪組計數（0 或 2）
+    #en h = which pair of counts this bit uses (0 or 2)
     {0}
     total = c[h] + c[h + 1]
     step = (high - low + 1) // total
@@ -1715,6 +1727,8 @@ for i in range(2000):
     else:
         s = 1
         low = low + step * c[h]
+    #zh 更新計數
+    #en update the counts
     {1}
     data.append(s)
 `,
@@ -1752,8 +1766,6 @@ for d in data:
 ` },
 
   { id:'e2-15', from:'2-15', name:'通訊線路的一天', en:'A Day on the Link', limit:3000000,
-    hint:{ zh:'上面是算術解碼器：c 是四種符號的計數，total 是總和，v 落在 0 到 total − 1 之間。\n符號照 0, 1, 2, 3 排，各佔 c[s] 那麼寬。\n寫出：找出 v 落在哪個符號 s，放進 data；把區間 [low, high] 縮到那一段；計數加 4，加之前的 total 超過 126 就全部減半（(c + 1) // 2）。',
-           en:'Above is an arithmetic decoder: c holds counts for four symbols, total is their sum, and v lands somewhere from 0 to total − 1.\nSymbols sit in order 0, 1, 2, 3, each c[s] wide.\nWrite it: find the symbol s that v lands in and append it; shrink [low, high] to that slice; add 4 to its count, and when total (before adding) is over 126, halve every count ((c + 1) // 2).' },
     holes:[
       { answer:`s = 0
 cum = 0
@@ -1785,6 +1797,8 @@ for i in range(1728):
     total = c[0] + c[1] + c[2] + c[3]
     step = (high - low + 1) // total
     v = (code - low) // step
+    #zh 找 s、縮 [low, high]、c[s] += 4，舊 total > 126 就減半
+    #en find s, shrink [low, high], c[s] += 4, halve if old total > 126
     {0}
 `,
     enc:`def put(p, v, w):
@@ -1820,8 +1834,6 @@ for d in data:
 ` },
 
   { id:'e2-16', from:'2-16', name:'日本筆友的信', en:'Letter from a Pen Pal', limit:6000000,
-    hint:{ zh:'上面是算術解碼器；T 是 43 × 43 的計數表，每個符號的權重是 T[base + s] * 24 + 1。\n① 選這個字用哪一列計數 base，並算出 total（43 個權重的總和）；② 解出 s 之後更新計數。\n日文羅馬拼音裡，下一個字母跟什麼最有關？',
-           en:'Above is an arithmetic decoder; T is a 43 × 43 count table, and each symbol weighs T[base + s] * 24 + 1.\n① Pick which row base this character uses and compute total (the sum of the 43 weights); ② update the counts once s is known.\nIn romanized Japanese, what does the next letter depend on most?' },
     holes:[
       { answer:`base = prev * 43
 total = 0
@@ -1847,6 +1859,8 @@ for i in range(n):
         high = high * 2 % 4294967296 + 1
         code = code * 2 % 4294967296 + pack[q]
         q += 1
+    #zh 選 base，total = Σ T[base + s] * 24 + 1
+    #en pick base, total = Σ T[base + s] * 24 + 1
     {0}
     step = (high - low + 1) // total
     v = (code - low) // step
@@ -1858,6 +1872,8 @@ for i in range(n):
     data.append(s)
     high = low + step * cum - 1
     low = low + step * (cum - T[base + s] * 24 - 1)
+    #zh 更新
+    #en update
     {1}
 `,
     enc:`def put(p, v, w):
@@ -1899,8 +1915,6 @@ for d in data:
 ` },
 
   { id:'e2-17', from:'2-17', name:'同一段雜訊，收到十次', en:'The Same Noise, Ten Times', limit:1500000,
-    hint:{ zh:'已經有第一次收到的雜訊 R（1348 個 3 bits 的字，查 T 變成字母），i 是寫到 R 的第幾個。\n每個改動的 pack：11 bits 是位置 p，2 bits 是種類 o（0 換掉、1 插入、2 刪除），換掉和插入再接 3 bits 的新字。最前面 6 bits 是改動數。\n寫出改動：先把 p 之前的照抄。結尾剩下的會幫你抄完。',
-           en:'The first copy of the noise R is given (1348 values of 3 bits, looked up in T for letters), and i is how far into R you have written.\nEach edit in the pack has 11 bits for the position p and 2 bits for the kind o (0 replace, 1 insert, 2 delete); replace and insert add a 3-bit new value. 6 bits up front give the number of edits.\nWrite the edits: copy everything before p first. The rest at the end is copied for you.' },
     holes:[
       { answer:`for e in range(read(6)):
     p = read(11)
@@ -1923,6 +1937,10 @@ R = []
 for i in range(1348):
     R.append(read(3))
 i = 0
+#zh 改動數 (6) | 每個：位置 (11) 種類 (2) 新字 (3)
+#en edits (6) | each: position (11) kind (2) new value (3)
+#zh 種類 0 換、1 插、2 刪（刪沒有新字）
+#en kind 0 replace, 1 insert, 2 delete (no new value)
 {0}
 while i < 1348:
     data.append(T[R[i]])
@@ -2029,8 +2047,6 @@ for ops in E:
 ` },
 
   { id:'e2-18', from:'2-18', name:'用過的字', en:'Words Already Played', limit:6000000,
-    hint:{ zh:'已經有 Huffman 碼表 Q, R（huffman(Q, R) 解出下一個字母），w 記著上一個字。\n每個字的 pack：先是 rice(1)，表示和上一個字開頭有幾個字母一樣，再一個一個 huffman 字母直到換行。\n寫出一個字。字典照字母排序，相鄰的字開頭常常一樣。',
-           en:'The Huffman tables Q, R are given (huffman(Q, R) decodes the next letter), and w keeps the previous word.\nPer word the pack has rice(1) for how many leading letters it shares with the previous word, then huffman letters up to a newline.\nWrite one word. The list is sorted, so neighbours often start the same way.' },
     holes:[
       { answer:`p = rice(1)
 for i in range(p):
@@ -2049,6 +2065,8 @@ Q = [0, 0, 0, 2, 8, 5, 4, 2, 2, 4]
 R = '\\neailnorstchmpubdgyfkvwjqxz'
 w = [''] * 30
 for k in range(700):
+    #zh 共用開頭 rice(1) | huffman(Q, R) 到換行
+    #en shared prefix rice(1) | huffman(Q, R) up to a newline
     {0}
 `,
     enc:`def put(p, v, w):
@@ -2106,8 +2124,6 @@ for d in data:
 ` },
 
   { id:'e2-19', from:'2-19', name:'斜斜的霓虹燈', en:'The Slanted Neon Sign', limit:300000,
-    hint:{ zh:'pack 前 350 bits 是字型：第 g 個字的第 r 列第 c 行在 pack[35 * g + 5 * r + c]（5 × 7 點陣）。\n已經有放大倍數 sx（橫）、sy（直）、斜度 sl（每 sl 列往左移一格）、字的編號 L、總高度 H、最大的移動量 S。\n寫出第 y 列：左邊先空幾格、每個字 5 格加 1 格間隔、每格寫 sx 次。右邊的空白和換行已經寫好。',
-           en:'The first 350 bits of the pack are the font: row r, column c of glyph g is pack[35 * g + 5 * r + c] (a 5 × 7 grid).\nGiven: the scale sx (across) and sy (down), the slant sl (shift one left every sl rows), the glyph numbers L, the height H and the biggest shift S.\nWrite row y: some spaces on the left, then for each glyph 5 cells plus 1 gap, each cell written sx times. The right padding and newline are done for you.' },
     holes:[
       { answer:`data.append(' ' * (1 + S - y // sl))
 for g in L:
@@ -2129,6 +2145,8 @@ for k in range(read(4)):
 H = 7 * sy
 S = (H - 1) // sl
 for y in range(H):
+    #zh 字 g 第 r 列第 c 行 = pack[35 * g + 5 * r + c]
+    #en glyph g row r col c = pack[35 * g + 5 * r + c]
     {0}
     data.append(' ' * (1 + y // sl))
     data.append('\\n')
@@ -2215,8 +2233,6 @@ for e in per:
 ` },
 
   { id:'e2-20', from:'2-20', name:'船長的資料夾', en:'The Captain\'s Folder', limit:1500000,
-    hint:{ zh:'這是資料夾裡一份清單的一行：名字已經用 huffman 寫好了。\npack：rice(1) + 2 是這行有幾個數；每個數存「比前一個大多少再減 1」，用 rice(4)，第一個是從 0 算。\n寫出這些數，數之間是「, 」（符號 3、1），num(v) 會寫出十進位。',
-           en:'This is one line of a list in the folder; the name is already written with huffman.\nThe pack: rice(1) + 2 says how many numbers the line has; each number stores how much bigger it is than the last, minus 1, as rice(4), the first one counting from 0.\nWrite the numbers, separated by ", " (symbols 3, 1); num(v) writes one in decimal.' },
     holes:[
       { answer:`p = 0
 for j in range(rice(1) + 2):
@@ -2260,6 +2276,8 @@ for r in range(10):
         data.append(s)
         if s == 1:
             break
+    #zh 個數 rice(1) + 2 | 每個：差 − 1 = rice(4)；「, 」= 3, 1
+    #en count rice(1) + 2 | each: gap − 1 = rice(4); ", " = 3, 1
     {0}
     data.append(0)
 p = 0
@@ -2378,8 +2396,6 @@ for d in data:
 ` },
 
   { id:'e2-21', from:'2-21', name:'船長收著的封包', en:'The Packet the Captain Kept', limit:1500000,
-    hint:{ zh:'已經有每個位元組 b 的碼長 L[b]（0 表示沒用到），put(v, w) 把 v 寫成 w 個 bits 放進 data。\n你要做出 canonical Huffman 碼：照碼長由短到長、一樣長照 b 的大小，依序配碼，存進 C[b]；同時記 Q[e]（長度 e 有幾個）、R（照順序的 b），每配一個就 put(b, 8)、put(e, 5)。\n下一個碼是怎麼從上一個碼算出來的？',
-           en:'The code length L[b] of each byte b is given (0 when unused), and put(v, w) writes v as w bits into data.\nBuild the canonical Huffman code: by length, shortest first, ties by b, assign codes in order into C[b]; also keep Q[e] (how many have length e) and R (the bytes in order), and for each one put(b, 8) and put(e, 5).\nHow is each code worked out from the one before?' },
     holes:[
       { answer:`c = -1
 p = 0
@@ -2412,6 +2428,8 @@ put(n, 8)
 C = [0] * 128
 Q = [0] * 16
 R = []
+#zh canonical Huffman：照 (L[b], b) 配碼 → C、Q、R，put(b, 8)、put(e, 5)
+#en canonical Huffman: codes in (L[b], b) order → C, Q, R, put(b, 8), put(e, 5)
 {0}
 t = []
 n = read(12)

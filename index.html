@@ -172,7 +172,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 .bar button { border-left:1px solid var(--line); padding:calc(12 * var(--u)) calc(24 * var(--u)); }
 /* 快速體驗：程式寫好一大半，核心那幾行挖掉，換成可以打多行的框 */
 #easy { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; }
-#easyHint { margin:0; padding:calc(14 * var(--u)) calc(14 * var(--u)) calc(10 * var(--u)); color:var(--dim); white-space:pre-line; border-bottom:1px solid var(--line); }
+#easyCode .cm { color:var(--dim); }   /* 洞上方的提示註解 */
 #easyCode { flex:none; padding-top:calc(14 * var(--u)); white-space:pre; overflow:auto; }
 #easyCode textarea { display:inline-block; vertical-align:top; font:inherit; line-height:inherit; color:var(--gold); background:#1a1916; border:0; border-left:2px solid var(--gold); padding:0 calc(6 * var(--u)); outline:none; resize:none; overflow:hidden; white-space:pre; tab-size:4; min-width:40ch; }
 #easyCode textarea:focus { background:#26241e; }
@@ -265,7 +265,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
       <button role="tab" data-tab="decoder">decoder</button>
       <button role="tab" data-tab="pack">pack</button>
     </div>
-    <div id="easy" hidden><p id="easyHint"></p><pre id="easyCode"></pre></div>
+    <div id="easy" hidden><pre id="easyCode"></pre></div>
     <div class="editor">
       <div class="gutter" id="gutter"></div>
       <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" data-ia="code"></textarea>
@@ -687,11 +687,11 @@ const MARK = '①②③④⑤';
 const HOLE = /^( *)\{(\d)\}$/;
 function easyRender() {
   const s = slot(); s.fill = lv.holes.map((_, k) => typeof s.fill?.[k] === 'string' ? s.fill[k] : '');
-  $('easyHint').textContent = lv.hint[save.opts.lang];
   const pre = $('easyCode'); pre.textContent = '';
-  const lines = lv.dec.trimEnd().split('\n');
+  const lines = lv.dec.trimEnd().split('\n').filter(l => !/^ *#(zh|en) /.test(l) || l.includes(`#${save.opts.lang} `));   // 提示註解只留目前語言的
   lines.forEach((line, i) => {
-    const m = line.match(HOLE), nl = i < lines.length - 1 ? '\n' : '';
+    const m = line.match(HOLE), nl = i < lines.length - 1 ? '\n' : '', cm = line.match(/^( *)#(?:zh|en) (.*)$/);
+    if (cm) { pre.append(cm[1], Object.assign(document.createElement('span'), { className:'cm', textContent:'# ' + cm[2] }), nl); return; }
     if (!m) { pre.append(line + nl); return; }
     const k = +m[2], box = document.createElement('textarea');
     box.value = s.fill[k]; box.placeholder = lv.holes.length > 1 ? MARK[k] : '…'; box.spellcheck = false; box.autocomplete = 'off';
