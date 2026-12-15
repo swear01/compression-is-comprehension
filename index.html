@@ -504,12 +504,18 @@ const CORPUS = [
   'ACGTTGCAAGGCTTACCGTAACGTTGCAAGGCTTACCGTA',
   'Every pattern you notice is a bit you never have to pay for.',
 ].join('\n') + '\n';
+// 偶爾混進來的一行：沒看過的東西 model 猜不到，會亮起來。只放玩到才認得出的東西，不放後面章節的祕密
+const STRAYS = [
+  'GFXOFFOGQOGSZRFXQFFRGROOFXOGFQOFRFORORXQ',   // 2-1 雜訊的開頭（2-22 才知道它是誰）；新玩家看來就是亂碼
+  '| 2026-01-03 | Snacks |   -240 |   49731 |',   // 1-4 月底記帳
+  'HAPPY BIRTHDAY, STELLA.  HAPPY BIRTHDAY, JERRY.',   // 1-11 生日快樂
+];
 let K = 1;   // 介面倍率：以 16:9 的 1280×720 為準，大螢幕整個介面一起放大（只放大不縮小）
 function fitUI() { K = Math.min(2, Math.max(1, Math.min(innerWidth / 1280, innerHeight / 720))); document.documentElement.style.setProperty('--k', K); }
 fitUI(); addEventListener('resize', fitUI);
 const anim = (() => {
   const cv = $('bg'), g = cv.getContext('2d');
-  let LH, ox, cw, cols, rows, x = 0, y = 0, pos = 0, ctx3 = '', raf = 0, passes = 0;
+  let LH, ox, cw, cols, rows, x = 0, y = 0, pos = 0, ctx3 = '', raf = 0, passes = 0, stray = '';
   let counts = new Map(), uni = new Map(), uniTotal = 0;
   function reset() { counts = new Map(); uni = new Map(); uniTotal = 0; passes = 0; }
   function prob(c) {   // 看過這三個字之後的統計就用它，否則用單字頻率
@@ -541,8 +547,13 @@ const anim = (() => {
     }
   }
   function step() {
-    const c = CORPUS[pos]; pos = (pos + 1) % CORPUS.length;
-    if (pos === 0 && ++passes >= 4) reset();
+    let c;
+    if (stray) { c = stray[0]; stray = stray.slice(1); }
+    else {
+      c = CORPUS[pos]; pos = (pos + 1) % CORPUS.length;
+      if (pos === 0 && ++passes >= 4) reset();
+      if (c === '\n' && Math.random() < 0.03) stray = STRAYS[Math.random() * STRAYS.length | 0] + '\n';   // 平均三十多行出現一次
+    }
     const bits = -Math.log2(prob(c)); learn(c);
     if (x >= cols) newline();
     if (c === '\n') { x += 3; return; }   // 不換行，讓字鋪滿整面
