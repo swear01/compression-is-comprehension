@@ -1285,7 +1285,7 @@ const drawing = (() => {
 const song = (() => {
   const cv = $('draw'), g = cv.getContext('2d'), W = 960, H = 600, BEAT = .5, TAIL = 1.5;
   const HZ = [261.63, 293.66, 329.63, 349.23, 392, 440, 493.88];   // 簡譜 1 到 7，C 大調
-  let text, copies, notes, lines, total, t = Infinity, raf, t0, ac;
+  let text, copies, notes, lines, total, t = Infinity, raf, t0, h;   // h：Sound.story() 給的聲音出口
   const ease = (a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
   function layout(out) {   // 每個字的行、欄；每個音的時間、長度、在第幾個字
     text = out; lines = text.split('\n'); notes = []; let at = .8, i = 0;
@@ -1343,21 +1343,20 @@ const song = (() => {
   }
   function frame(now) {
     t0 ??= now; t = (now - t0) / 1000; paint();
-    if (t < total) raf = requestAnimationFrame(frame); else { t = Infinity; $('msg').style.visibility = ''; }
+    if (t < total) raf = requestAnimationFrame(frame); else { t = Infinity; $('msg').style.visibility = ''; silence(); }   // 彈完：背景音樂回來
   }
   function play() {   // 把整首排進 Web Audio 的時間軸；開不了聲音就只有畫面
     if (current !== 'game' || !save.opts.music) return;   // 判完時玩家已經離開遊戲畫面：紀錄照存，但不在章節或標題上響起來；音樂關掉也不響
-    if (!ac) try { ac = new AudioContext(); } catch { return; }
-    ac.resume?.();
-    const s = ac.currentTime + .05;
+    h ??= Sound.story('music'); if (!h) return;
+    const ac = h.ac, s = ac.currentTime + .05;
     for (const n of notes) {
       const o = ac.createOscillator(), v = ac.createGain(), a = s + n.at, e = a + n.d * BEAT + .35;
       o.type = 'triangle'; o.frequency.value = HZ[n.p - 1];
-      v.gain.setValueAtTime(0, a); v.gain.linearRampToValueAtTime(.18 * save.opts.music ** 2, a + .01); v.gain.exponentialRampToValueAtTime(.001, e);   // 音量跟著設定頁的音樂
-      o.connect(v).connect(ac.destination); o.start(a); o.stop(e + .05);
+      v.gain.setValueAtTime(0, a); v.gain.linearRampToValueAtTime(.18, a + .01); v.gain.exponentialRampToValueAtTime(.001, e);   // 音量由音樂那條線管
+      o.connect(v).connect(h.out); o.start(a); o.stop(e + .05);
     }
   }
-  const silence = () => { ac?.close(); ac = null; };
+  const silence = () => { h?.close(); h = null; };
   onLeaveGame.push(silence);   // 跑到一半回章節或標題，琴聲也要停
   return {
     paint,
@@ -1369,7 +1368,7 @@ const song = (() => {
       else { t = Infinity; paint(); $('msg').style.visibility = ''; silence(); }   // 關掉動畫就直接看整片星空，也不出聲
     },
     // 按下執行的那一刻（使用者的手勢）先開好聲音：瀏覽器的自動播放限制不讓判完才開的 AudioContext 出聲
-    prime() { silence(); try { ac = new AudioContext(); ac.resume?.(); } catch { ac = null; } },
+    prime() { silence(); Sound.unlock(); },
     stop() { cancelAnimationFrame(raf); silence(); $('msg').style.visibility = ''; },
   };
 })();
