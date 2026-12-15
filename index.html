@@ -1382,7 +1382,7 @@ const targets = (() => {
     '塵尾': 'Dust tail', '木衛二': 'Europa', '冰層裂紋': 'Ice fractures',
     '信天翁號': 'Albatross', '失聯前': 'Last contact', '第一頻道雜訊': 'Channel 1 static', '接收中': 'Receiving',
   };
-  let rows, tracks, t, t0, raf, ac;
+  let rows, tracks, t, t0, raf, h;   // h：Sound.story() 給的聲音出口
 
   function recording(bits, i) {
     const duration = bits.length * STEP, samples = new Float32Array(Math.round(duration * RATE));
@@ -1460,13 +1460,13 @@ const targets = (() => {
     paint();
     const last = tracks.at(-1);
     if (t < last.at + last.duration) raf = requestAnimationFrame(frame);
-    else $('msg').style.visibility = '';
+    else { $('msg').style.visibility = ''; silence(); }   // 播完：背景音樂回來
   }
   function play() {
-    const vol = save.opts.sfx ?? .7;
-    if (!ac || !vol) return;
-    const start = ac.currentTime, gain = ac.createGain();
-    gain.gain.value = .11 * vol; gain.connect(ac.destination);
+    if (current !== 'game' || !save.opts.sfx) return;
+    h ??= Sound.story('sfx'); if (!h) return;
+    const ac = h.ac, start = ac.currentTime + .05, gain = ac.createGain();
+    gain.gain.value = .11; gain.connect(h.out);   // 音量由音效那條線管
     for (const { samples, at } of tracks) {
       const src = ac.createBufferSource();
       src.buffer = ac.createBuffer(1, samples.length, RATE);
@@ -1474,7 +1474,7 @@ const targets = (() => {
       src.connect(gain); src.start(start + at);
     }
   }
-  function silence() { ac?.close(); ac = null; }
+  function silence() { h?.close(); h = null; }
   function stop() {
     cancelAnimationFrame(raf); silence(); t = Infinity;
     $('msg').style.visibility = '';
@@ -1482,7 +1482,7 @@ const targets = (() => {
   onLeaveGame.push(() => { if (drawer === targets) stop(); else silence(); });
   return {
     paint, stop,
-    prime() { silence(); try { ac = new AudioContext(); ac.resume?.(); } catch { ac = null; } },
+    prime() { silence(); Sound.unlock(); },
     start(L, out) {
       cancelAnimationFrame(raf); layout(out);
       cv.setAttribute('aria-label', L.draw[save.opts.lang]);
