@@ -167,4 +167,70 @@ class Judge(unittest.TestCase):
         r = run(L, "data = 'ABBB'"); self.assertFalse(r['ok']); self.assertEqual(r['diff'], 2)
 
 
+class Video(unittest.TestCase):   # 第四章：image 多了 frames，目標是所有幀攤平接起來
+    def lv(self, frames, tol=0, **kw):
+        return json.dumps({'image': {'w': 2, 'h': 2, 'fmt': 'gray', 'frames': len(frames)}, 'tol': tol, 'data': pack_target([v for f in frames for v in f]), **kw})
+
+    def test_frames_as_list_of_frames(self):
+        L = self.lv([[1, 2, 3, 4], [1, 2, 3, 5]])
+        r = run(L, 'a = [1, 2, 3, 4]\nb = a + []\nb[3] = 5\nimg = [a, b]'); self.assertTrue(r['ok'], r)
+        r = run(L, 'img = [1, 2, 3, 4, 1, 2, 3, 5]'); self.assertTrue(r['ok'], r)   # 攤平的也可以
+
+    def test_wrong_frame_reports_frame(self):
+        r = run(self.lv([[0] * 4, [0] * 4, [0] * 4]), 'img = [[0] * 4, [0] * 4, [0, 0, 7, 0]]')
+        self.assertFalse(r['ok']); self.assertEqual(r['diff'], 10); self.assertIn('frame 2', r['error']); self.assertIn('x=0, y=1', r['error'])
+
+    def test_length_counts_frames(self):
+        r = run(self.lv([[0] * 4, [0] * 4]), 'img = [0] * 4'); self.assertFalse(r['ok']); self.assertIn('needs 8', r['error']); self.assertIn('2 frames', r['error'])
+
+    def test_encoder_gets_frames(self):
+        r = run(self.lv([[1, 2, 3, 4], [5, 6, 7, 8]]), 'img = pack', 'pack = img[1] + img[0]\nprogram = program\npack = img[0] + img[1]')
+        self.assertTrue(r['ok'], r)
+
+    def test_psnr_over_all_frames(self):
+        r = run(self.lv([[100] * 4, [100] * 4], tol=30), 'img = [[100] * 4, [100, 100, 100, 110]]')
+        self.assertTrue(r['ok']); self.assertAlmostEqual(r['psnr'][0], 10 * math.log10(255 ** 2 * 8 / 100))
+
+    def test_infer_cpu(self):   # 兩個單元，輸出權重 +127、−80。第二幀反相第一個單元，超出灰階範圍的值截到兩端
+        L = self.lv([[48, 255, 138, 255], [48, 81, 0, 118]], id='4-9')
+        r = run(L, 'img = infer(pack)', 'pack = [128, 64, 32, 128, 0, 255, 128, 0, 0, 64, 48]')
+        self.assertTrue(r['ok'], r); self.assertEqual(r['maxerr'], [0])
+
+    def test_infer_price(self):   # 別名也算，整個 decoder 只收一次，編輯中和執行時同價
+        L = self.lv([[80] * 4] * 2, id='4-9')
+        dec = 'f = infer\nimg = f(pack)'
+        r = run(L, dec, 'pack = [80, 0, 0, 0, 0, 128]')
+        self.assertTrue(r['ok'], r); self.assertEqual(r['pack'], 6 * 8)
+        for result in (r, json.loads(engine.measure(dec, '', False, 256, '4-9'))):
+            self.assertEqual(result['libs'], {'infer': 4096})
+            self.assertEqual(result['program'], engine.price(dec, 8)[0] + 4096)
+        self.assertEqual(json.loads(engine.measure(dec + '\nimg = infer(pack)', '', False, 256, '4-9'))['libs'], {'infer': 4096})
+        self.assertEqual(run(L, 'img = [80] * 8')['libs'], {})
+        self.assertEqual(run(L, 'def infer(): return [80] * 8\nimg = infer()')['libs'], {})
+
+    def test_infer_steps(self):
+        # 函式庫初始化、賦值以外，另算 8 個像素 ×（1 個單元 + 輸出）。
+        steps = run(self.lv([[80] * 4] * 2), 'img = pack', 'pack = [80] * 8')['steps'] + 8 * 2
+        for limit, ok in [(steps, True), (steps - 1, False)]:
+            L = self.lv([[80] * 4] * 2, id='4-9', limit=limit)
+            r = run(L, 'img = infer(pack)', 'pack = [80, 0, 0, 0, 0, 128]')
+            self.assertEqual(r['ok'], ok)
+            if ok: self.assertEqual(r['steps'], limit)
+            else: self.assertIn('Step limit', r['error'])
+
+    def test_infer_only_in_challenge_decoder(self):
+        frames = [[0] * 4] * 2
+        r = run(self.lv(frames, id='4-8'), 'img = infer([0] * 6)')
+        self.assertFalse(r['ok']); self.assertIn('infer', r['error'])
+        r = run(self.lv(frames, id='4-9'), 'img = pack', 'pack = infer([0] * 6)')
+        self.assertEqual(r['stage'], 'encoder'); self.assertIn('infer', r['error'])
+
+    def test_infer_weights(self):
+        L = self.lv([[0] * 4] * 2, id='4-9')
+        self.assertTrue(run(L, 'img = infer([0] * 321)')['ok'])   # 最多 64 個單元
+        for bad in ('[0]', '[0] * 7', '[0] * 326', '[0] * 5 + [-1]', '[0] * 5 + [256]', "'000000'"):
+            r = run(L, f'img = infer({bad})')
+            self.assertFalse(r['ok'], bad); self.assertEqual(r['line'], 1)
+
+
 if __name__ == '__main__': unittest.main()
