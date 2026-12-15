@@ -1,11 +1,12 @@
 # 核對 easy.js：每一題把作者的寫法（holes[k].answer）放進洞裡用 engine 判定，要過關（快速體驗沒有星數）。
 # 第三章的題目有 pack（題目給好的 pack），用 easyPack 解開後交給 judge。
 # 題目有 refs（別的寫法，每一個是各洞的字串）時也一起判定，要能過關。
+# 題目有 encView（第三章 encoder 分頁顯示的 encoder）時跑它，產生的 pack 要和題目給的一樣。
 # 用法：python3 -I tools/easy_check.py [只看的題號，例如 1-4 …]
 # （要有 node，用來讀 easy.js 和它的 easyFill，填法只有 easy.js 一份）。
 import sys, os, re, json, subprocess
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
-sys.path.insert(0, ROOT); from engine import judge
+sys.path.insert(0, ROOT); from engine import judge, run_encoder, load_target, split_frames, GameError
 
 js = open(os.path.join(ROOT, 'levels.js'), encoding='utf-8').read()
 js = re.sub(r"^  '(\d)':", r'  "\1":', js[js.index('{'):js.rindex('}') + 1], flags=re.M).replace('],\n}', ']\n}')
@@ -15,7 +16,7 @@ node = subprocess.run(['node', '-e', '''
 const fs = require('fs'); eval(fs.readFileSync(process.argv[1], 'utf8') + ';globalThis.EASY = EASY; globalThis.easyFill = easyFill; globalThis.easyPack = easyPack');
 console.log(JSON.stringify(EASY.map(L => {
   const answer = L.holes.map(h => h.answer);
-  return { id:L.id, from:L.from, limit:L.limit, enc:L.enc, dec:easyFill(L, answer, 'dec'), given:L.pack ? JSON.stringify(easyPack(L.pack)) : '',
+  return { id:L.id, from:L.from, limit:L.limit, enc:L.enc, view:L.encView ?? '', givenRaw:L.pack ? easyPack(L.pack) : null, dec:easyFill(L, answer, 'dec'), given:L.pack ? JSON.stringify(easyPack(L.pack)) : '',
     refs:(L.refs ?? []).map(r => easyFill(L, r, 'dec')) };
 })));
 ''', os.path.join(ROOT, 'easy.js')], capture_output=True, text=True)
@@ -36,6 +37,16 @@ for L in levels:
         rr = json.loads(judge(level, L['enc'], dec, '', 'en', L['given']))
         print(L['id'], f'ref {i + 1}', 'ok' if rr.get('ok') else 'FAILS: ' + rr.get('error', '')[:80])
         ok = ok and rr.get('ok')
+    if L['view']:   # 第三章：encoder 分頁顯示的 encView 要產生和題目給的一樣的 pack
+        multi = 'cases' in src; spec = src['image']
+        ein = [(split_frames(c, spec) if spec.get('frames', 1) > 1 else list(c)) for c in (load_target(x) for x in (src['cases'] if multi else [src['data']]))]
+        try:
+            _, shared, per, _ = run_encoder(L['view'], ein if multi else ein[0], '', multi, 'img', 10 ** 10)
+            same = ([shared] + per if multi else shared) == L['givenRaw']
+        except GameError as e:
+            same = False; print(L['id'], 'encView FAILS:', e.args[0][:80])
+        print(L['id'], 'encView', 'same pack' if same else 'DIFFERENT pack')
+        ok = ok and same
     print(L['id'], 'answer ok', r['program'] + r['pack'], 'bits', r['steps'], 'steps', 'OK' if ok else 'MISMATCH')
     bad += not ok
 sys.exit(bad)

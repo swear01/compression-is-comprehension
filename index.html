@@ -57,6 +57,8 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 .block .name { font-size:calc(18 * var(--u)); letter-spacing:.06em; }
 .block .prog { margin-top:auto; line-height:1.8; color:var(--gold); font-variant-numeric:tabular-nums; }
 .block:disabled .name { color:var(--line); }
+.block.clear { border-color:var(--dim); }   /* 彩蛋：整章 ✓ 全滿，框變亮；★ 全滿，框變金。底色照舊 */
+.block.perfect { border-color:var(--gold); }
 .block:disabled .prog { color:var(--dim); }
 .block .lock { width:calc(12 * var(--u)); height:calc(14 * var(--u)); fill:none; stroke:currentColor; stroke-width:1.4; vertical-align:-2px; margin-right:calc(10 * var(--u)); }
 .list li button:disabled { color:var(--line); }
@@ -215,9 +217,11 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 /* 太長的行自動換行，接下去的部分比這行的縮排再多縮四格，看得出是同一行 */
 #easyCode { flex:none; padding-top:calc(14 * var(--u)); white-space:pre-wrap; word-break:normal; overflow-wrap:anywhere; overflow:visible; }
 #easyCode .ln { padding-left:calc((var(--ind) + 4) * 1ch); text-indent:calc((var(--ind) + 4) * -1ch); }
-#easyCode .hole { padding-left:calc(var(--ind) * 1ch); }
-#easyCode textarea { display:block; width:100%; box-sizing:border-box; text-indent:0; font:inherit; line-height:inherit; color:var(--gold); background:#1a1916; border:0; border-left:2px solid var(--gold); padding:0 calc(6 * var(--u)); outline:none; resize:none; overflow:hidden; white-space:pre-wrap; overflow-wrap:anywhere; tab-size:4; }
-#easyCode textarea:focus { background:#26241e; }
+#easyCode .hole { position:relative; padding-left:calc(var(--ind) * 1ch); }
+#easyCode .guide { position:absolute; top:0; left:calc(var(--ind) * 1ch); right:0; padding:0 calc(6 * var(--u)) 0 calc(6 * var(--u) + 2px); pointer-events:none; }   /* 框底下的底線：幾行、多長 */
+#easyCode .guide i { display:block; max-width:100%; background:linear-gradient(var(--dim), var(--dim)) bottom / 100% 1px no-repeat; opacity:.55; }
+#easyCode textarea { display:block; width:100%; box-sizing:border-box; text-indent:0; font:inherit; line-height:inherit; position:relative; color:var(--gold); background:transparent; border:0; border-left:2px solid var(--gold); padding:0 calc(6 * var(--u)); outline:none; resize:none; overflow:hidden; white-space:pre-wrap; overflow-wrap:anywhere; tab-size:4; }
+#easyCode .hole { background:#1a1916; background-clip:content-box; } #easyCode .hole:focus-within { background-color:#26241e; }
 #easyCode textarea::placeholder { color:var(--dim); }
 /* 1-12、2-23、2-24 劇情題：不用寫程式也沒有目標，左欄和 encoder 收起來，圖畫在中間 */
 #game.story :is(.left, #stars, .right > h2:nth-of-type(2), [data-tab=encoder]) { display:none; }
@@ -356,33 +360,34 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 // ---------- 章節與設定 ----------
 const CHAPTERS = [
   { id:'0', num:'第零章', name:'發射前', free:true,
-    intro:'發射場。\n一艘太空船在做最後的準備。\n\n你是來受訓的通訊員，\n幫基地把文件整理好送出去。\n\n在地上，線路不限量，\n這一章不算 bits。',
+    intro:'這一章不算 bits',
     en:{ num:'Chapter 0', name:'Before Launch',
-      intro:'The launch site.\nA spacecraft is being readied.\n\nYou are a trainee comms officer,\nsending out the base\'s paperwork.\n\nOn the ground the line is unlimited,\nso this chapter counts no bits.' } },
+      intro:'Bits are not counted in this chapter' } },
   { id:'1', num:'第一章', name:'通訊艙',
-    intro:'鴻雁號。\n\n離地球兩億公里\n頻寬每秒 4,000 bits\n\n你是新來的通訊員。\n船長說：送出去以前，先讀懂它。',
+    intro:'離地球 2 億公里\n每秒 4,000 bits',
     en:{ num:'Chapter 1', name:'The Comms Room',
-      intro:'The Hongyan.\n\n200 million km from Earth\n4,000 bits a second\n\nYou are the new comms officer.\nThe captain says: before you send it, understand it.' } },
+      intro:'200 million km from Earth\n4,000 bits/s' } },
   { id:'2', num:'第二章', name:'航行日誌', need:{ cleared:8 },
-    intro:'小行星帶。\n溫室的燈開始輪流開。\n\n離地球四億公里\n頻寬每秒 1,000 bits\n陽光剩地球的八分之一\n\n船長給你一疊舊筆記。\n地球上的人很早就遇過一樣的問題。',
+    intro:'離地球 4 億公里\n每秒 1,000 bits\n陽光 1/8',
     en:{ num:'Chapter 2', name:'The Old Logs',
-      intro:'The asteroid belt.\nThe greenhouse lamps now take turns.\n\n400 million km from Earth\n1,000 bits a second\nSunlight at one eighth of Earth\'s\n\nThe captain hands you a stack of old notes.\nPeople on Earth hit the same problems long ago.' } },
+      intro:'400 million km from Earth\n1,000 bits/s\n1/8 sunlight' } },
   { id:'3', num:'第三章', name:'望遠鏡', need:{ cleared:20 },
-    intro:'海王星外。\n太陽只剩一個亮點。\n\n離地球四十億公里\n頻寬每秒 100 bits\n\n船上的望遠鏡開始拍照。\n一張圖是一堆數字，\n看懂圖的人，能少送很多。',
+    intro:'離地球 7 億公里\n每秒 300 bits\n陽光 1/27',
     en:{ num:'Chapter 3', name:'The Telescope',
-      intro:'Beyond Neptune.\nThe Sun is a single bright point.\n\n4 billion km from Earth\n100 bits a second\n\nThe ship\'s telescope starts taking pictures.\nA picture is just a pile of numbers;\nthose who understand it send far fewer.' } },
-  { id:'4', num:'第四章', name:'錄影', need:{ cleared:32 },   // 開場白是暫定的，劇情定了再換
-    intro:'望遠鏡開始錄影。\n\n一段影片是一疊圖，\n下一張和上一張幾乎一樣。\n\n只送不一樣的地方。',
+      intro:'700 million km from Earth\n300 bits/s\n1/27 sunlight' } },
+  { id:'4', num:'第四章', name:'錄影', need:{ cleared:32 },
+    intro:'離地球 52 億公里\n每秒 20 bits\n陽光 1/1200',
     en:{ num:'Chapter 4', name:'Recordings',
-      intro:'The telescope starts recording.\n\nA video is a stack of pictures,\neach almost the same as the last.\n\nSend only what changed.' } },
+      intro:'5.2 billion km from Earth\n20 bits/s\n1/1200 sunlight' } },
   { id:'5', num:'第五章', name:'船上的聲音', soon:true, en:{ num:'Chapter 5', name:'Sounds of the Ship' } },
+  { id:'6', num:'第六章', name:'往外', soon:true, en:{ num:'Chapter 6', name:'Outward' } },   // 通關後的超難章
 ];
 // 快速體驗：從標題畫面進，章節全部開放，每題開的是「核心那幾行自己寫」的版本（easy.js）；星數和正式的分開算
 let quickMode = false, godMode = false;   // 上帝模式：正式題目，章節、題目、說明頁全部開放；解鎖狀態不存，但寫的程式和過關紀錄照常存
 const QUICK = { id:'quick', name:'快速體驗',
-    intro:'程式已經寫好一大半，\n最關鍵的那幾行留給你寫。\n\n寫對了就過關；\n寫錯了，左邊標出哪裡不對。',
+    intro:'補完框裡的程式',
     en:{ name:'Quick Play',
-      intro:'Most of the program is already written.\nThe few lines that matter are left for you to write.\n\nGet it right and the level is cleared;\nget it wrong and the left side shows where it breaks.' } };
+      intro:'Fill in the boxes in the program' } };
 let easyReady = false;
 function easyLevels() {   // 快速體驗的題目借正式題目的資料
   if (!easyReady && typeof EASY !== 'undefined' && typeof LEVELS !== 'undefined') {
@@ -756,6 +761,11 @@ function renderChapters() {
     if (ch.soon || !levelsOf(ch).length) b.children[2].textContent = t('soon');
     else if (gate) b.children[2].innerHTML = gateHTML(gate);
     else if (!ch.free) b.children[2].innerHTML = progHTML(ch, '<br>');
+    if (!b.disabled) {
+      const ls = levelsOf(ch).filter(L => !L.challenge && (ch.free || !L.free));
+      if (n && s === n && !quickMode) b.classList.add('perfect');
+      else if (ls.length && ls.every(done)) b.classList.add('clear');
+    }
     b.onclick = () => openChapter(ch);
     grid.append(b);
   }
@@ -767,7 +777,8 @@ function openChapter(ch) {
   chap = ch;
   $('chapNum').textContent = [loc(ch, 'num'), loc(ch, 'name')].filter(Boolean).join('　');
   $('chapStars').innerHTML = progHTML(ch);
-  $('chapIntro').textContent = [loc(ch, 'intro'), quickMode && loc(QUICK, 'intro')].filter(Boolean).join('\n\n');
+  const quickHint = quickMode && !CHAPTERS.some(c => levelsOf(c).some(done));   // 快速體驗的一句說明，過了第一題就不再出現
+  $('chapIntro').textContent = [loc(ch, 'intro'), quickHint && loc(QUICK, 'intro')].filter(Boolean).join('\n\n');
   const list = $('chapList'); list.innerHTML = '';
   const groups = [['', levelsOf(ch).filter(L => !L.challenge)], [t('challenge'), levelsOf(ch).filter(L => L.challenge)]];
   // 題目照順序開：一開始開 OPEN 題，每過一題多開 2 題（挑戰題排在最後）；快速體驗全開
@@ -873,8 +884,9 @@ function openLevel(L) {
   $('game').classList.toggle('quick', !!L.holes);   // 快速體驗：只看通關，不列星數門檻
   ltab = 'data'; go('game'); renderSym(); renderLeftTab(); renderCase(); renderEditor(); renderResult();
   const easy = !!L.holes;
-  $('easy').hidden = !easy; document.querySelector('.mid .tabs').hidden = easy; document.querySelector('.mid .editor').hidden = easy;
-  if (easy) { showGuide(false); easyRender(); persist(); easyRun();   // 剛建好的空白填空也寫進去：不然別的分頁寫了這題，會被當成這邊改過而蓋掉
+  $('easy').hidden = !easy; document.querySelector('.mid .tabs').hidden = easy && !(L.enc || L.encView); document.querySelector('.mid .editor').hidden = easy;
+  document.querySelector('[data-tab=pack]').hidden = easy;   // 快速體驗：encoder 是寫好的、看得到（和正式題一樣的程式），pack 由它產生
+  if (easy) { showGuide(false); easyTab(); easyRender(); persist(); easyRun();   // 剛建好的空白填空也寫進去：不然別的分頁寫了這題，會被當成這邊改過而蓋掉
     $('easyCode').querySelector('textarea')?.focus(); return; }
   if (L.guide && !slot().seen) { save.opts.guidePage = L.guide; slot().seen = true; showGuide(true); }   // 第零章第一次進來，翻到這題教的那一頁
   else showGuide(false);
@@ -894,24 +906,35 @@ function easyRender() {
     if (cm) { row('ln', ind).append(cm[1], Object.assign(document.createElement('span'), { className:'cm', textContent:'# ' + cm[2] })); return; }
     if (!m) { row('ln', ind).textContent = line || '\u00a0'; return; }
     const k = +m[2], box = document.createElement('textarea');
-    box.value = s.fill[k]; box.placeholder = lv.holes.length > 1 ? MARK[k] : '…'; box.spellcheck = false; box.autocomplete = 'off';
+    box.value = s.fill[k]; box.placeholder = lv.holes.length > 1 ? MARK[k] : ''; box.spellcheck = false; box.autocomplete = 'off';
     box.setAttribute('autocapitalize', 'off'); box.setAttribute('aria-label', lv.holes.length > 1 ? MARK[k] : t('quick'));
     box.dataset.k = k;
     const fit = () => {   // 高度跟著內容（含自動換行），底下多留一行好接著打
       if (!box.isConnected || !box.offsetParent) { box.rows = box.value.split('\n').length + 1; return; }
       box.style.height = 'auto'; box.rows = 1;
-      box.style.height = box.scrollHeight + parseFloat(getComputedStyle(box).lineHeight) + 'px';
+      box.style.height = Math.max(box.scrollHeight + parseFloat(getComputedStyle(box).lineHeight), box.previousSibling.offsetHeight) + 'px';
     };
     box.fit = fit;
     fit();
     box.oninput = () => { editRev++; s.fill[k] = box.value; persist(); fit(); clearTimeout(easyTimer); easyTimer = setTimeout(() => { loud = 1; easyRun(); }, 900); };
     box.onkeydown = e => codeKeys(box, e, () => { clearTimeout(easyTimer); loud = 2; Sound.sfx('run'); easyRun(); });
-    row('hole', m[1].length).append(box);
+    const guide = document.createElement('div'); guide.className = 'guide'; guide.setAttribute('aria-hidden', 'true');   // 底線：作者寫了幾行、每行多長，只是提示，不限制
+    for (const a of lv.holes[k].answer.replace(/\s+$/, '').split('\n')) {
+      const u = document.createElement('i'), ind = a.match(/^ */)[0].length;
+      u.style.marginLeft = ind + 'ch'; u.style.width = Math.max(a.length - ind, 1) + 'ch'; u.textContent = '\u00a0'; guide.append(u);
+    }
+    row('hole', m[1].length).append(guide, box);
   });
   pre.querySelectorAll('textarea').forEach(b => b.fit());
 }
 new ResizeObserver(() => { const y = $('easy').scrollTop; $('easyCode').querySelectorAll('textarea').forEach(b => b.fit()); $('easy').scrollTop = y; }).observe($('easyCode'));   // 量高度時框會先縮成一行：捲動位置要放回去   // 視窗或字級變了、從隱藏變成看得到，換行的位置跟著變
 let easyTimer, easyMap = [];
+function easyTab() {   // 快速體驗的 encoder 分頁：寫好的 encoder，唯讀；decoder 分頁是有洞的範本
+  const src = lv.enc || lv.encView || '', enc = tab === 'encoder' && !!src;   // 第三章的 encView 只給人看，不在瀏覽器裡跑
+  $('easy').hidden = enc; document.querySelector('.mid .editor').hidden = !enc;
+  document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === (enc ? 'encoder' : 'decoder')));
+  if (enc) { renderEditor(); $('code').value = src; renderGutter(); } else $('easyCode').querySelector('textarea')?.fit?.();
+}
 function easyRun() {
   clearTimeout(easyTimer);   // 手動按 run 了，排著的自動判定就不用再跑一次
   if (!lv?.holes) return;
@@ -1033,7 +1056,7 @@ function renderEditor() {
   showLoadBest();
   const s = slot(), gen = tab === 'decoder' && last?.generated != null;
   $('code').value = gen ? last.generated : s[tab];
-  $('code').readOnly = gen || !!lv.draw;
+  $('code').readOnly = gen || !!lv.draw || !!lv.holes;
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
   renderGutter();
 }
@@ -1586,7 +1609,7 @@ function finish({ L, s, rev, code, loud:noisy = 0 }, out, err) {
   if (last.stage) tab = last.stage;
   if (last.case != null && isMulti()) { caseIx = last.case; renderCase(); }
   if (lv.image && last.diff != null && nFrames() > 1) { playFrames(false); frameIx = Math.floor(last.diff / imgValues()); }   // 影片錯了：跳到第一個不同的那一幀
-  measureNow(); renderEditor(); renderResult();
+  measureNow(); renderEditor(); if (lv.holes) easyTab(); renderResult();
   const onScreen = current === 'game';   // 判完時玩家已經離開題目：紀錄照存，不出聲、不開劇情動畫
   if (onScreen && noisy && (r.ok || noisy > 1)) {   // 玩家按的才出聲；快速體驗打字時自動跑的，只有過關才出聲
     const k = r.ok && !lv.free && !lv.holes ? starCount(lv, r.program + r.pack) : 0;
@@ -1639,7 +1662,7 @@ document.addEventListener('keydown', e => {
   else if (current === 'chapter') go('chapters');
   else if (current !== 'title') go('title');
 });
-document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { showDraw(false); tab = b.dataset.tab; renderEditor(); });
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { showDraw(false); tab = b.dataset.tab; if (lv?.holes) easyTab(); else renderEditor(); });
 $('run').onclick = () => { if (busy()) return stopRun(); loud = 2; Sound.sfx('run'); lv?.holes ? easyRun() : run(); };   // 跑的時候這顆是停止；快速體驗要先把框裡的程式放進範本
 // Esc 在題目裡叫出暫停選單；從這裡進設定，返回時回到題目
 let fromGame = false;
