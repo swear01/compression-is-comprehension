@@ -8,7 +8,7 @@
 import sys, os, json, importlib, time
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE); sys.path.insert(0, ROOT)
-import engine, gen
+import engine, gen, basic
 STARS = os.path.join(ROOT, 'tools', 'stars')
 
 
@@ -49,6 +49,7 @@ def main(args):
             items = [(s['decoder'], from_blob(s['blob']), s.get('note', '')) for s in sol]
         else:
             m = importlib.import_module('sols.l' + k.replace('-', '_')); items = m.sols(L)
+            if not L.get('challenge'): items[0] = basic.one_star(L)   # 主線的一星是基本演算法（basic.py），不是 sols 裡的原圖
         for n, (dec, parts, note) in enumerate(items, 1):
             t = time.time(); r = judge(L, J, dec, parts)
             if not r.get('ok'): print('  FAIL', k, n, r.get('error'), r.get('line')); bad += 1; got.append(None); steps.append(None); continue

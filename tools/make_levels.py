@@ -262,9 +262,12 @@ LV1[-1]['gzip'] = gz(LV1[-1]['data'])
 sys.path.insert(0, W); sys.path.insert(0, SP + '/ch3')
 import engine as _engine, gen as ch3gen
 S3 = json.load(open(f'{SP}/stars/ch3.json')) if os.path.exists(f'{SP}/stars/ch3.json') else {}
+def star3(s):   # 三星 = 作者解再容許一點小失誤：多 5%，但最多到和二星差距的一半
+    if None in s: return s
+    return [s[0], s[1], s[2] + min(round(s[2] * 0.05), (s[1] - s[2]) // 2)]
 for G in ch3gen.build():
     L = {'id': G['id'], 'name': G['name'], 'en': G['en'], 'image': G['image'], 'tol': G['tol'],
-         'stars': S3.get(G['id'], [None, None, None]), 'challenge': G.get('challenge', False)}
+         'stars': star3(S3.get(G['id'], [None, None, None])), 'challenge': G.get('challenge', False)}
     for k in ('limit', 'elimit'):
         if k in G: L[k] = G[k]
     if 'cases' in G: L['cases'] = [_engine.pack_target(c) for c in G['cases']]; L['shared'] = True
