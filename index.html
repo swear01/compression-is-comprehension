@@ -1373,113 +1373,123 @@ const song = (() => {
     stop() { cancelAnimationFrame(raf); silence(); $('msg').style.visibility = ''; },
   };
 })();
-// 2-24 劇情題：地球傳上來的觀測目標清單。一行一行解出來，每個目標在星圖上亮起（輕輕一聲）；
-// 空白那行只有一個圈、沒有聲音。最後一行雜訊的來源落在它旁邊：鏡頭慢慢推過去，雜訊那點一直閃，不放任何字
+// 第七版
 const targets = (() => {
-  const cv = $('draw'), g = cv.getContext('2d'), W = 960, H = 600, LINE = 1.5, HEAD = 1, HOLD = 1.5, ZOOM = 5;
-  const MX0 = 40, MX1 = 920, MY0 = 250, MY1 = 580, DEC = 32, EPS = 23.44 * Math.PI / 180;
-  let lines, rows, total, t = Infinity, raf, t0, ac, sky, still = false;   // still：關掉動畫或要求減少動態，畫一張不閃的圖就好
-  const ease = (a, b) => { const u = Math.max(0, Math.min(1, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
-  const mx = ra => MX1 - (MX1 - MX0) * ra / 24, my = dec => (MY0 + MY1) / 2 - (MY1 - MY0) / 2 * dec / DEC;   // 赤經由右往左增加，和抬頭看天一樣
-  function layout(out) {
-    lines = out.replace(/\n$/, '').split('\n'); rows = [];
-    lines.forEach((ln, i) => {
-      const m = ln.match(/RA (\d+)h(\d+)m\s+DEC ([+-][\d.]+)/); if (!m) return;
-      const name = ln.slice(0, m.index).trim();
-      rows.push({ i, name, ra: +m[1] + m[2] / 60, dec: +m[3], noise: /NOISE/.test(name), at: HEAD + (i - 1) * LINE + LINE * .7 });
-    });
-    total = HEAD + (lines.length - 1) * LINE + HOLD + ZOOM;
-    let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;   // 背景的星：固定的亂數，每次一樣
-    sky = Array.from({ length: 260 }, () => [rnd() * 24, (rnd() * 2 - 1) * DEC, rnd()]);
+  const cv = $('draw'), g = cv.getContext('2d'), W = 960, H = 600;
+  const STEP = .19, RATE = 24000, WIDTH = 610;
+  const en = {
+    '鴻雁號': 'Hongyan', '觀測清單': 'Observations', '第七版': 'Rev. 7', '靈神星': 'Psyche', '金屬分布': 'Metal map',
+    '塵尾': 'Dust tail', '木衛二': 'Europa', '冰層裂紋': 'Ice fractures',
+    '信天翁號': 'Albatross', '失聯前': 'Last contact', '第一頻道雜訊': 'Channel 1 static', '接收中': 'Receiving',
+  };
+  let rows, tracks, t, t0, raf, ac;
+
+  function recording(bits, i) {
+    const duration = bits.length * STEP, samples = new Float32Array(Math.round(duration * RATE));
+    const peaks = new Float32Array(WIDTH);
+    const hiss = [0, .34, .18, .08][i];
+    let seed = 17 + i;
+    for (let j = 0; j < samples.length; j++) {
+      const sec = j / RATE, u = sec % STEP, end = bits[Math.floor(sec / STEP)] === '1' ? .148 : .052;
+      const envelope = Math.max(0, Math.min(1, u / .006, (end - u) / .012));
+      const noise = (2 * (seed = seed * 16807 % 2147483647) / 2147483647 - 1) * hiss;
+      samples[j] = (.65 * envelope * Math.sin(2 * Math.PI * 660 * sec) + noise) * Math.min(1, sec / .005, (duration - sec) / .02);
+      const x = Math.floor(j * WIDTH / samples.length);
+      if (j % 9 === 0) peaks[x] = Math.max(peaks[x], Math.abs(samples[j]));
+    }
+    return { samples, peaks, duration };
   }
+
+  function layout(out) {
+    const [list, radio] = out.trimEnd().split('\n\n');
+    rows = list.split('\n').map(line => line.split('  '));
+    const [old, packet, live, ...bursts] = radio.split('\n');
+    let at = 4.8;
+    tracks = [packet, ...bursts].map((bits, i) => {
+      const clip = recording(bits, i);
+      const track = { ...clip, at, label: [old, live][i]?.split('  ') };
+      at += clip.duration + (i ? .52 : 1);
+      return track;
+    });
+  }
+
   function paint() {
     const w = cv.clientWidth, h = cv.clientHeight, d = devicePixelRatio || 1;
-    if (!lines || !w) return;
+    if (!rows || !w || !h) return;
     if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
-    const k = Math.min(w / W, h / H), css = getComputedStyle(document.documentElement), color = v => css.getPropertyValue(v);
+    const k = Math.min(w / W, h / H), css = getComputedStyle(document.documentElement);
+    const [fg, dim, gold, line] = ['--fg', '--dim', '--gold', '--line'].map(v => css.getPropertyValue(v));
     g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
     g.translate((w - W * k) / 2, (h - H * k) / 2); g.scale(k, k);
-    const done = t >= total, zt = done ? 1 : ease(total - ZOOM, total);
-    // 清單：一行一行打出來；推近星圖時淡下去
-    g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = '14px ui-monospace, Menlo, Consolas, monospace'; g.globalAlpha = 1 - .75 * zt;
-    lines.forEach((ln, i) => {
-      const a = i ? HEAD + (i - 1) * LINE : 0, n = done ? ln.length : Math.floor(Math.max(0, Math.min(1, (t - a) / (LINE * .6))) * ln.length);
-      if (!n) return;
-      const r = rows.find(r => r.i === i), lit = r && !done && t >= r.at && t < r.at + .8;
-      g.fillStyle = color(!i ? '--dim' : lit ? '--gold' : '--fg'); g.fillText(ln.slice(0, n), 60, 26 + i * 21);
+    g.textBaseline = 'middle'; g.textAlign = 'left';
+    function write(s, x, y, color, size = 21) {
+      g.fillStyle = color; g.font = size + 'px ui-monospace, Menlo, Consolas, monospace';
+      g.fillText(save.opts.lang === 'en' ? en[s] ?? s : s, x, y);
+    }
+    rows.forEach((row, i) => {
+      const age = t - .9 * i;
+      const cols = i ? [60, 207, 444, 588, 790] : [60, 207, 444];
+      row.forEach((s, j) => {
+        if (age < .1 * j) return;
+        write(s, cols[j], 44 + i * 46, !i || t > 4.5 ? dim : fg, i ? 21 : 18);
+      });
     });
-    g.globalAlpha = 1;
-    // 星圖：推近時以空白那行和雜訊的中點為中心放大
-    const blank = rows.find(r => !r.name), noise = rows.find(r => r.noise), cx = (mx(blank.ra) + mx(noise.ra)) / 2, cy = (my(blank.dec) + my(noise.dec)) / 2;
-    const s = 30 ** zt, f = (s - 1) / 29, ox = (MX0 + MX1) / 2, oy = (MY0 + MY1) / 2, P = (x, y) => [cx + (ox - cx) * f + (x - cx) * s, cy + (oy - cy) * f + (y - cy) * s];   // 以那兩個點為中心放大 30 倍（才分得開），同時把它們慢慢移到星圖中間，一路都看得到
-    g.save(); g.beginPath(); g.rect(MX0, MY0, MX1 - MX0, MY1 - MY0); g.clip();
-    g.strokeStyle = color('--line'); g.lineWidth = 1;
-    for (let ra = 0; ra <= 24; ra += 2) { g.beginPath(); g.moveTo(...P(mx(ra), my(DEC))); g.lineTo(...P(mx(ra), my(-DEC))); g.stroke(); }
-    for (let dec = -30; dec <= 30; dec += 10) { g.beginPath(); g.moveTo(...P(mx(0), my(dec))); g.lineTo(...P(mx(24), my(dec))); g.stroke(); }
-    g.setLineDash([4, 6]); g.beginPath();   // 黃道
-    for (let j = 0; j <= 96; j++) { const ra = j / 4, dec = Math.atan(Math.tan(EPS) * Math.sin(ra / 12 * Math.PI)) * 180 / Math.PI; g[j ? 'lineTo' : 'moveTo'](...P(mx(ra), my(dec))); }
-    g.stroke(); g.setLineDash([]);
-    g.fillStyle = color('--dim');
-    for (const [ra, dec, b] of sky) { const [x, y] = P(mx(ra), my(dec)); g.globalAlpha = .25 + .5 * b; g.fillRect(x, y, 1 + b, 1 + b); }
-    g.globalAlpha = 1; g.font = '11px ui-monospace, Menlo, Consolas, monospace';
-    for (const r of rows) {
-      if (t < r.at) continue;
-      const [x, y] = P(mx(r.ra), my(r.dec)), fresh = !done && t < r.at + .8, pop = fresh ? 1 - (t - r.at) / .8 : 0;
-      if (r.noise) {   // 雜訊：一團亂跳的點，一直閃（兩下、停一下，像 2-17 一直重複的那段）
-        const ph = (t - r.at) % 1.6, now = performance.now() / 1000, on = still || (done ? now % 1.6 < .9 && now % .45 < .3 : ph < .9 && ph % .45 < .3);
-        let z = still ? 3 : Math.floor(now * 60) + 1; const jit = () => (z = (z * 16807) % 2147483647) / 2147483647 - .5;   // 不動的時候每次撒的點一樣
-        g.fillStyle = color('--fg'); g.globalAlpha = on ? 1 : .25;
-        const sp = 9 + 9 * zt; for (let q = 0; q < 14 + 16 * zt; q++) g.fillRect(x + jit() * sp, y + jit() * sp, 1.5 + zt, 1.5 + zt);
-        g.globalAlpha = 1;
-      } else if (!r.name) {   // 空白那行：只有一個圈，沒有名字
-        g.strokeStyle = color('--dim'); g.beginPath(); g.arc(x, y, 6 + 6 * zt, 0, 2 * Math.PI); g.stroke();
-      } else {
-        g.strokeStyle = g.fillStyle = color(fresh ? '--gold' : '--fg'); g.lineWidth = 1.2;
-        const a = 4 + pop * 6; g.beginPath(); g.moveTo(x - a, y); g.lineTo(x + a, y); g.moveTo(x, y - a); g.lineTo(x, y + a); g.stroke();
-        if (pop) { g.globalAlpha = pop; g.beginPath(); g.arc(x, y, 14 * (1 - pop) + 4, 0, 2 * Math.PI); g.stroke(); g.globalAlpha = 1; }
-        g.globalAlpha = 1 - zt; g.fillText(r.name, x + 8, y - 10); g.globalAlpha = 1; g.lineWidth = 1;
+    if (t < tracks[0].at - .4) return;
+    g.fillStyle = line; g.fillRect(60, 272, 840, 1);
+    tracks.forEach(({ at, duration, label, peaks }, i) => {
+      const age = t - at, y = 338 + (i ? 96 + (i - 1) * 62 : 0);
+      if (age < -.4) return;
+      if (label) {
+        write(label[0], 60, y - 13, fg);
+        write(label[1], 60, y + 16, dim, 17);
+        if (i) write(label.slice(2).join('  '), 60, y + 44, dim, 17);
       }
-    }
-    g.restore();
+      const n = Math.min(WIDTH, Math.floor(WIDTH * age / duration));
+      g.fillStyle = i ? gold : fg; g.beginPath();
+      for (let x = 0; x < n; x++) {
+        const a = Math.max(.6, peaks[x] * 26);
+        g.rect(290 + x, y - a, 1, 2 * a);
+      }
+      g.fill();
+    });
   }
+
   function frame(now) {
-    t0 ??= now; if (t !== Infinity) t = (now - t0) / 1000;
-    if (t >= total && t !== Infinity) { t = Infinity; $('msg').style.visibility = ''; }
-    paint(); raf = requestAnimationFrame(frame);   // 推近之後雜訊那點還在閃：畫面留著就一直畫
+    t0 ??= now;
+    t = (now - t0) / 1000;
+    paint();
+    const last = tracks.at(-1);
+    if (t < last.at + last.duration) raf = requestAnimationFrame(frame);
+    else $('msg').style.visibility = '';
   }
-  function play() {   // 每亮一個目標輕輕一聲；空白那行沒有聲音；雜訊是一小段沙沙聲
-    if (current !== 'game' || !ac) return;
-    ac.resume?.(); const s0 = ac.currentTime + .05, vol = save.opts.sfx ?? .7;   // 跟著設定裡的音效音量
-    if (!vol) return;
-    for (const r of rows) {
-      const a = s0 + r.at;
-      if (!r.name) continue;
-      const v = ac.createGain(); v.connect(ac.destination);
-      if (r.noise) {
-        const n = ac.sampleRate * .6, buf = ac.createBuffer(1, n, ac.sampleRate), ch = buf.getChannelData(0);
-        for (let j = 0; j < n; j++) ch[j] = (Math.random() * 2 - 1) * (j / n < .5 || (j / n) % .25 < .15 ? 1 : 0);
-        const src = ac.createBufferSource(); src.buffer = buf;
-        v.gain.setValueAtTime(.05 * vol, a); v.gain.linearRampToValueAtTime(0, a + .6); src.connect(v); src.start(a);
-      } else {
-        const o = ac.createOscillator(); o.type = 'sine'; o.frequency.value = 880 + 110 * (rows.indexOf(r) % 3);
-        v.gain.setValueAtTime(0, a); v.gain.linearRampToValueAtTime(.08 * vol, a + .01); v.gain.exponentialRampToValueAtTime(.001, a + .9);
-        o.connect(v); o.start(a); o.stop(a + 1);
-      }
+  function play() {
+    const vol = save.opts.sfx ?? .7;
+    if (!ac || !vol) return;
+    const start = ac.currentTime, gain = ac.createGain();
+    gain.gain.value = .11 * vol; gain.connect(ac.destination);
+    for (const { samples, at } of tracks) {
+      const src = ac.createBufferSource();
+      src.buffer = ac.createBuffer(1, samples.length, RATE);
+      src.buffer.getChannelData(0).set(samples);
+      src.connect(gain); src.start(start + at);
     }
   }
-  const silence = () => { ac?.close(); ac = null; };
-  onLeaveGame.push(silence);
+  function silence() { ac?.close(); ac = null; }
+  function stop() {
+    cancelAnimationFrame(raf); silence(); t = Infinity;
+    $('msg').style.visibility = '';
+  }
+  onLeaveGame.push(() => { if (drawer === targets) stop(); else silence(); });
   return {
-    paint,
-    start(L, out) {
-      layout(out); cv.setAttribute('aria-label', L.draw[save.opts.lang]);
-      cancelAnimationFrame(raf); t0 = undefined;
-      still = !save.opts.anim || matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (!still) { t = 0; play(); $('msg').style.visibility = 'hidden'; raf = requestAnimationFrame(frame); }
-      else { t = Infinity; silence(); $('msg').style.visibility = ''; paint(); }   // 關掉動畫：直接看推近後的星圖，不閃也不出聲
-    },
+    paint, stop,
     prime() { silence(); try { ac = new AudioContext(); ac.resume?.(); } catch { ac = null; } },
-    stop() { cancelAnimationFrame(raf); silence(); $('msg').style.visibility = ''; },
+    start(L, out) {
+      cancelAnimationFrame(raf); layout(out);
+      cv.setAttribute('aria-label', L.draw[save.opts.lang]);
+      if (!save.opts.anim || matchMedia('(prefers-reduced-motion: reduce)').matches) { stop(); paint(); return; }
+      t = 0; t0 = undefined; $('msg').style.visibility = 'hidden';
+      play(); raf = requestAnimationFrame(frame);
+    },
   };
 })();
 let drawer = null;   // 正在用中間畫布的那個動畫（1-12 畫圖、2-23 小星星、2-24 任務清單）
