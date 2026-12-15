@@ -10,13 +10,12 @@ const Sound = (() => {
   const now = () => C.currentTime;
 
   function build() {
-    C = new AC();
-    const comp = C.createDynamicsCompressor();   // 整體壓一點，音量一致
-    comp.threshold.value = -18; comp.ratio.value = 3; comp.attack.value = .005; comp.release.value = .25;
-    const lim = C.createDynamicsCompressor();    // 最後的限幅，不會爆音
-    lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .08;
+    C = new AC({ latencyHint:'interactive' });
+    // 壓縮器本身有幾毫秒的預讀延遲，只串一個：整體壓一點、也當限幅，不會爆音
+    const lim = C.createDynamicsCompressor();
+    lim.threshold.value = -12; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .002; lim.release.value = .15;
     master = C.createGain(); master.gain.value = .8;
-    master.connect(comp); comp.connect(lim); lim.connect(C.destination);
+    master.connect(lim); lim.connect(C.destination);
     mBus = C.createGain(); sBus = C.createGain(); duckG = C.createGain();
     muffleF = C.createBiquadFilter(); muffleF.type = 'lowpass'; muffleF.frequency.value = 20000;
     mBus.connect(duckG); duckG.connect(muffleF); muffleF.connect(master); sBus.connect(master);
@@ -48,7 +47,7 @@ const Sound = (() => {
   function burst(t, { f = 3000, q = 1, d = .01, v = .3, to = sBus, type = 'bandpass' } = {}) {
     const s = noise(), b = C.createBiquadFilter(), g = C.createGain(); b.type = type; b.frequency.value = f; b.Q.value = q;
     env(g, t, .001, v, d, d * 2 + .01); s.connect(b); b.connect(g); g.connect(to);
-    s.start(t, Math.random()); s.stop(t + d * 3 + .05);
+    s.start(t, Math.random() * 1.5); s.stop(t + d * 3 + .05);
   }
   function bell(f, t, v = .16, wet = .5, to = sBus) {
     tone(f, t, { r: 1.6, v, wet, to }); tone(f * 2.76, t, { r: .5, v: v * .25, wet, to }); tone(f * 5.4, t, { r: .2, v: v * .08, wet, to });
@@ -65,7 +64,11 @@ const Sound = (() => {
 
   // ---------- 音效 ----------
   const SFX = {
-    click: t => burst(t, { f: 4200, q: 3, d: .003, v: .25 }),
+    click: t => {   // 低一點的「咚」：短促往下滑的正弦，加一點點悶的雜訊當起音
+      const o = C.createOscillator(), g = C.createGain(); o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(260, t + .04);
+      g.gain.setValueAtTime(.22, t); g.gain.exponentialRampToValueAtTime(1e-4, t + .05); o.connect(g); g.connect(sBus); o.start(t); o.stop(t + .06);
+      burst(t, { f: 1400, q: 1, d: .002, v: .12 });
+    },
     run: t => { burst(t, { f: 2500, q: 2, d: .006, v: .4 }); tone(1180, t + .012, { a: .004, hold: .06, r: .05, v: .06 }); },   // 繼電器加一聲短的載波：按下發送
     pass: t => { tone(NOTE(81), t, { type: 'triangle', r: .25, v: .14, wet: .3 }); tone(NOTE(88), t + .11, { type: 'triangle', r: .6, v: .16, wet: .4 }); },   // 對方回了「收到」
     stars: (t, n) => { const ns = [76, 81, 88]; for (let i = 0; i < n; i++) bell(NOTE(ns[i]), t + i * .22, .15); if (n === 3) chord(t + .7, [64, 69, 76, 83], 2, .04); },
@@ -75,8 +78,11 @@ const Sound = (() => {
     unlock: t => { [0, .32, .64].forEach(d => tone(1250, t + d, { a: .005, hold: .12, r: .02, v: .035 })); chord(t + .9, [62, 69, 74, 76], 2.5, .04); },
   };
   function sfx(name, arg) {
-    if (!C || C.state !== 'running' || !opts.sfx || !SFX[name]) return;
-    try { SFX[name](now() + .01, arg); } catch {}
+    if (!C || !opts.sfx || !SFX[name]) return;
+    const play = () => { try { SFX[name](now(), arg); } catch {} };   // 現在就響，不往後排
+    if (C.state === 'running') return play();
+    // 第一下：聲音還在被瀏覽器解鎖（非同步），解鎖好了馬上補響；等太久就不響了，免得晚來的音效亂響
+    const t0 = performance.now(); C.resume().then(() => { if (performance.now() - t0 < 300) play(); }).catch(() => {});
   }
 
   // ---------- 背景音樂 ----------

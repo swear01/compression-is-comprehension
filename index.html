@@ -5,11 +5,18 @@
 <title>小即是曉 Compression is Comprehension</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-:root { --bg:#0b0b0a; --fg:#f0eee6; --gold:#e4cfa0; --dim:#a4a096; --line:#39372e; --bad:#d98c7a; --fs:13px; --k:1; --u:calc(var(--k) * 1px); }
+:root { --bg:#0b0b0a; --fg:#f0eee6; --gold:#e4cfa0; --dim:#a4a096; --line:#39372e; --bad:#d98c7a; --fs:13px; --fr:1; --k:1; --u:calc(var(--k) * 1px); }
 * { box-sizing:border-box; }
 html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
   font:calc(var(--fs) * var(--k))/1.5 ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK TC", monospace; }   /* Windows、Linux 沒有前面幾個；最後的 monospace 在 Windows 是有襯線的 Courier New */
 [hidden] { display:none !important; }
+/* 捲動條：像 VS Code 那樣細、軌道透明，平常是淡金色，滑過去或拖的時候亮起來 */
+@supports (-moz-appearance:none) { * { scrollbar-width:thin; scrollbar-color:rgba(228,207,160,.35) transparent; } }   /* Firefox；Chrome 設了這兩個就不理下面那組，所以只給 Firefox */
+::-webkit-scrollbar { width:8px; height:8px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:transparent; }
+::-webkit-scrollbar-thumb { background:rgba(228,207,160,.28); border-radius:4px; border:2px solid transparent; background-clip:padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color:rgba(228,207,160,.6); }
+::-webkit-scrollbar-thumb:active { background-color:var(--gold); }
 button { background:none; color:var(--fg); border:0; padding:calc(10 * var(--u)) calc(14 * var(--u)); font:inherit; letter-spacing:.08em; cursor:pointer; }
 button:hover:not(:disabled) { background:#1a1916; }
 button:disabled { color:var(--line); cursor:default; }
@@ -77,8 +84,15 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 .rows { border-top:1px solid var(--line); max-width:calc(560 * var(--u)); }
 .row { display:flex; align-items:center; gap:calc(12 * var(--u)); border-bottom:1px solid var(--line); padding:calc(8 * var(--u)) calc(12 * var(--u)); }
 .row > span:first-child { flex:1; }
+.row { min-height:calc(var(--fs) * var(--k) * 1.5 + 36 * var(--u) + 1px); }   /* 滑桿那兩列和按鈕列一樣高 */
 .row button[aria-pressed=true] { color:var(--bg); background:var(--fg); }
 .row button.warn { color:var(--bad); }
+.row.danger { margin-top:calc(48 * var(--u)); border-top:1px solid var(--line); }   /* 清除和其他設定隔開，不會順手點到 */
+.vol { display:flex; align-items:center; gap:calc(12 * var(--u)); }
+.vol input { width:calc(180 * var(--u)); margin:0; accent-color:var(--gold); cursor:pointer; }
+.vol output { width:4ch; text-align:right; color:var(--dim); font-variant-numeric:tabular-nums; }
+.alert input { display:block; width:100%; box-sizing:border-box; margin:calc(-12 * var(--u)) 0 calc(28 * var(--u)); padding:calc(8 * var(--u)) calc(10 * var(--u)); font:inherit; color:var(--fg); background:#1a1916; border:1px solid var(--line); outline:none; }
+.alert input:focus { border-color:var(--bad); }
 #settings .page { height:100%; display:grid; align-content:center; justify-items:center; padding-bottom:12vh; }
 #settings .top, #settings .rows { width:min(calc(560 * var(--u)), 100%); }
 .alert { background:var(--bg); color:var(--fg); border:1px solid var(--bad); padding:calc(28 * var(--u)); max-width:calc(420 * var(--u)); }
@@ -88,12 +102,13 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 .alert .acts { display:flex; justify-content:flex-end; gap:calc(8 * var(--u)); }
 .alert .acts button { border:1px solid var(--line); }
 .alert .danger { background:var(--bad); color:var(--bg); border-color:var(--bad); }
-.alert .danger:hover { background:#e7a594; }
+.alert .danger:hover:not(:disabled) { background:#e7a594; }
+.alert .danger:disabled { background:none; color:var(--line); border-color:var(--line); }
 .prose { max-width:calc(560 * var(--u)); color:var(--dim); white-space:pre-line; }
 .prose b { color:var(--fg); font-weight:normal; }
 
 /* 關卡 */
-.app { display:grid; grid-template:"head head head" auto "left mid right" 1fr "bar bar bar" auto / calc(280 * var(--u)) minmax(0, 1fr) calc(230 * var(--u)); overflow:hidden; }   /* 中欄 minmax(0, …)：裡面的長行不能把整個畫面撐寬 */
+.app { display:grid; grid-template:"head head head" auto "left mid right" 1fr "bar bar bar" auto / calc(280 * var(--u) * var(--fr)) minmax(0, 1fr) calc(230 * var(--u)); overflow:hidden; }   /* 中欄 minmax(0, …)：裡面的長行不能把整個畫面撐寬 */
 section { border:1px solid var(--line); margin:-1px 0 0 -1px; min-height:0; display:flex; flex-direction:column; }
 section > h2 { margin:0; padding:calc(14 * var(--u)) calc(14 * var(--u)) calc(10 * var(--u)); font-size:calc(11 * var(--u)); font-weight:normal; letter-spacing:.12em; color:var(--dim); border-bottom:1px solid var(--line); }
 pre { margin:0; padding:calc(10 * var(--u)) calc(14 * var(--u)) calc(16 * var(--u)); white-space:pre-wrap; word-break:break-all; overflow:auto; flex:1; min-height:0; font:inherit; }
@@ -108,11 +123,12 @@ pre { margin:0; padding:calc(10 * var(--u)) calc(14 * var(--u)) calc(16 * var(--
 .tabs { display:flex; border-bottom:1px solid var(--line); }
 .tabs button { flex:1; border-right:1px solid var(--line); } .tabs button:last-child { border-right:0; }
 .tabs button[aria-selected=true] { color:var(--bg); background:var(--fg); }
-.editor { flex:1; display:flex; min-height:0; overflow:hidden; }
+.editor { flex:1; display:flex; min-height:0; overflow:hidden; position:relative; }
 .gutter, textarea { font:inherit; line-height:1.55; padding:calc(12 * var(--u)) 0; margin:0; }
 .gutter { width:calc(44 * var(--u)); text-align:right; color:var(--line); overflow:hidden; user-select:none; padding-right:calc(8 * var(--u)); white-space:pre; }
 textarea { flex:1; background:none; color:var(--fg); border:0; outline:none; resize:none; padding-left:calc(12 * var(--u));
-  white-space:pre; overflow:auto; tab-size:4; caret-color:var(--gold); }
+  white-space:pre-wrap; overflow-wrap:anywhere; overflow-x:hidden; overflow-y:auto; tab-size:4; caret-color:var(--gold); }   /* 長行折到下一行，底下不會出現橫向捲動條 */
+#codeMirror { position:absolute; visibility:hidden; pointer-events:none; left:0; top:0; font:inherit; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; tab-size:4; }   /* 量每一行折成幾行高，行號跟著對齊 */
 textarea[readonly] { color:var(--dim); }
 .gutter.bits { width:calc(56 * var(--u)); color:var(--dim); padding-right:calc(10 * var(--u)); border-left:1px solid var(--line); }
 .gutter .err { color:var(--bad); }
@@ -139,8 +155,10 @@ textarea[readonly] { color:var(--dim); }
 .sq { position:relative; width:min(100cqw, calc(100cqh * var(--ar))); aspect-ratio:var(--ar); background:#14130f; }
 .sq canvas { position:absolute; inset:0; width:100%; height:100%; image-rendering:pixelated; cursor:crosshair; }
 .sq .mark { position:absolute; border:1px solid var(--gold); outline:1px solid var(--bg); pointer-events:none; min-width:3px; min-height:3px; }
-#imgInfo { padding:calc(6 * var(--u)) calc(10 * var(--u)); min-height:calc(48 * var(--u)); color:var(--dim); font-variant-numeric:tabular-nums; white-space:pre; overflow:hidden; }
-#imgInfo b { color:var(--gold); font-weight:normal; }
+/* 像素值固定一行、固定高度：滑鼠移進移出時上面兩張圖不能跟著縮放 */
+#imgInfo { flex:none; box-sizing:content-box; height:1.5em; line-height:1.5; padding:calc(6 * var(--u)) calc(10 * var(--u)); color:var(--dim); font-variant-numeric:tabular-nums; white-space:pre; overflow:hidden; text-overflow:ellipsis; }
+#imgInfo b { color:var(--fg); font-weight:normal; }
+#imgInfo b.off { color:var(--bad); }
 /* 影片題（第四章）：幀的滑桿和播放鍵，三格一起換幀 */
 #frameNav { display:flex; align-items:center; gap:calc(8 * var(--u)); padding:calc(6 * var(--u)) calc(10 * var(--u)); border-bottom:1px solid var(--line); }
 #frameNav[hidden] { display:none; }
@@ -201,7 +219,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 #easyCode textarea { display:block; width:100%; box-sizing:border-box; text-indent:0; font:inherit; line-height:inherit; color:var(--gold); background:#1a1916; border:0; border-left:2px solid var(--gold); padding:0 calc(6 * var(--u)); outline:none; resize:none; overflow:hidden; white-space:pre-wrap; overflow-wrap:anywhere; tab-size:4; }
 #easyCode textarea:focus { background:#26241e; }
 #easyCode textarea::placeholder { color:var(--dim); }
-/* 1-12、2-23 劇情題：不用寫程式也沒有目標，左欄和 encoder 收起來，圖畫在中間 */
+/* 1-12、2-23、2-24 劇情題：不用寫程式也沒有目標，左欄和 encoder 收起來，圖畫在中間 */
 #game.story :is(.left, #stars, .right > h2:nth-of-type(2), [data-tab=encoder]) { display:none; }
 #game.story .mid { grid-column:1 / 3; }
 #saveWarn { position:fixed; left:50%; transform:translateX(-50%); max-width:60vw; bottom:calc(60 * var(--u)); pointer-events:none; z-index:9; padding:calc(8 * var(--u)) calc(16 * var(--u)); background:var(--bad); color:var(--bg); text-align:center; }
@@ -250,9 +268,9 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
     <div class="row"><span data-i="lang"></span><span id="langOpts"></span></div>
     <div class="row"><span data-i="fontSize"></span><span id="fsOpts"></span></div>
     <div class="row"><span data-i="anim"></span><span id="animOpts"></span></div>
-    <div class="row"><span data-i="music"></span><span id="musicOpts"></span></div>
-    <div class="row"><span data-i="sfx"></span><span id="sfxOpts"></span></div>
-    <div class="row"><span data-i="wipeLabel"></span><button class="warn" id="wipe"></button></div>
+    <div class="row"><span data-i="music" id="musicLbl"></span><label class="vol"><input type="range" id="music" aria-labelledby="musicLbl" min="0" max="1" step="0.05"><output id="musicVal"></output></label></div>
+    <div class="row"><span data-i="sfx" id="sfxLbl"></span><label class="vol"><input type="range" id="sfx" aria-labelledby="sfxLbl" min="0" max="1" step="0.05"><output id="sfxVal"></output></label></div>
+    <div class="row danger"><span data-i="wipeLabel"></span><button class="warn" id="wipe"></button></div>
   </div>
 </div></div>
 
@@ -298,6 +316,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
       <div class="gutter" id="gutter"></div>
       <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" data-ia="code"></textarea>
       <div class="gutter bits" id="bits"></div>
+      <div id="codeMirror" aria-hidden="true"></div>
     </div>
     <canvas id="draw" role="img" hidden></canvas>
   </section>
@@ -319,8 +338,9 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 
 <dialog id="wipeDlg" class="alert">
   <h2 data-i="wipeTitle"></h2>
-  <p data-i="wipeBody"></p>
-  <div class="acts"><button id="wipeCancel" data-i="cancel" autofocus></button><button id="wipeYes" class="danger" data-i="wipe"></button></div>
+  <p data-i="wipeBody" id="wipeBodyTxt"></p>
+  <input id="wipeWord" aria-labelledby="wipeBodyTxt" autocomplete="off" spellcheck="false">
+  <div class="acts"><button id="wipeCancel" data-i="cancel"></button><button id="wipeYes" class="danger" data-i="wipe" disabled></button></div>
 </dialog>
 
 <dialog id="pause"><nav>
@@ -387,7 +407,7 @@ if (!save.levels || typeof save.levels !== 'object' || Array.isArray(save.levels
 if (!save.opts || typeof save.opts !== 'object' || Array.isArray(save.opts)) save.opts = { fs:13, anim:true };
 if (![12, 13, 15].includes(save.opts.fs)) save.opts.fs = 13;
 if (typeof save.opts.anim !== 'boolean') save.opts.anim = true;
-for (const k of ['music', 'sfx']) if (![0, .4, .7, 1].includes(save.opts[k])) save.opts[k] = .7;   // 音量：關、小、中、大
+for (const k of ['music', 'sfx']) if (typeof save.opts[k] !== 'number' || !(save.opts[k] >= 0 && save.opts[k] <= 1)) save.opts[k] = .7;   // 音量：0 到 1 的滑桿
 if (!['en', 'zh'].includes(save.opts.lang))   // 沒選過語言：照瀏覽器的第一個偏好語言，中文（zh-TW、zh-CN…）就中文，其他英文
   save.opts.lang = /^zh\b/i.test((navigator.languages && navigator.languages[0]) || navigator.language || '') ? 'zh' : 'en';
 for (const [k, v] of Object.entries(save.levels)) {
@@ -402,7 +422,7 @@ const STR = {
     backGame:'← Level', backChapter:'Back to chapter', backToTitle:'Back to title', resume:'Resume',
     lang:'Language', fontSize:'Text size', anim:'Title animation', music:'Music', sfx:'Sound effects', wipeLabel:'Erase all progress and code',
     wipe:'Erase', wiped:'Erased', cancel:'Cancel', wipeTitle:'Erase everything?',
-    wipeBody:'Every star, every best score, and every encoder, decoder and pack you have written will be deleted. This cannot be undone.', small:'S', medium:'M', large:'L', on:'On', off:'Off',
+    wipeBody:'Every star, every best score, and every encoder, decoder and pack you have written will be deleted. This cannot be undone. Type ERASE to confirm.', wipeWord:'ERASE', small:'S', medium:'M', large:'L', on:'On', off:'Off',
     code:'Program', running:'Running', loadingPy:'Loading Python', stopped:'Stopped', soon:'Coming soon', challenge:'Challenge',
     saveFail:'Progress is NOT being saved: browser storage is full or blocked. Clearing old levels in Settings frees space.', correct:'Output correct', shared:'S', symbols:'symbols', needStars:'Unlocks at {n} ★. You have {have}.', needChapter:'Unlocks when every level of chapter {n} is cleared.', needLevel:'Unlocks when you clear “{n}”.', needClear:'Unlocks at ✓ {n}. You have ✓ {have}.', needCh:'Opens at ✓ {n} (✓ {have} so far)',
     aboutText:`Each level gives you some data. Write a decoder that rebuilds it. Your score is the decoder's size plus the pack it reads; smaller is better.
@@ -422,7 +442,7 @@ Created by swear` },
     backGame:'← 題目', backChapter:'回到章節', backToTitle:'回到標題', resume:'繼續',
     lang:'語言', fontSize:'文字大小', anim:'標題動畫', music:'音樂', sfx:'音效', wipeLabel:'清除所有進度與程式',
     wipe:'清除', wiped:'已清除', cancel:'取消', wipeTitle:'全部清除？',
-    wipeBody:'所有星星、最佳紀錄，還有你寫過的每一份 encoder、decoder、pack 都會刪掉，無法復原。', small:'小', medium:'中', large:'大', on:'開', off:'關',
+    wipeBody:'所有星星、最佳紀錄，還有你寫過的每一份 encoder、decoder、pack 都會刪掉，無法復原。輸入「清除」確認。', wipeWord:'清除', small:'小', medium:'中', large:'大', on:'開', off:'關',
     code:'程式', running:'執行中', loadingPy:'載入 Python 中', stopped:'已停止', soon:'製作中', challenge:'挑戰',
     saveFail:'進度沒有存進去：瀏覽器的儲存空間滿了或被擋住。到設定清除進度可以騰出空間。', correct:'輸出正確', shared:'共', symbols:'個符號', needStars:'要 {n} 顆星才會打開，你現在有 {have} 顆。', needChapter:'第 {n} 章的題目全部過關就會打開。', needLevel:'過了「{n}」就會打開。', needClear:'累積 ✓ {n} 才會打開，你現在有 ✓ {have}。', needCh:'累積 ✓ {n} 後打開（現在 ✓ {have}）',
     aboutText:`每一題給一份資料。寫一支 decoder 把它還原出來；decoder 的大小加上它讀的 pack，越小越好。
@@ -558,7 +578,7 @@ const bestOf = L => save.levels[L.id]?.best ?? null;
 const focusCode = () => lv?.holes ? $('easyCode').querySelector('textarea') ?? $('run') : $('code');
 const SCREENS = ['title', 'chapters', 'chapter', 'settings', 'about', 'guide', 'game'];
 let current = 'title';
-const onLeaveGame = [];   // 離開遊戲畫面時要停的東西（2-23 的琴聲）
+const onLeaveGame = [];   // 離開遊戲畫面時要停的東西（2-23 的琴聲、2-24 的提示音）
 function go(id) {
   current = id; SCREENS.forEach(k => $(k).hidden = k !== id);
   if (id !== 'game') onLeaveGame.forEach(f => f());
@@ -746,7 +766,7 @@ function openChapter(ch) {
   // 題目照順序開：一開始開 OPEN 題，每過一題多開 2 題（挑戰題排在最後）；快速體驗全開
   const order = groups.flatMap(g => g[1]), main = order.filter(L => !L.challenge && (ch.free || !L.free));
   const seq = order.filter(L => ch.free || !L.free);   // 開題的順序不算劇情題，章節中間插一題劇情題（2-23）也不會少開一題
-  const open = quickMode || godMode ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12）是整章的獎勵：主線全過才開；有 after 的（2-23）主線過 after 題就開
+  const open = quickMode || godMode ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12、2-24）是整章的獎勵：主線全過才開；有 after 的（2-23）主線過 after 題就開
   for (const [label, ls] of groups) {
     if (!ls.length) continue;
     if (label) { const h = document.createElement('h3'); h.className = 'label'; h.textContent = label; list.append(h); }
@@ -781,19 +801,25 @@ function choice(el, opts, val, set) {
     b.onclick = () => { set(v); persist(); renderSettings(); }; el.append(b);
   }
 }
-function applyOpts() { document.documentElement.style.setProperty('--fs', save.opts.fs + 'px'); }
+function applyOpts() { const st = document.documentElement.style; st.setProperty('--fs', save.opts.fs + 'px'); st.setProperty('--fr', save.opts.fs / 13); }   // 左欄跟著字放大，資料一行能放的字數不變
 function renderSettings() {
   choice($('langOpts'), [['en', 'English'], ['zh', '中文']], save.opts.lang, v => { save.opts.lang = v; applyLang(); if (fromGame) setBack.textContent = t('backGame'); });
   choice($('fsOpts'), [[12, t('small')], [13, t('medium')], [15, t('large')]], save.opts.fs, v => { save.opts.fs = v; applyOpts(); });
   choice($('animOpts'), [[true, t('on')], [false, t('off')]], save.opts.anim, v => save.opts.anim = v);
-  const vols = [[0, t('off')], [.4, t('small')], [.7, t('medium')], [1, t('large')]];
-  choice($('musicOpts'), vols, save.opts.music, v => { save.opts.music = v; Sound.setVolume(); });
-  choice($('sfxOpts'), vols, save.opts.sfx, v => { save.opts.sfx = v; Sound.setVolume(); Sound.sfx('pass'); });
+  for (const k of ['music', 'sfx']) { $(k).value = save.opts[k]; $(k + 'Val').textContent = Math.round(save.opts[k] * 100); }
   $('wipe').textContent = t('wipe');
 }
-$('wipe').onclick = () => $('wipeDlg').showModal();
+for (const k of ['music', 'sfx']) {
+  $(k).oninput = () => { save.opts[k] = +$(k).value; $(k + 'Val').textContent = Math.round(save.opts[k] * 100); Sound.setVolume(); };
+  $(k).onchange = () => { persist(); if (k === 'sfx') Sound.sfx('pass'); };   // 放開才存檔、試聽音效
+}
+$('wipe').onclick = () => { $('wipeWord').value = ''; $('wipeWord').placeholder = t('wipeWord'); $('wipeYes').disabled = true; $('wipeDlg').showModal(); $('wipeWord').focus(); };
+$('wipeWord').oninput = () => $('wipeYes').disabled = $('wipeWord').value.trim().toUpperCase() !== t('wipeWord');   // 要打字確認，不會手滑
+$('wipeWord').onkeydown = e => { if (e.isComposing || e.keyCode === 229) return;   // 注音、拼音選字按的 Enter 不算確認
+  if (e.key === 'Enter') { e.preventDefault(); if (!$('wipeYes').disabled) $('wipeYes').click(); } };   // 擋掉預設，不然焦點回到「清除」鈕又被這個 Enter 按一次
 $('wipeCancel').onclick = () => $('wipeDlg').close();
 $('wipeYes').onclick = () => {
+  if ($('wipeYes').disabled) return;
   save.levels = {}; $('wipeDlg').close();
   if (lv && fromGame) { const was = current, gp = save.opts.guidePage; openLevel(lv); delete slot().seen; save.opts.guidePage = gp; showGuide(false); go(was); }   // 開著的題目也要清掉，不然打一個字就把舊程式寫回去；openLevel 會標成看過教學，要還原；人在設定頁就留在設定頁
   persist(); $('wipe').textContent = t('wiped');
@@ -1006,15 +1032,28 @@ function renderEditor() {
 }
 function renderGutter() {
   const n = $('code').value.split('\n').length, per = tab === 'decoder' && (live?.per ?? last?.per), caseLabels = tab === 'pack' && isMulti();
+  const h = lineHeights();
   let g = '', b = '';
   for (let i = 1; i <= n; i++) {
-    const label = caseLabels ? (i === 1 ? t('shared') : i - 1) : i;
-    g += (last?.line === i && last.stage === tab ? `<span class="err">${label}</span>` : label) + '\n';
-    b += (per && per[i] ? per[i] : '') + '\n';
+    const label = caseLabels ? (i === 1 ? t('shared') : i - 1) : i, st = h ? ` style="height:${h[i - 1]}px"` : '';
+    g += `<div${st}>${last?.line === i && last.stage === tab ? `<span class="err">${label}</span>` : label}</div>`;
+    b += `<div${st}>${per && per[i] ? per[i] : ''}</div>`;
   }
-  $('gutter').innerHTML = g; $('bits').textContent = b; $('bits').style.visibility = per ? '' : 'hidden';   // 欄位一直留著，只藏數字：打字打到一半時編輯區寬度不變
+  $('gutter').innerHTML = g; $('bits').innerHTML = b; $('bits').style.visibility = per ? '' : 'hidden';   // 欄位一直留著，只藏數字：打字打到一半時編輯區寬度不變
   syncScroll();
 }
+// 程式碼會自動換行：用一個看不見、一樣寬的 div 量出每一行實際折成多高，行號和 bits 用同樣的高度
+function lineHeights() {
+  const ta = $('code'), m = $('codeMirror'), cs = getComputedStyle(ta);
+  const w = ta.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  if (!(w > 0)) return null;   // 還沒顯示出來，量不到
+  m.style.width = w + 'px';
+  m.replaceChildren(...ta.value.split('\n').map(l => { const d = document.createElement('div'); d.textContent = l || ' '; return d; }));
+  const h = [...m.children].map(d => d.getBoundingClientRect().height);
+  m.replaceChildren();
+  return h;
+}
+new ResizeObserver(() => { if (lv && !lv.holes) renderGutter(); }).observe($('code'));   // 視窗、字級、捲動條出現，折行的位置跟著變
 function syncScroll() { $('gutter').scrollTop = $('bits').scrollTop = $('code').scrollTop; }
 // 輸出和 data 做 diff（Myers）：一樣的亮金色；data 有輸出沒有的紅字劃線，輸出多出來的紅底
 function myers(A, B, maxD) {
@@ -1090,8 +1129,9 @@ function showPixel(at) {   // at = [x, y] 或 null（滑鼠離開）
   if (!at || !px) { info.textContent = ''; return; }   // 尺寸、格式在 format，容許值在右邊，這裡只在指著像素時寫數值
   const i = (frameIx * spec.h + at[1]) * spec.w + at[0], s = IMG_SPP[spec.fmt], out = outBytes(caseIx);
   const vals = (b, k) => b ? [...b.slice(k * s, k * s + s)] : null, tv = vals(px, i), ov = vals(out, i);
-  const f = v => v ? v.join(' ') : '—', d = tv && ov ? tv.map((x, k) => ov[k] - x) : null;
-  info.innerHTML = `${nFrames() > 1 ? `t ${frameIx}  ` : ''}x ${at[0]}  y ${at[1]}\n<b>target</b> ${f(tv)}\n<b>output</b> ${f(ov)}${d ? `   Δ ${d.join(' ')}` : ''}`;
+  // 一行寫完：座標、target → output；幀號已經在上面的幀列。output 和 target 不同時標紅，不另外列 Δ
+  const f = v => v ? v.map(x => String(x).padStart(3)).join(' ') : '—', off = tv && ov && tv.some((x, k) => ov[k] !== x);
+  info.innerHTML = `x ${String(at[0]).padStart(3)}  y ${String(at[1]).padStart(3)}  <b>${f(tv)}</b> → <b${off ? ' class="off"' : ''}>${f(ov)}</b>`;
 }
 for (const id of ['imgT', 'imgO', 'imgD']) {   // 指著哪一格都一樣：標同一個像素
   const cv = $(id);
@@ -1333,13 +1373,122 @@ const song = (() => {
     stop() { cancelAnimationFrame(raf); silence(); $('msg').style.visibility = ''; },
   };
 })();
-let drawer = null;   // 正在用中間畫布的那個動畫（1-12 畫圖、2-23 小星星）
+// 2-24 劇情題：地球傳上來的觀測目標清單。一行一行解出來，每個目標在星圖上亮起（輕輕一聲）；
+// 空白那行只有一個圈、沒有聲音。最後一行雜訊的來源落在它旁邊：鏡頭慢慢推過去，雜訊那點一直閃，不放任何字
+const targets = (() => {
+  const cv = $('draw'), g = cv.getContext('2d'), W = 960, H = 600, LINE = 1.5, HEAD = 1, HOLD = 1.5, ZOOM = 5;
+  const MX0 = 40, MX1 = 920, MY0 = 250, MY1 = 580, DEC = 32, EPS = 23.44 * Math.PI / 180;
+  let lines, rows, total, t = Infinity, raf, t0, ac, sky, still = false;   // still：關掉動畫或要求減少動態，畫一張不閃的圖就好
+  const ease = (a, b) => { const u = Math.max(0, Math.min(1, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
+  const mx = ra => MX1 - (MX1 - MX0) * ra / 24, my = dec => (MY0 + MY1) / 2 - (MY1 - MY0) / 2 * dec / DEC;   // 赤經由右往左增加，和抬頭看天一樣
+  function layout(out) {
+    lines = out.replace(/\n$/, '').split('\n'); rows = [];
+    lines.forEach((ln, i) => {
+      const m = ln.match(/RA (\d+)h(\d+)m\s+DEC ([+-][\d.]+)/); if (!m) return;
+      const name = ln.slice(0, m.index).trim();
+      rows.push({ i, name, ra: +m[1] + m[2] / 60, dec: +m[3], noise: /NOISE/.test(name), at: HEAD + (i - 1) * LINE + LINE * .7 });
+    });
+    total = HEAD + (lines.length - 1) * LINE + HOLD + ZOOM;
+    let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;   // 背景的星：固定的亂數，每次一樣
+    sky = Array.from({ length: 260 }, () => [rnd() * 24, (rnd() * 2 - 1) * DEC, rnd()]);
+  }
+  function paint() {
+    const w = cv.clientWidth, h = cv.clientHeight, d = devicePixelRatio || 1;
+    if (!lines || !w) return;
+    if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+    const k = Math.min(w / W, h / H), css = getComputedStyle(document.documentElement), color = v => css.getPropertyValue(v);
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+    g.translate((w - W * k) / 2, (h - H * k) / 2); g.scale(k, k);
+    const done = t >= total, zt = done ? 1 : ease(total - ZOOM, total);
+    // 清單：一行一行打出來；推近星圖時淡下去
+    g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = '14px ui-monospace, Menlo, Consolas, monospace'; g.globalAlpha = 1 - .75 * zt;
+    lines.forEach((ln, i) => {
+      const a = i ? HEAD + (i - 1) * LINE : 0, n = done ? ln.length : Math.floor(Math.max(0, Math.min(1, (t - a) / (LINE * .6))) * ln.length);
+      if (!n) return;
+      const r = rows.find(r => r.i === i), lit = r && !done && t >= r.at && t < r.at + .8;
+      g.fillStyle = color(!i ? '--dim' : lit ? '--gold' : '--fg'); g.fillText(ln.slice(0, n), 60, 26 + i * 21);
+    });
+    g.globalAlpha = 1;
+    // 星圖：推近時以空白那行和雜訊的中點為中心放大
+    const blank = rows.find(r => !r.name), noise = rows.find(r => r.noise), cx = (mx(blank.ra) + mx(noise.ra)) / 2, cy = (my(blank.dec) + my(noise.dec)) / 2;
+    const s = 30 ** zt, f = (s - 1) / 29, ox = (MX0 + MX1) / 2, oy = (MY0 + MY1) / 2, P = (x, y) => [cx + (ox - cx) * f + (x - cx) * s, cy + (oy - cy) * f + (y - cy) * s];   // 以那兩個點為中心放大 30 倍（才分得開），同時把它們慢慢移到星圖中間，一路都看得到
+    g.save(); g.beginPath(); g.rect(MX0, MY0, MX1 - MX0, MY1 - MY0); g.clip();
+    g.strokeStyle = color('--line'); g.lineWidth = 1;
+    for (let ra = 0; ra <= 24; ra += 2) { g.beginPath(); g.moveTo(...P(mx(ra), my(DEC))); g.lineTo(...P(mx(ra), my(-DEC))); g.stroke(); }
+    for (let dec = -30; dec <= 30; dec += 10) { g.beginPath(); g.moveTo(...P(mx(0), my(dec))); g.lineTo(...P(mx(24), my(dec))); g.stroke(); }
+    g.setLineDash([4, 6]); g.beginPath();   // 黃道
+    for (let j = 0; j <= 96; j++) { const ra = j / 4, dec = Math.atan(Math.tan(EPS) * Math.sin(ra / 12 * Math.PI)) * 180 / Math.PI; g[j ? 'lineTo' : 'moveTo'](...P(mx(ra), my(dec))); }
+    g.stroke(); g.setLineDash([]);
+    g.fillStyle = color('--dim');
+    for (const [ra, dec, b] of sky) { const [x, y] = P(mx(ra), my(dec)); g.globalAlpha = .25 + .5 * b; g.fillRect(x, y, 1 + b, 1 + b); }
+    g.globalAlpha = 1; g.font = '11px ui-monospace, Menlo, Consolas, monospace';
+    for (const r of rows) {
+      if (t < r.at) continue;
+      const [x, y] = P(mx(r.ra), my(r.dec)), fresh = !done && t < r.at + .8, pop = fresh ? 1 - (t - r.at) / .8 : 0;
+      if (r.noise) {   // 雜訊：一團亂跳的點，一直閃（兩下、停一下，像 2-17 一直重複的那段）
+        const ph = (t - r.at) % 1.6, now = performance.now() / 1000, on = still || (done ? now % 1.6 < .9 && now % .45 < .3 : ph < .9 && ph % .45 < .3);
+        let z = still ? 3 : Math.floor(now * 60) + 1; const jit = () => (z = (z * 16807) % 2147483647) / 2147483647 - .5;   // 不動的時候每次撒的點一樣
+        g.fillStyle = color('--fg'); g.globalAlpha = on ? 1 : .25;
+        const sp = 9 + 9 * zt; for (let q = 0; q < 14 + 16 * zt; q++) g.fillRect(x + jit() * sp, y + jit() * sp, 1.5 + zt, 1.5 + zt);
+        g.globalAlpha = 1;
+      } else if (!r.name) {   // 空白那行：只有一個圈，沒有名字
+        g.strokeStyle = color('--dim'); g.beginPath(); g.arc(x, y, 6 + 6 * zt, 0, 2 * Math.PI); g.stroke();
+      } else {
+        g.strokeStyle = g.fillStyle = color(fresh ? '--gold' : '--fg'); g.lineWidth = 1.2;
+        const a = 4 + pop * 6; g.beginPath(); g.moveTo(x - a, y); g.lineTo(x + a, y); g.moveTo(x, y - a); g.lineTo(x, y + a); g.stroke();
+        if (pop) { g.globalAlpha = pop; g.beginPath(); g.arc(x, y, 14 * (1 - pop) + 4, 0, 2 * Math.PI); g.stroke(); g.globalAlpha = 1; }
+        g.globalAlpha = 1 - zt; g.fillText(r.name, x + 8, y - 10); g.globalAlpha = 1; g.lineWidth = 1;
+      }
+    }
+    g.restore();
+  }
+  function frame(now) {
+    t0 ??= now; if (t !== Infinity) t = (now - t0) / 1000;
+    if (t >= total && t !== Infinity) { t = Infinity; $('msg').style.visibility = ''; }
+    paint(); raf = requestAnimationFrame(frame);   // 推近之後雜訊那點還在閃：畫面留著就一直畫
+  }
+  function play() {   // 每亮一個目標輕輕一聲；空白那行沒有聲音；雜訊是一小段沙沙聲
+    if (current !== 'game' || !ac) return;
+    ac.resume?.(); const s0 = ac.currentTime + .05, vol = save.opts.sfx ?? .7;   // 跟著設定裡的音效音量
+    if (!vol) return;
+    for (const r of rows) {
+      const a = s0 + r.at;
+      if (!r.name) continue;
+      const v = ac.createGain(); v.connect(ac.destination);
+      if (r.noise) {
+        const n = ac.sampleRate * .6, buf = ac.createBuffer(1, n, ac.sampleRate), ch = buf.getChannelData(0);
+        for (let j = 0; j < n; j++) ch[j] = (Math.random() * 2 - 1) * (j / n < .5 || (j / n) % .25 < .15 ? 1 : 0);
+        const src = ac.createBufferSource(); src.buffer = buf;
+        v.gain.setValueAtTime(.05 * vol, a); v.gain.linearRampToValueAtTime(0, a + .6); src.connect(v); src.start(a);
+      } else {
+        const o = ac.createOscillator(); o.type = 'sine'; o.frequency.value = 880 + 110 * (rows.indexOf(r) % 3);
+        v.gain.setValueAtTime(0, a); v.gain.linearRampToValueAtTime(.08 * vol, a + .01); v.gain.exponentialRampToValueAtTime(.001, a + .9);
+        o.connect(v); o.start(a); o.stop(a + 1);
+      }
+    }
+  }
+  const silence = () => { ac?.close(); ac = null; };
+  onLeaveGame.push(silence);
+  return {
+    paint,
+    start(L, out) {
+      layout(out); cv.setAttribute('aria-label', L.draw[save.opts.lang]);
+      cancelAnimationFrame(raf); t0 = undefined;
+      still = !save.opts.anim || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (!still) { t = 0; play(); $('msg').style.visibility = 'hidden'; raf = requestAnimationFrame(frame); }
+      else { t = Infinity; silence(); $('msg').style.visibility = ''; paint(); }   // 關掉動畫：直接看推近後的星圖，不閃也不出聲
+    },
+    prime() { silence(); try { ac = new AudioContext(); ac.resume?.(); } catch { ac = null; } },
+    stop() { cancelAnimationFrame(raf); silence(); $('msg').style.visibility = ''; },
+  };
+})();
+let drawer = null;   // 正在用中間畫布的那個動畫（1-12 畫圖、2-23 小星星、2-24 任務清單）
 new ResizeObserver(() => drawer?.paint()).observe($('draw'));
 function showDraw(on) {
   $('draw').hidden = !on; document.querySelector('.mid .editor').hidden = on;
   if (!on) { drawer?.stop(); drawer = null; return; }
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', false));
-  drawer = lv.draw.kind === 'song' ? song : drawing;
+  drawer = lv.draw.kind === 'song' ? song : lv.draw.kind === 'targets' ? targets : drawing;
   drawer.start(lv, last.outputs[0]);
 }
 // 判定在 Web Worker 裡跑（judge-worker.js 載自己的 Pyodide），跑久了畫面不會凍住，也停得下來：停止 = 把 worker 收掉、重開一個。
@@ -1383,6 +1532,7 @@ function stopRun() {   // 停止：收掉 worker（Python 停不下來，只能�
 const busy = () => !!job?.shown;   // run 鍵已經變成 stop
 function run() {
   if (lv?.draw?.kind === 'song') song.prime();
+  if (lv?.draw?.kind === 'targets') targets.prime();
   if (!lv || (!judge && !worker)) return;
   const noisy = loud; loud = 0;   // 這次執行要不要出聲，跟著這次執行走，舊的結果拿不走
   if (job) {   // 已經在跑：剛開始跑的就排在後面；跑超過一秒的是舊程式，直接停掉換新的
@@ -1488,7 +1638,14 @@ setBack.onclick = () => fromGame ? backToGame() : go('title');
 // 聲音：瀏覽器規定玩家點第一下之後才能出聲；每顆按鈕一聲很輕的喀（run 有自己的聲音）
 Sound.init(save.opts);
 for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => Sound.unlock(), true);
-document.addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.id !== 'run' && !b.disabled) Sound.sfx('click'); }, true);
+const clickable = e => { const b = e.target.closest?.('button'); return b && b.id !== 'run' && !b.disabled ? b : null; };
+let pressed = null;   // 剛剛用滑鼠或手指按下去、已經響過的那顆按鈕
+document.addEventListener('pointerdown', e => { const b = e.button === 0 && clickable(e); if (b) { Sound.sfx('click'); pressed = { b, t: performance.now() }; } }, true);   // 按下去就響，不等放開
+document.addEventListener('click', e => {   // 鍵盤、螢幕閱讀器按的沒有 pointerdown，在這裡響；按下去時響過的就不再響
+  const b = clickable(e); if (!b) return;
+  if (pressed?.b === b && performance.now() - pressed.t < 2000) { pressed = null; return; }
+  Sound.sfx('click');
+}, true);
 $('pause').addEventListener('close', () => Sound.muffle(false));
 new MutationObserver(() => Sound.muffle($('pause').open)).observe($('pause'), { attributes:true, attributeFilter:['open'] });
 go('title');

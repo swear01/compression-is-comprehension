@@ -278,6 +278,9 @@ LV1[-1]['gzip'] = gz(LV1[-1]['data'])
 from twinkle import build as twinkle_build
 TW = twinkle_build(); TW['gzip'] = gz(TW['data'])
 LV2.insert(next(i for i, L in enumerate(LV2) if L['id'] == '2-8') + 1, TW)   # 2-23：第二章中間的劇情題，主線過 8 題才開（after）
+from targets import build as targets_build
+TG = targets_build(); TG['gzip'] = gz(TG['data'])
+LV2.append(TG)   # 2-24：第二章結尾的劇情題，主線全過才開
 # ================= Chapter 3（圖片） =================
 # 資料由 ch3/gen.py 產生；星數和步數上限是 ch3/run.py 用作者解量出來的（stars/ch3.json）。
 sys.path.insert(0, W); sys.path.insert(0, SP + '/ch3')
