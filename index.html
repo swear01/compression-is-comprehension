@@ -198,7 +198,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 #easyCode textarea { display:block; width:100%; box-sizing:border-box; text-indent:0; font:inherit; line-height:inherit; color:var(--gold); background:#1a1916; border:0; border-left:2px solid var(--gold); padding:0 calc(6 * var(--u)); outline:none; resize:none; overflow:hidden; white-space:pre-wrap; overflow-wrap:anywhere; tab-size:4; }
 #easyCode textarea:focus { background:#26241e; }
 #easyCode textarea::placeholder { color:var(--dim); }
-/* 1-12、2-22 劇情題：不用寫程式也沒有目標，左欄和 encoder 收起來，圖畫在中間 */
+/* 1-12、2-23 劇情題：不用寫程式也沒有目標，左欄和 encoder 收起來，圖畫在中間 */
 #game.story :is(.left, #stars, .right > h2:nth-of-type(2), [data-tab=encoder]) { display:none; }
 #game.story .mid { grid-column:1 / 3; }
 #draw { flex:1; min-height:0; width:100%; }
@@ -245,6 +245,8 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
     <div class="row"><span data-i="lang"></span><span id="langOpts"></span></div>
     <div class="row"><span data-i="fontSize"></span><span id="fsOpts"></span></div>
     <div class="row"><span data-i="anim"></span><span id="animOpts"></span></div>
+    <div class="row"><span data-i="music"></span><span id="musicOpts"></span></div>
+    <div class="row"><span data-i="sfx"></span><span id="sfxOpts"></span></div>
     <div class="row"><span data-i="wipeLabel"></span><button class="warn" id="wipe"></button></div>
   </div>
 </div></div>
@@ -323,7 +325,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
   <button id="pTitle" data-i="backToTitle"></button>
 </nav></dialog>
 
-<script>for (const f of ["levels.js", "guide.js", "easy.js"]) document.write(`<script src="${f}?${Date.now()}"><\/script>`)</script>   <!-- 不吃快取，改題目後重新整理就是新的 -->
+<script>for (const f of ["levels.js", "guide.js", "easy.js", "audio.js"]) document.write(`<script src="${f}?${Date.now()}"><\/script>`)</script>   <!-- 不吃快取，改題目後重新整理就是新的 -->
 <script src="https://cdn.jsdelivr.net/pyodide/v0.27.2/full/pyodide.js"></script>
 <script>
 // ---------- 章節與設定 ----------
@@ -380,6 +382,7 @@ if (!save.levels || typeof save.levels !== 'object' || Array.isArray(save.levels
 if (!save.opts || typeof save.opts !== 'object' || Array.isArray(save.opts)) save.opts = { fs:13, anim:true };
 if (![12, 13, 15].includes(save.opts.fs)) save.opts.fs = 13;
 if (typeof save.opts.anim !== 'boolean') save.opts.anim = true;
+for (const k of ['music', 'sfx']) if (![0, .4, .7, 1].includes(save.opts[k])) save.opts[k] = .7;   // 音量：關、小、中、大
 if (!['en', 'zh'].includes(save.opts.lang))   // 沒選過語言：照瀏覽器的第一個偏好語言，中文（zh-TW、zh-CN…）就中文，其他英文
   save.opts.lang = /^zh\b/i.test((navigator.languages && navigator.languages[0]) || navigator.language || '') ? 'zh' : 'en';
 for (const [k, v] of Object.entries(save.levels)) {
@@ -392,7 +395,7 @@ for (const [k, v] of Object.entries(save.levels)) {
 const STR = {
   en: { gameTitle:'COMPRESSION IS COMPREHENSION', start:'Start', quick:'Quick play', guide:'Guide', god:'God mode', settings:'Settings', about:'About', chapters:'Chapters', backTitle:'← Title', backChapters:'← Chapters',
     backGame:'← Level', backChapter:'Back to chapter', backToTitle:'Back to title', resume:'Resume',
-    lang:'Language', fontSize:'Text size', anim:'Title animation', wipeLabel:'Erase all progress and code',
+    lang:'Language', fontSize:'Text size', anim:'Title animation', music:'Music', sfx:'Sound effects', wipeLabel:'Erase all progress and code',
     wipe:'Erase', wiped:'Erased', cancel:'Cancel', wipeTitle:'Erase everything?',
     wipeBody:'Every star, every best score, and every encoder, decoder and pack you have written will be deleted. This cannot be undone.', small:'S', medium:'M', large:'L', on:'On', off:'Off',
     code:'Program', running:'Running', loadingPy:'Loading Python', stopped:'Stopped', soon:'Coming soon', challenge:'Challenge',
@@ -403,13 +406,16 @@ const STR = {
 English word list: Webster's Second International (1934, public domain)
 All other text and data were made for this game.
 
+<b>Sound</b>
+All music and sound effects are synthesized live in the browser; the game has no audio files.
+
 <b>Prototype</b>
 Python runs in the browser with Pyodide.
 
 Created by swear` },
   zh: { gameTitle:'小即是曉', start:'開始', quick:'快速體驗', guide:'說明書', god:'上帝模式', settings:'設定', about:'關於', chapters:'章節', backTitle:'← 標題', backChapters:'← 章節',
     backGame:'← 題目', backChapter:'回到章節', backToTitle:'回到標題', resume:'繼續',
-    lang:'語言', fontSize:'文字大小', anim:'標題動畫', wipeLabel:'清除所有進度與程式',
+    lang:'語言', fontSize:'文字大小', anim:'標題動畫', music:'音樂', sfx:'音效', wipeLabel:'清除所有進度與程式',
     wipe:'清除', wiped:'已清除', cancel:'取消', wipeTitle:'全部清除？',
     wipeBody:'所有星星、最佳紀錄，還有你寫過的每一份 encoder、decoder、pack 都會刪掉，無法復原。', small:'小', medium:'中', large:'大', on:'開', off:'關',
     code:'程式', running:'執行中', loadingPy:'載入 Python 中', stopped:'已停止', soon:'製作中', challenge:'挑戰',
@@ -419,6 +425,9 @@ Created by swear` },
 <b>資料來源</b>
 英文單字表：Webster's Second International（1934，版權已過期）
 其餘文字與資料為本遊戲自製。
+
+<b>聲音</b>
+所有音樂與音效都由程式在瀏覽器裡即時合成，遊戲裡沒有任何音檔。
 
 <b>原型</b>
 Python 由 Pyodide 在瀏覽器裡執行。
@@ -510,7 +519,7 @@ addEventListener('storage', e => {   // 別的分頁存了：併進來，畫面�
 function refreshChapter() { const f = document.activeElement?.textContent; openChapter(chap); [...$('chapList').querySelectorAll('button')].find(b => b.textContent === f)?.focus(); }
 function syncedUI({ changed, opts, was }) {
   if (!changed.length && !opts) return;   // 載入時也會走到這裡，那時 lv、current 都還沒宣告：沒變就先走
-  if (opts) { applyOpts(); applyLang(); if (lv) $('lname').textContent = levelName(lv); if (current === 'game' && !$('manual').hidden) renderGuide(); }   // 別的分頁換了語言：題名和翻開的說明書也要換
+  if (opts) { applyOpts(); applyLang(); Sound.setVolume(); if (lv) $('lname').textContent = levelName(lv); if (current === 'game' && !$('manual').hidden) renderGuide(); }   // 別的分頁調了音量、換了語言：題名和翻開的說明書也要換
   if (!changed.length && !opts) return;
   if (current === 'chapters') renderChapters();
   else if (current === 'chapter' && chap) refreshChapter();
@@ -543,10 +552,15 @@ const bestOf = L => save.levels[L.id]?.best ?? null;
 const focusCode = () => lv?.holes ? $('easyCode').querySelector('textarea') ?? $('run') : $('code');
 const SCREENS = ['title', 'chapters', 'chapter', 'settings', 'about', 'guide', 'game'];
 let current = 'title';
+const onLeaveGame = [];   // 離開遊戲畫面時要停的東西（2-23 的琴聲）
 function go(id) {
   current = id; SCREENS.forEach(k => $(k).hidden = k !== id);
+  if (id !== 'game') onLeaveGame.forEach(f => f());
   if (id !== 'game' && playTimer) playFrames(false);   // 影片題的播放不在背景跑
   if (id === 'title') anim.start(); else anim.stop();
+  if (drawer && ['title', 'chapters', 'chapter'].includes(id)) showDraw(false);   // 離開題目：1-12、2-22 的動畫和聲音一起停
+  if (id === 'title' || id === 'chapters') Sound.music('title'); else if ((id === 'chapter' || id === 'game') && chap) Sound.music(chap.id);   // 設定、說明書、關於：音樂照舊
+  Sound.duck(id === 'game');
   if (id === 'chapters') renderChapters();
   if (id === 'settings') renderSettings();
   if (id === 'guide') { $('guide').querySelector('.page').append($('manual')); $('manual').hidden = false; renderGuide(); }
@@ -583,7 +597,7 @@ const STRAYS = {
     '回程燃料：0 kg',   // 第一章的祕密，講得像一行報表
     '這條線上不只有我們。',   // 信天翁號、還有更遠的東西
     '呼號 DIOMEDEA：無載波',   // Diomedea 是信天翁的屬名
-    '它還在說話。',   // 2-22 船長的話
+    '它還在說話。',   // 第二章的祕密：信天翁號還在發訊號
     '行星：水 金 地 火 木 土 天 海 ？',   // 第九顆
     '星璃說第九顆叫阿普拉斯。',   // 小孩給看不見的行星取的名字
     '殘差加速度 8.7e-10 m/s²，原因不明',   // 有東西在拉
@@ -725,20 +739,22 @@ function openChapter(ch) {
   const groups = [['', levelsOf(ch).filter(L => !L.challenge)], [t('challenge'), levelsOf(ch).filter(L => L.challenge)]];
   // 題目照順序開：一開始開 OPEN 題，每過一題多開 2 題（挑戰題排在最後）；快速體驗全開
   const order = groups.flatMap(g => g[1]), main = order.filter(L => !L.challenge && (ch.free || !L.free));
-  const open = quickMode || godMode ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12、2-22）是整章的獎勵：主線全過才開
+  const seq = order.filter(L => ch.free || !L.free);   // 開題的順序不算劇情題，章節中間插一題劇情題（2-23）也不會少開一題
+  const open = quickMode || godMode ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12）是整章的獎勵：主線全過才開；有 after 的（2-23）主線過 after 題就開
   for (const [label, ls] of groups) {
     if (!ls.length) continue;
     if (label) { const h = document.createElement('h3'); h.className = 'label'; h.textContent = label; list.append(h); }
     const ol = document.createElement('ol');
-    ls.forEach((L, i) => {
+    let num = 0;   // 劇情題不佔編號，後面的題號才不會跳號
+    ls.forEach(L => {
       const best = bestOf(L), li = document.createElement('li'), b = document.createElement('button');
       b.innerHTML = '<span class="n"></span><span></span><span class="stars"></span><span class="bits"></span>';
-      b.children[0].textContent = label || (L.free && !ch.free) ? '' : i + 1;   // 劇情題（1-12、2-22）不編號，和 ✓ 的總數對得上
+      b.children[0].textContent = label || (L.free && !ch.free) ? '' : ++num;   // 劇情題（1-12、2-23）不編號，和 ✓ 的總數對得上
       b.children[1].textContent = levelName(L);
       if (!L.free && !L.holes) b.children[2].innerHTML = starHTML(starCount(L, best));
       else if (best !== null) b.children[2].textContent = '✓';
       b.children[3].textContent = best == null || L.free || L.holes ? '' : fmt(best);
-      if (!quickMode && !godMode && !done(L) && (L.free && !ch.free ? !reward : order.indexOf(L) >= open)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
+      if (!quickMode && !godMode && !done(L) && (L.free && !ch.free ? (L.after ? main.filter(done).length < L.after : !reward) : seq.indexOf(L) >= open)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
       else b.onclick = () => openLevel(L);
       li.append(b); ol.append(li);
     });
@@ -761,6 +777,9 @@ function renderSettings() {
   choice($('langOpts'), [['en', 'English'], ['zh', '中文']], save.opts.lang, v => { save.opts.lang = v; applyLang(); if (fromGame) setBack.textContent = t('backGame'); });
   choice($('fsOpts'), [[12, t('small')], [13, t('medium')], [15, t('large')]], save.opts.fs, v => { save.opts.fs = v; applyOpts(); });
   choice($('animOpts'), [[true, t('on')], [false, t('off')]], save.opts.anim, v => save.opts.anim = v);
+  const vols = [[0, t('off')], [.4, t('small')], [.7, t('medium')], [1, t('large')]];
+  choice($('musicOpts'), vols, save.opts.music, v => { save.opts.music = v; Sound.setVolume(); });
+  choice($('sfxOpts'), vols, save.opts.sfx, v => { save.opts.sfx = v; Sound.setVolume(); Sound.sfx('pass'); });
   $('wipe').textContent = t('wipe');
 }
 $('wipe').onclick = () => $('wipeDlg').showModal();
@@ -840,8 +859,8 @@ function easyRender() {
     };
     box.fit = fit;
     fit();
-    box.oninput = () => { editRev++; s.fill[k] = box.value; persist(); fit(); clearTimeout(easyTimer); easyTimer = setTimeout(easyRun, 900); };
-    box.onkeydown = e => codeKeys(box, e, () => { clearTimeout(easyTimer); easyRun(); });
+    box.oninput = () => { editRev++; s.fill[k] = box.value; persist(); fit(); clearTimeout(easyTimer); easyTimer = setTimeout(() => { loud = 1; easyRun(); }, 900); };
+    box.onkeydown = e => codeKeys(box, e, () => { clearTimeout(easyTimer); loud = 2; Sound.sfx('run'); easyRun(); });
     row('hole', m[1].length).append(box);
   });
   pre.querySelectorAll('textarea').forEach(b => b.fit());
@@ -1126,7 +1145,7 @@ function renderResult() {
   renderOutput();
   const msg = $('msg'); msg.className = ''; msg.textContent = ''; msg.style.visibility = '';   // 畫圖動畫只在 showDraw 時才藏起結尾句
   if (!r) return;
-  if (r.ok && (lv.free || lv.holes)) { msg.className = 'good'; msg.textContent = (save.opts.lang === 'en' ? lv.outroEn : lv.outro) || t('correct'); }
+  if (r.ok && (lv.free || lv.holes)) { msg.className = 'good'; msg.textContent = (save.opts.lang === 'en' ? lv.outroEn : lv.outro) ?? t('correct'); }   // 結尾句是空字串（2-23）就什麼都不說
   else if (r.ok) { const k = starCount(lv, total); msg.className = 'good'; if (k) msg.innerHTML = starHTML(k); else msg.textContent = t('correct'); }
   else { msg.className = 'bad'; msg.textContent = (lv.holes ? r.stage === 'decoder' && r.line ? easyLine(r.line) : '' : r.line ? `${r.line}: ` : '') + r.error; }
 }
@@ -1182,9 +1201,9 @@ const drawing = (() => {
   function frame(now) {
     t0 ??= now; u = Math.min(1, (now - t0) / ((FOCUS + TRACE) * 1000));
     const v = u * (FOCUS + TRACE) / FOCUS;
-    if (v < 1) { m = Math.min(byFreq.length, Math.round(2 * (byFreq.length / 2) ** (v * v))); addUpTo(m); }   // 圓的數目指數成長，開頭慢一點，看得到橢圓長成人形
+    if (v < 1) { m = Math.min(byFreq.length, Math.round(2 * (byFreq.length / 2) ** (v * v))); addUpTo(m); Sound.fourier.set(m); } else Sound.fourier.set(byFreq.length);   // 圓的數目指數成長，開頭慢一點，看得到橢圓長成人形
     paint();
-    if (u < 1) raf = requestAnimationFrame(frame); else $('msg').style.visibility = '';   // 畫完才說結尾那句
+    if (u < 1) raf = requestAnimationFrame(frame); else { $('msg').style.visibility = ''; Sound.fourier.end(); Sound.sfx('quindar'); }   // 畫完才說結尾那句
   }
   return {
     paint,
@@ -1197,110 +1216,117 @@ const drawing = (() => {
       ax = new Float64Array(pts.length).fill(o[0]); ay = new Float64Array(pts.length).fill(o[1]); added = 0; m = 0;
       cv.setAttribute('aria-label', L.draw[save.opts.lang]);
       cancelAnimationFrame(raf); t0 = undefined;
-      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { u = 0; raf = requestAnimationFrame(frame); $('msg').style.visibility = 'hidden'; }
+      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { u = 0; raf = requestAnimationFrame(frame); $('msg').style.visibility = 'hidden'; Sound.fourier.start(byFreq); }
       else { u = 1; paint(); $('msg').style.visibility = ''; }   // 關掉動畫就直接看畫好的圖
     },
-    stop() { cancelAnimationFrame(raf); $('msg').style.visibility = ''; },
+    stop() { cancelAnimationFrame(raf); $('msg').style.visibility = ''; Sound.fourier.stop(); },
   };
 })();
-// 2-22 劇情題：雜訊一個字母換成 3 bits，和船長那份封包的檔頭一格一格對上，再把檔頭的碼表畫成一棵霍夫曼樹
-const matching = (() => {
-  const cv = $('draw'), g = cv.getContext('2d'), SECS = 26, W = 960, H = 600, COLS = 31;
-  const ease = (u, a, b) => Math.max(0, Math.min(1, (u - a) / (b - a)));
-  let noise, bits, letters, codes, u = 1, raf, t0;
-  const show = c => c === ' ' ? '␣' : c === '\n' ? '↵' : c, WORDS = ['Rent', 'Coffee', 'Snacks', 'Soap'];
+// 2-23 劇情題：地球傳上來星璃彈〈小星星〉的簡譜。一個字一個字解出來，LZ 複製的那段從前面拉弧線過來；
+// 每個音在夜空亮起一顆星（越高的音越高），同時用 Web Audio 發出簡單的琴聲
+const song = (() => {
+  const cv = $('draw'), g = cv.getContext('2d'), W = 960, H = 600, BEAT = .5, TAIL = 1.5;
+  const HZ = [261.63, 293.66, 329.63, 349.23, 392, 440, 493.88];   // 簡譜 1 到 7，C 大調
+  let text, copies, notes, lines, total, t = Infinity, raf, t0, ac;
+  const ease = (a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
+  function layout(out) {   // 每個字的行、欄；每個音的時間、長度、在第幾個字
+    text = out; lines = text.split('\n'); notes = []; let at = .8, i = 0;
+    lines.forEach((ln, r) => {
+      if (r > 1) at += BEAT;   // 換行喘一口氣
+      for (let c = 0; c < ln.length; c++, i++) {
+        if (!/[1-7]/.test(ln[c])) continue;
+        let d = 1; for (let k = c + 1; k < ln.length && !/[1-7]/.test(ln[k]); k++) if (ln[k] === '-') d++;
+        notes.push({ i, p: +ln[c], at, d }); at += d * BEAT;
+      }
+      i++;   // 換行字元
+    });
+    total = at + TAIL;
+  }
   function paint() {
     const w = cv.clientWidth, h = cv.clientHeight, d = devicePixelRatio || 1;
-    if (!noise || !w) return;
+    if (!text || !w) return;
     if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
     const k = Math.min(w / W, h / H), css = getComputedStyle(document.documentElement), color = v => css.getPropertyValue(v);
-    const en = save.opts.lang === 'en', mono = n => `${n}px ui-monospace, Menlo, Consolas, monospace`;
     g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
     g.translate((w - W * k) / 2, (h - H * k) / 2); g.scale(k, k);
-    g.textBaseline = 'middle';
-    // 時間軸：字母換成 bits → 封包的 bits 一格格對上 → 雜訊淡出 → 碼表長成一棵樹 → 葉子一個個亮起來，拼出帳本上的字
-    const n1 = Math.floor(ease(u, .02, .2) * noise.length), n2 = Math.floor(ease(u, .22, .42) * noise.length);
-    const fade = ease(u, .46, .5), grow = ease(u, .5, .68), spell = ease(u, .72, .96), cw = 29, x0 = (W - COLS * cw) / 2 + cw / 2, rowH = 64;
-    if (fade < 1) {
-      g.globalAlpha = 1 - fade; g.textAlign = 'left'; g.font = mono(12); g.fillStyle = color('--dim');
-      g.fillText(en ? 'Ten channels of noise · channel 1' : '十個頻道的雜訊 · 第一個頻道', x0 - cw / 2, 18);
-      g.textAlign = 'center';
-      noise.forEach((c, i) => {
-        const x = x0 + (i % COLS) * cw, y = 52 + Math.floor(i / COLS) * rowH, hit = i < n2;
-        g.font = mono(16); g.fillStyle = color(hit ? '--gold' : i < n1 ? '--fg' : '--line'); g.fillText(c, x, y);
-        g.font = mono(10);
-        if (i < n1) { g.fillStyle = color(hit ? '--gold' : '--dim'); g.fillText(letters.indexOf(c).toString(2).padStart(3, '0'), x, y + 18); }
-        if (hit) { g.fillStyle = color('--gold'); g.fillText(bits.slice(3 * i, 3 * i + 3), x, y + 31); }
-      });
-      g.textAlign = 'left'; g.font = mono(12); const y = 52 + Math.ceil(noise.length / COLS) * rowH;
-      if (n1) { g.fillStyle = color('--dim'); g.fillText((en ? 'One letter = 3 bits: ' : '一個字母 3 bits：') + letters.map((c, i) => `${c}=${i.toString(2).padStart(3, '0')}`).join(' '), x0 - cw / 2, y); }
-      if (n2) { g.fillStyle = color('--gold'); g.fillText(en ? `Bottom row: the start of the captain's packet · ${3 * n2} / ${bits.length} bits match` : `下排：船長收著的封包，開頭的 bits · 相同 ${3 * n2} / ${bits.length}`, x0 - cw / 2, y + 24); }
+    g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = '18px ui-monospace, Menlo, Consolas, monospace';
+    // 解到哪個字：正在彈的音（標題一開始就出現）；複製的那段整段一起出現
+    const played = notes.filter(n => n.at <= t), cur = played.length ? played[played.length - 1] : null;
+    let upto = t >= total - TAIL ? text.length : cur ? cur.i + 1 : t > .2 ? lines[0].length + 1 : 0;
+    const live = copies.find(([p, , n]) => cur && cur.i >= p && cur.i < p + n && t < total - TAIL);
+    if (live) upto = Math.max(upto, live[0] + live[2]);
+    const pos = [], cw = g.measureText('0').width, x0 = 60, y0 = 40, lh = 32;
+    { let i = 0; lines.forEach((ln, r) => { let x = x0; for (const c of ln + '\n') { pos[i++] = [x, y0 + r * lh]; x += c === '\n' ? 0 : /[一-鿿]/.test(c) ? 2 * cw : cw; } }); }
+    for (let i = 0; i < Math.min(upto, text.length); i++) {
+      if (text[i] === '\n') continue;
+      const inCopy = live && i >= live[0] && i < live[0] + live[2], isSrc = live && i >= live[0] - live[1] && i < live[0] - live[1] + live[2];
+      g.fillStyle = color(inCopy || isSrc || cur?.i === i ? '--gold' : i < lines[0].length ? '--dim' : '--fg'); g.fillText(text[i], ...pos[i]);
+    }
+    if (live) {   // 弧線：從前面那段拉到現在這段
+      const [p, b, n] = live, mid = (a, m) => [(pos[a][0] + pos[a + m - 1][0] + cw) / 2, pos[a][1]];
+      const [ax, ay] = mid(p - b, n), [bx, by] = mid(p, n);
+      g.strokeStyle = color('--gold'); g.lineWidth = 1.2; g.globalAlpha = .8; g.beginPath();
+      g.moveTo(ax, ay - 12); g.bezierCurveTo(ax, ay - 12 - 30 - Math.abs(by - ay) * .3, bx, by - 12 - 30 - Math.abs(by - ay) * .3, bx, by - 12); g.stroke();
       g.globalAlpha = 1;
+      for (const a of [p - b, p]) { g.beginPath(); g.moveTo(pos[a][0], pos[a][1] + 13); g.lineTo(pos[a + n - 1][0] + cw, pos[a + n - 1][1] + 13); g.stroke(); }
     }
-    if (!grow) return;
-    const shown = Math.ceil(grow * codes.length), top = 96, lh = (H - 40 - top) / Math.max(...codes.map(c => c[1].length));
-    g.textAlign = 'left'; g.font = mono(12); g.fillStyle = color('--gold');
-    g.fillText(en ? `${bits.length} / ${bits.length} bits match` : `${bits.length} / ${bits.length} bits 相同`, x0 - cw / 2, 18);
-    g.fillStyle = color('--dim');
-    g.fillText(en ? `The packet header: a Huffman code table for ${codes.length} characters · ${shown} / ${codes.length}` : `封包的檔頭：${codes.length} 種字的霍夫曼碼表 · ${shown} / ${codes.length}`, x0 - cw / 2, 42);
-    // 葉子照碼由左到右排；中間的節點放在它底下葉子的正中間
-    const order = [...codes].sort((a, b) => a[1].padEnd(16, '0') < b[1].padEnd(16, '0') ? -1 : 1);
-    const lx = new Map(order.map(([c], i) => [c, 30 + (W - 60) * (i + .5) / order.length])), span = new Map();
-    for (const [c, cd] of codes) for (let j = 0; j <= cd.length; j++) { const p = cd.slice(0, j), s = span.get(p) ?? [Infinity, -Infinity]; span.set(p, [Math.min(s[0], lx.get(c)), Math.max(s[1], lx.get(c))]); }
-    const at = p => [(span.get(p)[0] + span.get(p)[1]) / 2, top + p.length * lh];
-    g.textAlign = 'center'; g.lineWidth = 1; g.lineJoin = 'round';
-    // 拼字：信天翁號上也有人在幫家裡記帳（和 1-4 一樣的帳）。只拼得出碼表裡有的字
-    const all = WORDS.join(''), spelt = Math.floor(spell * all.length), lit = spell > 0 && spell < 1 ? all[Math.min(spelt, all.length - 1)] : null;
-    const path = cd => { g.beginPath(); for (let j = 0; j < cd.length; j++) { g.moveTo(...at(cd.slice(0, j))); g.lineTo(...at(cd.slice(0, j + 1))); } g.stroke(); };
-    codes.slice(0, shown).forEach(([c, cd], i) => {
-      const fresh = i === shown - 1 && grow < 1;
-      g.strokeStyle = color(fresh ? '--gold' : '--dim'); g.globalAlpha = fresh ? 1 : .7; path(cd); g.globalAlpha = 1;
-      const [x, y] = at(cd); g.font = mono(14); g.fillStyle = color(fresh ? '--gold' : '--fg'); g.fillText(show(c), x, y + 13);
+    // 夜空：一個音一顆星，同一行的星用淡淡的線連起來
+    const sx = j => 60 + (W - 120) * (j + .5) / notes.length, sy = p => H - 50 - (p - 1) * 48;
+    g.strokeStyle = color('--line'); g.lineWidth = 1; g.beginPath();
+    played.forEach((n, j) => { if (j && text.slice(played[j - 1].i, n.i).indexOf('\n') < 0) { g.moveTo(sx(j - 1), sy(played[j - 1].p)); g.lineTo(sx(j), sy(n.p)); } });
+    g.stroke();
+    played.forEach((n, j) => {
+      const glow = 1 - ease(n.at, n.at + n.d * BEAT + .4) * (t >= n.at ? 1 : 0), r = 2 + n.d * .8 + glow * 4;
+      g.fillStyle = color(glow > .05 ? '--gold' : '--fg'); g.globalAlpha = .6 + .4 * glow;
+      g.beginPath(); g.moveTo(sx(j), sy(n.p) - r * 2); g.lineTo(sx(j) + r * .45, sy(n.p) - r * .45); g.lineTo(sx(j) + r * 2, sy(n.p)); g.lineTo(sx(j) + r * .45, sy(n.p) + r * .45);
+      g.lineTo(sx(j), sy(n.p) + r * 2); g.lineTo(sx(j) - r * .45, sy(n.p) + r * .45); g.lineTo(sx(j) - r * 2, sy(n.p)); g.lineTo(sx(j) - r * .45, sy(n.p) - r * .45); g.closePath(); g.fill();
+      g.globalAlpha = 1;
     });
-    if (lit) {
-      const cd = codes.find(([c]) => c === lit)[1], [x, y] = at(cd);
-      g.strokeStyle = color('--gold'); g.lineWidth = 2; path(cd); g.lineWidth = 1;
-      g.font = mono(18); g.fillStyle = color('--gold'); g.fillText(lit, x, y + 13);
-    }
-    if (spell) {
-      let k = spelt + (spell < 1 ? 1 : 0); const text = WORDS.map(w => { const t = w.slice(0, Math.max(0, k)); k -= w.length; return t; }).filter(Boolean).join('   ');
-      g.textAlign = 'left'; g.font = mono(18); g.fillStyle = color('--gold'); g.fillText(text, x0 - cw / 2, H - 70);
-    }
   }
   function frame(now) {
-    t0 ??= now; u = Math.min(1, (now - t0) / (SECS * 1000)); paint();
-    if (u < 1) raf = requestAnimationFrame(frame); else $('msg').style.visibility = '';   // 樹長完才說結尾那句
+    t0 ??= now; t = (now - t0) / 1000; paint();
+    if (t < total) raf = requestAnimationFrame(frame); else { t = Infinity; $('msg').style.visibility = ''; }
   }
+  function play() {   // 把整首排進 Web Audio 的時間軸；開不了聲音就只有畫面
+    if (current !== 'game' || !save.opts.music) return;   // 判完時玩家已經離開遊戲畫面：紀錄照存，但不在章節或標題上響起來；音樂關掉也不響
+    if (!ac) try { ac = new AudioContext(); } catch { return; }
+    ac.resume?.();
+    const s = ac.currentTime + .05;
+    for (const n of notes) {
+      const o = ac.createOscillator(), v = ac.createGain(), a = s + n.at, e = a + n.d * BEAT + .35;
+      o.type = 'triangle'; o.frequency.value = HZ[n.p - 1];
+      v.gain.setValueAtTime(0, a); v.gain.linearRampToValueAtTime(.18 * save.opts.music ** 2, a + .01); v.gain.exponentialRampToValueAtTime(.001, e);   // 音量跟著設定頁的音樂
+      o.connect(v).connect(ac.destination); o.start(a); o.stop(e + .05);
+    }
+  }
+  const silence = () => { ac?.close(); ac = null; };
+  onLeaveGame.push(silence);   // 跑到一半回章節或標題，琴聲也要停
   return {
     paint,
     start(L, out) {
-      noise = [...out]; bits = L.blob.replace(/\s/g, ''); letters = [...new Set(noise)].sort();
-      // 檔頭：8 bits 寫有幾種字，接著每個字 8 bits、碼長 5 bits；照碼長排好，依序配出標準霍夫曼碼
-      const n = parseInt(bits.slice(0, 8), 2); let code = 0, prev = 0; codes = [];
-      for (let i = 0; i < n; i++) {
-        const c = String.fromCharCode(parseInt(bits.slice(8 + 13 * i, 16 + 13 * i), 2)), len = parseInt(bits.slice(16 + 13 * i, 21 + 13 * i), 2);
-        if (i) code = (code + 1) << (len - prev); prev = len; codes.push([c, code.toString(2).padStart(len, '0')]);
-      }
+      layout(out); copies = L.draw.copies;
       cv.setAttribute('aria-label', L.draw[save.opts.lang]);
       cancelAnimationFrame(raf); t0 = undefined;
-      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { u = 0; raf = requestAnimationFrame(frame); $('msg').style.visibility = 'hidden'; }
-      else { u = 1; paint(); $('msg').style.visibility = ''; }   // 關掉動畫就直接看長好的樹
+      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { t = 0; play(); raf = requestAnimationFrame(frame); $('msg').style.visibility = 'hidden'; }
+      else { t = Infinity; paint(); $('msg').style.visibility = ''; silence(); }   // 關掉動畫就直接看整片星空，也不出聲
     },
-    stop() { cancelAnimationFrame(raf); $('msg').style.visibility = ''; },
+    // 按下執行的那一刻（使用者的手勢）先開好聲音：瀏覽器的自動播放限制不讓判完才開的 AudioContext 出聲
+    prime() { silence(); try { ac = new AudioContext(); ac.resume?.(); } catch { ac = null; } },
+    stop() { cancelAnimationFrame(raf); silence(); $('msg').style.visibility = ''; },
   };
 })();
-let drawer = null;   // 正在用中間畫布的那個動畫（1-12 畫圖、2-22 對檔頭）
+let drawer = null;   // 正在用中間畫布的那個動畫（1-12 畫圖、2-23 小星星）
 new ResizeObserver(() => drawer?.paint()).observe($('draw'));
 function showDraw(on) {
   $('draw').hidden = !on; document.querySelector('.mid .editor').hidden = on;
   if (!on) { drawer?.stop(); drawer = null; return; }
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', false));
-  drawer = lv.draw.kind === 'header' ? matching : drawing;
+  drawer = lv.draw.kind === 'song' ? song : drawing;
   drawer.start(lv, last.outputs[0]);
 }
 // 判定在 Web Worker 裡跑（judge-worker.js 載自己的 Pyodide），跑久了畫面不會凍住，也停得下來：停止 = 把 worker 收掉、重開一個。
 // 畫面上這份 Pyodide 只拿來即時量大小（measure）；瀏覽器開不了 worker 時才退回在這裡判定。
-let worker = null, workerReady = false, job = null, pending = null, jobId = 0, editRev = 0;   // editRev：每改一次程式加一，跑完時對不上就不顯示舊結果
+let worker = null, workerReady = false, job = null, pending = null, pendingLoud = 0, jobId = 0, editRev = 0, loud = 0;   // loud：這次執行要不要出聲（2 玩家按的、1 快速體驗打字時自動跑的）   // editRev：每改一次程式加一，跑完時對不上就不顯示舊結果
 const SPIN = '<span class="spin" aria-hidden="true"></span>';
 const WORKER_V = Date.now();   // 重新整理才換新的 worker 檔；按停止重開時用快取
 function startWorker() {
@@ -1312,15 +1338,15 @@ function startWorker() {
     if (!job || e.data.id !== job.id) return;
     const j = job; job = null; clearInterval(j.tick); runIdle();
     finish(j, e.data.out, e.data.err);
-    if (pending) { const p = pending; pending = null; if (p === lv) run(); }
+    if (pending) { const p = pending; pending = null; loud = pendingLoud; pendingLoud = 0; if (p === lv) run(); else loud = 0; }
   };
   worker.onerror = e => { e.preventDefault?.(); workerFailed(); };   // worker 檔或 importScripts 載不到：不會走到 fail 訊息
 }
 function workerFailed() {   // worker 載不起來：之後都在畫面上判定，跑到一半的那次改在畫面上重跑
   worker?.terminate(); worker = null;
   if (!job) return;
-  const j = job; job = null; pending = null; clearInterval(j.tick); runIdle();
-  if (j.L === lv) { if ($('msg').className === 'run') $('msg').textContent = ''; run(); }
+  const j = job; job = null; pending = null; pendingLoud = 0; clearInterval(j.tick); runIdle();
+  if (j.L === lv) { if ($('msg').className === 'run') $('msg').textContent = ''; loud = j.loud; run(); }
 }
 const SHOW_AFTER = 500;   // 跑超過 0.5 秒才出現轉圈和 stop，短的題目畫面不閃
 function runningMsg() {   // 執行中：轉圈加秒數；worker 還在載 Python 時說在載入
@@ -1333,14 +1359,16 @@ function runningMsg() {   // 執行中：轉圈加秒數；worker 還在載 Pyth
 function runIdle() { $('run').textContent = 'run'; $('run').classList.remove('stop'); }
 function stopRun() {   // 停止：收掉 worker（Python 停不下來，只能整個關掉），馬上開一個新的
   if (!job) return;
-  clearInterval(job.tick); job = null; pending = null; worker?.terminate(); startWorker(); runIdle();
+  clearInterval(job.tick); job = null; pending = null; pendingLoud = 0; worker?.terminate(); startWorker(); runIdle();
   $('msg').className = 'bad'; $('msg').textContent = t('stopped');
 }
 const busy = () => !!job?.shown;   // run 鍵已經變成 stop
 function run() {
+  if (lv?.draw?.kind === 'song') song.prime();
   if (!lv || (!judge && !worker)) return;
+  const noisy = loud; loud = 0;   // 這次執行要不要出聲，跟著這次執行走，舊的結果拿不走
   if (job) {   // 已經在跑：剛開始跑的就排在後面；跑超過一秒的是舊程式，直接停掉換新的
-    if (performance.now() - job.t0 < 1000) { pending = lv; return; }
+    if (performance.now() - job.t0 < 1000) { pending = lv; pendingLoud = Math.max(pendingLoud, noisy); return; }
     clearInterval(job.tick); job = null; worker?.terminate(); startWorker();
   }
   const s = slot(), L = lv, level = { id:lv.id, sym:lv.sym, limit:lv.limit ?? STEP_LIMIT, elimit:lv.elimit, image:lv.image, tol:lv.tol, ...(isMulti() ? { cases:lv.cases } : { data:lv.data }) };
@@ -1348,14 +1376,14 @@ function run() {
   const args = [JSON.stringify(level), s.encoder, s.decoder, s.pack, save.opts.lang, given], code = { encoder:s.encoder, decoder:s.decoder, pack:s.pack };   // code：跑的那一份，破紀錄時存成最佳解
   if (!worker) {   // 沒有 worker：在畫面上判定（會凍住）
     $('msg').className = ''; $('msg').textContent = '…';
-    const rev = editRev; setTimeout(() => { let out, err; try { out = judge(...args); } catch (e) { err = String(e.message ?? e); } finish({ L, s, rev, code }, out, err); }, 0);
+    const rev = editRev; setTimeout(() => { let out, err; try { out = judge(...args); } catch (e) { err = String(e.message ?? e); } finish({ L, s, rev, code, loud:noisy }, out, err); }, 0);
     return;
   }
-  job = { id:++jobId, L, s, rev:editRev, code, t0:performance.now() };
+  job = { id:++jobId, L, s, rev:editRev, code, t0:performance.now(), loud:noisy };
   worker.postMessage({ id:job.id, args });
   job.tick = setInterval(runningMsg, 100);
 }
-function finish({ L, s, rev, code }, out, err) {
+function finish({ L, s, rev, code, loud:noisy = 0 }, out, err) {
   const stale = rev !== editRev;   // 跑的時候程式又改了：結果是舊程式的，不蓋掉畫面
   if (stale && L === lv && $('msg').className === 'run') { $('msg').className = ''; $('msg').textContent = ''; }
   const here = L === lv && !stale;
@@ -1374,7 +1402,13 @@ function finish({ L, s, rev, code }, out, err) {
   if (last.case != null && isMulti()) { caseIx = last.case; renderCase(); }
   if (lv.image && last.diff != null && nFrames() > 1) { playFrames(false); frameIx = Math.floor(last.diff / imgValues()); }   // 影片錯了：跳到第一個不同的那一幀
   measureNow(); renderEditor(); renderResult();
-  if (lv.draw) showDraw(last.ok);
+  const onScreen = current === 'game';   // 判完時玩家已經離開題目：紀錄照存，不出聲、不開劇情動畫
+  if (onScreen && noisy && (r.ok || noisy > 1)) {   // 玩家按的才出聲；快速體驗打字時自動跑的，只有過關才出聲
+    const k = r.ok && !lv.free && !lv.holes ? starCount(lv, r.program + r.pack) : 0;
+    Sound.sfx(!r.ok ? (r.diff != null ? 'wrong' : 'error') : k ? 'stars' : 'pass', k);
+    if (r.ok && (lv.free || lv.holes) && !lv.draw && (save.opts.lang === 'en' ? lv.outroEn : lv.outro)) setTimeout(() => Sound.sfx('quindar'), 450);   // 船長要說話了
+  }
+  if (lv.draw && onScreen) showDraw(last.ok);
 }
 
 document.querySelectorAll('.backLevel').forEach(b => b.onclick = () => openChapter(chap));
@@ -1409,7 +1443,7 @@ function codeKeys(c, e, go) {   // 寫程式的框共用：Ctrl/⌘+Enter 執行
     e.preventDefault(); c.selectionStart -= (line.length - 1) % 4 + 1; document.execCommand('delete');
   }
 }
-$('code').addEventListener('keydown', e => codeKeys($('code'), e, run));
+$('code').addEventListener('keydown', e => codeKeys($('code'), e, () => { loud = 2; Sound.sfx('run'); run(); }));
 document.addEventListener('keydown', e => {
   if (e.key === 'Tab' && current === 'game' && !e.shiftKey && !document.querySelector('dialog[open]') && !lv?.holes) { e.preventDefault(); showGuide($('manual').hidden); return; }
   if (e.key !== 'Escape') return;
@@ -1421,7 +1455,7 @@ document.addEventListener('keydown', e => {
   else if (current !== 'title') go('title');
 });
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { showDraw(false); tab = b.dataset.tab; renderEditor(); });
-$('run').onclick = () => busy() ? stopRun() : lv?.holes ? easyRun() : run();   // 跑的時候這顆是停止；快速體驗要先把框裡的程式放進範本
+$('run').onclick = () => { if (busy()) return stopRun(); loud = 2; Sound.sfx('run'); lv?.holes ? easyRun() : run(); };   // 跑的時候這顆是停止；快速體驗要先把框裡的程式放進範本
 // Esc 在題目裡叫出暫停選單；從這裡進設定，返回時回到題目
 let fromGame = false;
 const leave = f => () => { $('pause').close(); f(); };
@@ -1433,6 +1467,12 @@ $('pSettings').onclick = leave(() => { fromGame = true; setBack.textContent = t(
 $('pChapter').onclick = leave(() => openChapter(chap));
 $('pTitle').onclick = leave(() => go('title'));
 setBack.onclick = () => fromGame ? backToGame() : go('title');
+// 聲音：瀏覽器規定玩家點第一下之後才能出聲；每顆按鈕一聲很輕的喀（run 有自己的聲音）
+Sound.init(save.opts);
+for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => Sound.unlock(), true);
+document.addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.id !== 'run' && !b.disabled) Sound.sfx('click'); }, true);
+$('pause').addEventListener('close', () => Sound.muffle(false));
+new MutationObserver(() => Sound.muffle($('pause').open)).observe($('pause'), { attributes:true, attributeFilter:['open'] });
 go('title');
 
 (async () => {
