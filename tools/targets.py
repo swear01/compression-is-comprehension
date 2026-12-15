@@ -1,25 +1,30 @@
-# 第二章結尾的劇情題「任務清單」：地球傳上來新一版的觀測目標清單。不計分，玩家只按執行。
-# 每個目標都有名字，只有一行是空白的：只有天空座標，備註「信天翁號遺留目標，原因不明」（第四章 4-1 對準的就是這裡）。
-# 清單最後是地球加上去的一行：2-1 那十個頻道雜訊的來源方向。它和空白那行幾乎在同一個位置，
-# 畫面不說破，只讓兩個點疊在一起、雜訊那點一直閃：雜訊就是信天翁號，它還在說話。
-# 限電的暗線：木星那行觀測時間 2H，括號裡是原本的 6H。
-# 地球寫好霍夫曼的 decoder（huffman() 函式庫，標準碼），程式裡只留碎片，不解釋演算法。
-# 用法：python3 -I tools/targets.py 用目前的 engine 跑一遍，確認解得出來並印出大小。
-import os, sys, json, heapq
+# 2-24「任務清單」：第二章結尾，不計分。地球傳來第七版觀測清單，玩家只按執行。
+# 木衛二的觀測從六小時縮到兩小時。末行只留天空座標，第四章 4-1 才對準它。
+# 清單下方是通訊艙的收訊紀錄。先播信天翁號失聯前的封包，再聽第一頻道三次帶雜訊的接收。
+# 同一串長短音在沙沙聲裡重複，畫面也逐行留下脈衝。結尾沒有台詞。
+# 用法：python3 -I tools/targets.py 驗證地球寫好的霍夫曼 decoder 和封包。
+import os, sys, json, heapq, runpy
+from pathlib import Path
 
-ROWS = [   # 名字、赤經（時、分）、赤緯、備註；座標是虛構的，只求大致合理（行星、太陽都在黃道附近）
-    ('16 PSYCHE',         13, 52, -10.2, 'DONE'),
-    ('133P',              15,  7, -17.9, 'DONE'),
-    ('JUPITER, EUROPA',   21, 48, -13.6, 'NEXT  2H (WAS 6H)'),
-    ('SUN',                8, 14, +20.3, 'PERIHELION'),
-    ('EARTH',              9, 40, +14.9, 'LOOK BACK'),
-    ('ARROKOTH',          19, 16, -20.6, ''),
-    ('TERMINATION SHOCK', 17, 13, +12.0, ''),
-    ('',                   2, 52,  +4.6, 'ALBATROSS LEGACY TARGET, REASON UNKNOWN'),
-    ('CH1-10 NOISE',       2, 55,  +5.1, 'ACTIVE'),
-]
-def line(n, h, m, d, note): return f'{n:<18}RA {h:02d}h{m:02d}m  DEC {d:+05.1f}  {note}'.rstrip()
-TEXT = 'HONGYAN TARGETS  REV 7\n' + ''.join(line(*r) + '\n' for r in ROWS)
+MULTI = Path(__file__).resolve().parent / 'multi'
+archive = runpy.run_path(str(MULTI / '2-21.py'))['cases']()[0]
+channel = runpy.run_path(str(MULTI / '2-1.py'))['cases']()[0]
+received = runpy.run_path(str(MULTI / '2-17.py'))['cases']()
+alphabet = sorted(set(channel))
+
+def prefix(message):
+    return ''.join(format(alphabet.index(c), '03b') for c in message[:4])
+
+bursts = [prefix(received[i]) for i in (4, 7, 9)]
+assert prefix(channel) == archive[:12] and bursts == [prefix(channel)] * 3
+TEXT = ('鴻雁號  觀測清單  第七版\n'
+        '靈神星  金屬分布  13h52m  −10.2°\n'
+        '133P  塵尾  15h07m  −17.9°\n'
+        '木衛二  冰層裂紋  21h48m  −13.6°  6h → 2h\n'
+        '    02h52m  +04.6°\n'
+        '\n'
+        '信天翁號  失聯前\n' + archive[:12] + '\n'
+        '第一頻道雜訊  接收中  02h55m  +05.1°\n' + '\n'.join(bursts) + '\n')
 SYM = sorted(set(TEXT))
 
 def lengths(text):   # 霍夫曼碼長
@@ -58,8 +63,8 @@ def build():   # 給 make_levels.py：轉成 levels.js 的格式
     return {'id': '2-24', 'name': '任務清單', 'en': 'Target List', 'sym': SYM, 'data': TEXT,
             'stars': [None, None, None], 'challenge': False, 'free': True,
             'draw': {'kind': 'targets',
-                     'zh': '地球傳上來的觀測目標清單，一行一行解出來，每個目標在星圖上亮起；只有一行沒有名字，最後那行雜訊的來源落在它旁邊，一直閃著',
-                     'en': 'The target list from Earth decodes line by line and each target lights up on a star chart; one line has no name, and the last line, the source of the noise, lands right beside it and keeps blinking'},
+                     'zh': '觀測清單末行只有座標。信天翁號失聯前的長短音，在第一頻道的雜訊裡又響了三次。',
+                     'en': 'The last target has only coordinates. The last pulses from Albatross recur three times in the static on channel one.'},
             'dec': DECODER, 'blob': '\n'.join(bits[i:i + 64] for i in range(0, len(bits), 64)),
             'outro': '', 'outroEn': ''}   # 結尾不說話
 
