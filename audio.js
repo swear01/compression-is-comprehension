@@ -96,7 +96,7 @@ const Sound = (() => {
     const p = SONGS[key] ?? SONGS.title, t = now();
     const out = C.createGain(); out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(1, t + 3); out.connect(mBus);
     const lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = p.cut; lp.Q.value = .5; lp.connect(out);
-    const s = { key, p, out, lp, nodes: [], next: t + .1, ci: Math.floor(Math.random() * 4), noteT: t + 2 };
+    const s = { key, p, out, lp, nodes: [], next: t + .1, ci: Math.floor(Math.random() * 4), noteT: t + 2, staticT: t + 8 + Math.random() * 15 };
     // 船內：反應爐的低鳴和維生系統的風扇，從頭到尾都在
     const h1 = C.createOscillator(), h2 = C.createOscillator(), hg = C.createGain(); h1.frequency.value = 55; h2.frequency.value = 110.3;
     hg.gain.value = .045 * p.hum; h1.connect(hg); h2.connect(hg); hg.connect(out); h1.start(); h2.start();
@@ -119,6 +119,8 @@ const Sound = (() => {
     const p = s.p, ahead = now() + .6;
     if (s.next < now()) s.next = now() + .1;   // 分頁在背景時計時器會被放慢：錯過的就跳過，不要回來時一次全響
     if (s.noteT < now()) s.noteT = now() + .1;
+    if (s.staticT < now()) s.staticT = now() + 5;
+    if (s.staticT < ahead) { radiation(s.staticT, s.out); s.staticT += 20 + Math.random() * 40; }   // 每二三十秒到一分鐘，突然一陣輻射雜訊
     while (s.next < ahead) {   // 和弦：一個 12 秒
       const dur = 12;
       if (p.gaps && Math.random() < .35) burst(s.next + 1, { f: 2200, q: 2, d: .006, v: .15, to: s.out });   // 限電：這個和弦沒來，只聽到繼電器
@@ -134,6 +136,25 @@ const Sound = (() => {
         for (let k = 0, m = 1 + Math.floor(Math.random() * 4); k < m; k++) tone(f, t + k * .09, { a: .003, hold: .03, r: .01, v: .01, to: s.out, wet: .6 });
       }
       s.noteT += (60 / p.dens) * (.5 + Math.random());
+    }
+  }
+  // 太空裡的輻射雜訊：安靜了很久，突然一陣。三種輪流：劈啪的靜電、往下滑的哨聲（電漿波的 whistler）、一陣湧上來又退掉的嘶聲
+  function radiation(t, to) {
+    const kind = Math.floor(Math.random() * 3);
+    if (kind === 0) {   // 靜電：一串密密麻麻、大小不一的劈啪
+      const n = 20 + Math.floor(Math.random() * 40), len = .4 + Math.random() * 1.2;
+      for (let i = 0; i < n; i++) burst(t + Math.random() * len, { f: 1500 + Math.random() * 5000, q: .8, d: .001 + Math.random() * .004, v: .02 + Math.random() * .08, to });
+    } else if (kind === 1) {   // 哨聲：從高頻往下滑，帶一點雜訊
+      const o = C.createOscillator(), g = C.createGain(), f0 = 4000 + Math.random() * 3000, d = 1.2 + Math.random() * 1.5;
+      o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(300 + Math.random() * 300, t + d);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.012, t + .1); g.gain.exponentialRampToValueAtTime(1e-4, t + d);
+      o.connect(g); g.connect(to); send(g, .7); o.start(t); o.stop(t + d + .05);
+      burst(t, { f: f0 * .7, q: 1, d: .3, v: .015, to });
+    } else {   // 嘶聲：一陣雜訊湧上來，抖幾下，又退掉
+      const n = noise(), b = C.createBiquadFilter(), g = C.createGain(), d = 1.5 + Math.random() * 2.5;
+      b.type = 'bandpass'; b.frequency.setValueAtTime(800 + Math.random() * 2000, t); b.frequency.linearRampToValueAtTime(400 + Math.random() * 3000, t + d); b.Q.value = .6;
+      g.gain.setValueAtTime(0, t); for (let k = 1; k <= 8; k++) g.gain.linearRampToValueAtTime(.05 * Math.sin(Math.PI * k / 9) * (.4 + Math.random() * .6), t + d * k / 9); g.gain.linearRampToValueAtTime(0, t + d);
+      n.connect(b); b.connect(g); g.connect(to); n.start(t, Math.random()); n.stop(t + d + .05);
     }
   }
   function stopSong(s, fade = 1.5) {
