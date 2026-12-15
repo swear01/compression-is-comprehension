@@ -323,7 +323,10 @@ def parse_tol(tol):
     raise ValueError(f'bad tol: {tol!r}')
 
 
-def img_size(spec): return spec['w'] * spec['h'] * FORMATS[spec['fmt']]
+def img_size(spec): return spec['w'] * spec['h'] * FORMATS[spec['fmt']] * spec.get('frames', 1)   # 影片題（第四章）：frames 幀，一幀接一幀
+def frame_size(spec): return spec['w'] * spec['h'] * FORMATS[spec['fmt']]
+def split_frames(c, spec):   # 影片題給 encoder 的 img 是每一幀一個 list：img[t]
+    n = frame_size(spec); return [list(c[k:k + n]) for k in range(0, len(c), n)]
 def pack_target(raw): return base64.b64encode(zlib.compress(bytes(raw), 9)).decode('ascii')
 def load_target(s): return zlib.decompress(base64.b64decode(s))
 
@@ -386,7 +389,9 @@ def tol_msg(tol, se, mx, n):
 
 def _diff_img(out, data, spec):
     i = next((k for k, (a, b) in enumerate(zip(out, data)) if a != b), 0)
-    s = FORMATS[spec['fmt']]; px = i // s
+    s = FORMATS[spec['fmt']]; px = i // s; n = spec['w'] * spec['h']; t, px = divmod(px, n)
+    if spec.get('frames', 1) > 1:
+        return i, tr(f'第 {t} 幀開始不同（x={px % spec["w"]}, y={px // spec["w"]}）', f'Differs from frame {t} (x={px % spec["w"]}, y={px // spec["w"]})')
     return i, tr(f'第 {i + 1} 個值開始不同（x={px % spec["w"]}, y={px // spec["w"]}）', f'Differs from value {i + 1} (x={px % spec["w"]}, y={px // spec["w"]})')
 
 
@@ -429,7 +434,7 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh'):
     try:
         stage = 'encoder'
         if encoder_src.strip():
-            ein = [list(c) for c in cases] if spec else cases
+            ein = [(split_frames(c, spec) if spec.get('frames', 1) > 1 else list(c)) for c in cases] if spec else cases
             prog, shared, per, r['esteps'] = run_encoder(encoder_src, ein if multi else ein[0], program_src, multi, 'img' if spec else 'data', elimit)
             r['elimit'] = elimit
             if prog != program_src: r['generated'] = program_src = prog
@@ -450,8 +455,9 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh'):
                     show = bytes(min(255, max(0, x)) for x in flat[:len(data)]).ljust(len(data), b'\0')
                     r['outputs'].append(base64.b64encode(show).decode('ascii'))
                     if len(flat) != len(data):
-                        raise GameError(tr(f'img 有 {"超過 " if len(flat) > len(data) else ""}{len(flat)} 個值，要 {len(data)} 個（{spec["w"]}×{spec["h"]}，{spec["fmt"]}）',
-                                           f'img has {"more than " if len(flat) > len(data) else ""}{len(flat)} values, needs {len(data)} ({spec["w"]}×{spec["h"]}, {spec["fmt"]})'))
+                        fr = spec.get('frames', 1); fz, fe = (f'，{fr} 幀', f', {fr} frames') if fr > 1 else ('', '')
+                        raise GameError(tr(f'img 有 {"超過 " if len(flat) > len(data) else ""}{len(flat)} 個值，要 {len(data)} 個（{spec["w"]}×{spec["h"]}，{spec["fmt"]}{fz}）',
+                                           f'img has {"more than " if len(flat) > len(data) else ""}{len(flat)} values, needs {len(data)} ({spec["w"]}×{spec["h"]}, {spec["fmt"]}{fe})'))
                     bad = next((x for x in flat if not 0 <= x <= 255), None)
                     if bad is not None: raise GameError(tr(f'img 的值要在 0–255，有一個是 {bad}', f'img values must be 0–255, found {bad}'))
             except GameError as e:

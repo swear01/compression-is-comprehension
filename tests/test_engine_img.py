@@ -167,4 +167,29 @@ class Judge(unittest.TestCase):
         r = run(L, "data = 'ABBB'"); self.assertFalse(r['ok']); self.assertEqual(r['diff'], 2)
 
 
+class Video(unittest.TestCase):   # 第四章：image 多了 frames，目標是所有幀攤平接起來
+    def lv(self, frames, tol=0, **kw):
+        return json.dumps({'image': {'w': 2, 'h': 2, 'fmt': 'gray', 'frames': len(frames)}, 'tol': tol, 'data': pack_target([v for f in frames for v in f]), **kw})
+
+    def test_frames_as_list_of_frames(self):
+        L = self.lv([[1, 2, 3, 4], [1, 2, 3, 5]])
+        r = run(L, 'a = [1, 2, 3, 4]\nb = a + []\nb[3] = 5\nimg = [a, b]'); self.assertTrue(r['ok'], r)
+        r = run(L, 'img = [1, 2, 3, 4, 1, 2, 3, 5]'); self.assertTrue(r['ok'], r)   # 攤平的也可以
+
+    def test_wrong_frame_reports_frame(self):
+        r = run(self.lv([[0] * 4, [0] * 4, [0] * 4]), 'img = [[0] * 4, [0] * 4, [0, 0, 7, 0]]')
+        self.assertFalse(r['ok']); self.assertEqual(r['diff'], 10); self.assertIn('frame 2', r['error']); self.assertIn('x=0, y=1', r['error'])
+
+    def test_length_counts_frames(self):
+        r = run(self.lv([[0] * 4, [0] * 4]), 'img = [0] * 4'); self.assertFalse(r['ok']); self.assertIn('needs 8', r['error']); self.assertIn('2 frames', r['error'])
+
+    def test_encoder_gets_frames(self):
+        r = run(self.lv([[1, 2, 3, 4], [5, 6, 7, 8]]), 'img = pack', 'pack = img[1] + img[0]\nprogram = program\npack = img[0] + img[1]')
+        self.assertTrue(r['ok'], r)
+
+    def test_psnr_over_all_frames(self):
+        r = run(self.lv([[100] * 4, [100] * 4], tol=30), 'img = [[100] * 4, [100, 100, 100, 110]]')
+        self.assertTrue(r['ok']); self.assertAlmostEqual(r['psnr'][0], 10 * math.log10(255 ** 2 * 8 / 100))
+
+
 if __name__ == '__main__': unittest.main()

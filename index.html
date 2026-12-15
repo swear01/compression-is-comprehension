@@ -137,6 +137,12 @@ textarea[readonly] { color:var(--dim); }
 .sq .mark { position:absolute; border:1px solid var(--gold); outline:1px solid var(--bg); pointer-events:none; min-width:3px; min-height:3px; }
 #imgInfo { padding:calc(6 * var(--u)) calc(10 * var(--u)); min-height:calc(48 * var(--u)); color:var(--dim); font-variant-numeric:tabular-nums; white-space:pre; overflow:hidden; }
 #imgInfo b { color:var(--gold); font-weight:normal; }
+/* 影片題（第四章）：幀的滑桿和播放鍵，三格一起換幀 */
+#frameNav { display:flex; align-items:center; gap:calc(8 * var(--u)); padding:calc(6 * var(--u)) calc(10 * var(--u)); border-bottom:1px solid var(--line); }
+#frameNav[hidden] { display:none; }
+#frameNav input { flex:1; min-width:0; accent-color:var(--gold); }
+#frameNav button { color:var(--gold); letter-spacing:0; padding:0 calc(4 * var(--u)); }
+#frameLabel { color:var(--dim); font-variant-numeric:tabular-nums; white-space:pre; }
 #toc { overflow:auto; border-right:1px solid var(--line); padding:calc(8 * var(--u)) 0; display:flex; flex-direction:column; }
 #toc button { text-align:left; letter-spacing:0; color:var(--dim); padding:calc(7 * var(--u)) calc(14 * var(--u)); }
 #toc button[aria-current=true] { color:var(--fg); }
@@ -252,6 +258,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
     <div id="caseNav" hidden></div>
     <pre id="target" class="dim"></pre>
     <div id="imgView" hidden>
+      <div id="frameNav" hidden><button id="framePlay" aria-label="play">▶</button><input type="range" id="frameSlider" min="0" max="0" value="0" aria-label="frame"><span id="frameLabel"></span></div>
       <div class="imgcell"><span class="label">target</span><div class="imgbox"><div class="sq"><canvas id="imgT"></canvas><i class="mark" hidden></i></div></div></div>
       <div class="imgcell"><span class="label">output</span><div class="imgbox"><div class="sq"><canvas id="imgO"></canvas><i class="mark" hidden></i></div></div></div>
       <div class="imgcell"><span class="label">difference</span><div class="imgbox"><div class="sq"><canvas id="imgD"></canvas><i class="mark" hidden></i></div></div></div>
@@ -322,7 +329,10 @@ const CHAPTERS = [
     intro:'海王星外。\n太陽只剩一個亮點。\n\n離地球四十億公里\n頻寬每秒 100 bits\n\n船上的望遠鏡開始拍照。\n一張圖是一堆數字，\n看懂圖的人，能少送很多。',
     en:{ num:'Chapter 3', name:'The Telescope',
       intro:'Beyond Neptune.\nThe Sun is a single bright point.\n\n4 billion km from Earth\n100 bits a second\n\nThe ship\'s telescope starts taking pictures.\nA picture is just a pile of numbers;\nthose who understand it send far fewer.' } },
-  { id:'4', num:'第四章', name:'影片', soon:true, en:{ num:'Chapter 4', name:'Video' } },
+  { id:'4', num:'第四章', name:'錄影', need:{ cleared:32 },   // 開場白是暫定的，劇情定了再換
+    intro:'望遠鏡開始錄影。\n\n一段影片是一疊圖，\n下一張和上一張幾乎一樣。\n\n只送不一樣的地方。',
+    en:{ num:'Chapter 4', name:'Recordings',
+      intro:'The telescope starts recording.\n\nA video is a stack of pictures,\neach almost the same as the last.\n\nSend only what changed.' } },
   { id:'5', num:'第五章', name:'船上的聲音', soon:true, en:{ num:'Chapter 5', name:'Sounds of the Ship' } },
 ];
 // 快速體驗：從標題畫面進，章節全部開放，每題開的是「核心那幾行自己寫」的版本（easy.js）；星數和正式的分開算
@@ -463,6 +473,7 @@ const SCREENS = ['title', 'chapters', 'chapter', 'settings', 'about', 'guide', '
 let current = 'title';
 function go(id) {
   current = id; SCREENS.forEach(k => $(k).hidden = k !== id);
+  if (id !== 'game' && playTimer) playFrames(false);   // 影片題的播放不在背景跑
   if (id === 'title') anim.start(); else anim.stop();
   if (id === 'chapters') renderChapters();
   if (id === 'settings') renderSettings();
@@ -640,7 +651,7 @@ $('wipeYes').onclick = () => {
 applyOpts(); applyLang();
 
 // ---------- 關卡 ----------
-let lv = null, tab = 'decoder', judge = null, measure = null, live = null, last = null, caseIx = 0;
+let lv = null, tab = 'decoder', judge = null, measure = null, live = null, last = null, caseIx = 0, frameIx = 0, playTimer = null;
 const isMulti = () => !!lv.cases;
 const STEP_LIMIT = 5_000_000;   // 和 engine.py 一樣：decode 全部筆數的合計；題目可以用 limit 另訂
 const caseData = k => isMulti() ? lv.cases[k] : lv.data;
@@ -655,8 +666,9 @@ const slot = () => {   // 有的題目先給好 encoder
 };
 const symBits = () => Math.max(1, Math.ceil(Math.log2(lv.sym.length)));
 const IMG_SPP = { rgb332:1, gray:1, rgb24:3 };   // 每個像素幾個值，和 engine.py 的 FORMATS 一樣；一個值 8 bits
-const imgValues = () => lv.image.w * lv.image.h * IMG_SPP[lv.image.fmt];
-const rawBits = () => lv.image ? 8 * imgValues() * (isMulti() ? lv.cases.length : 1) : (isMulti() ? lv.cases.reduce((s, d) => s + d.length, 0) : lv.data.length) * symBits();
+const imgValues = () => lv.image.w * lv.image.h * IMG_SPP[lv.image.fmt];   // 一幀
+const nFrames = () => lv?.image?.frames ?? 1;   // 影片題（第四章）：所有幀攤平接起來，一幀接一幀
+const rawBits = () => lv.image ? 8 * imgValues() * nFrames() * (isMulti() ? lv.cases.length : 1) : (isMulti() ? lv.cases.reduce((s, d) => s + d.length, 0) : lv.data.length) * symBits();
 const encLimit = () => Math.max(lv.elimit ?? STEP_LIMIT * 4, lv.limit ?? STEP_LIMIT);   // encoder 的上限跟著每一題走，不低於 decoder 的
 const tolText = () => { const t = lv.tol; return !t ? 'lossless' : typeof t === 'string' ? t.replace('maxerr:', 'maxerr ≤ ').replace('psnr:', 'psnr ≥ ') : `psnr ≥ ${t}`; };
 const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -664,7 +676,7 @@ const inflate = async s => new Uint8Array(await new Response(new Blob([b64bytes(
 const loadPixels = async L => Array.isArray(L.px) ? L.px : await (L.pxp ??= Promise.all((L.cases ?? [L.data]).map(inflate)).then(a => L.px = a));   // 解一次就留著；再進同一題、或還在解的時候進來都拿得到
 
 function openLevel(L) {
-  clearTimeout(easyTimer); lv = L; last = null; live = null; tab = 'decoder'; caseIx = 0;
+  clearTimeout(easyTimer); lv = L; last = null; live = null; tab = 'decoder'; caseIx = 0; frameIx = 0; playFrames(false);
   showDraw(false); $('game').classList.toggle('story', !!L.draw); $('game').classList.toggle('image', !!L.image);
   document.querySelector('[data-ltab=symbols]').textContent = L.image ? 'format' : 'symbols';
   if (L.image) loadPixels(L).then(() => { if (lv === L) drawImages(); }, e => { $('msg').className = 'bad'; $('msg').textContent = String(e.message ?? e); });
@@ -743,7 +755,8 @@ function symRanges(sym) {   // 連續的一段寫成 A–Z，順序照編號
 function renderSym() {   // 題目免費給的符號表：總數和範圍；圖片題給尺寸、格式、容許值
   if (lv.image) {
     const f = { rgb332:'RGB332 · 8 bits / pixel · R3 G3 B2', gray:'gray · 8 bits / pixel', rgb24:'RGB · 24 bits / pixel · R,G,B,R,G,B…' }[lv.image.fmt];
-    $('symList').textContent = `${lv.image.w} × ${lv.image.h}\n${f}\n${imgValues()} values, ${t('imgOrder')}\n\ntolerance: ${tolText()}\nreads: pack   leaves: img`; return;
+    const fr = nFrames() > 1 ? `${nFrames()} frames: img[t] is frame t\n${imgValues()} values a frame, ${t('imgOrder')}` : `${imgValues()} values, ${t('imgOrder')}`;
+    $('symList').textContent = `${lv.image.w} × ${lv.image.h}\n${f}\n${fr}\n\ntolerance: ${tolText()}\nreads: pack   leaves: img`; return;
   }
   $('symList').innerHTML = `<b>${lv.sym.length}</b> ${t('symbols')}\n\n`;
   $('symList').append(symRanges(lv.sym));
@@ -875,29 +888,38 @@ const HEAT = e => { const t = Math.min(1, Math.sqrt(e / 64));   // 0 是暗底�
 const outBytes = k => { const b = last?.outputs?.[k]; if (!b) return null; last.ob ??= []; return last.ob[k] ??= b64bytes(b); };   // 輸出（base64）只解一次
 function drawImages() {
   const spec = lv?.image, px = lv?.px; if (!spec || !Array.isArray(px)) return;
-  const tgt = px[caseIx], out = outBytes(caseIx);
-  paint('imgT', spec, i => rgbAt(tgt, i, spec.fmt));
-  paint('imgO', spec, i => out ? rgbAt(out, i, spec.fmt) : [20, 19, 15]);
+  const tgt = px[caseIx], out = outBytes(caseIx), T = nFrames(), o = frameIx * spec.w * spec.h;   // o：這一幀的第一個像素
+  $('frameNav').hidden = T < 2; $('frameSlider').max = T - 1; $('frameSlider').value = frameIx;
+  $('frameLabel').textContent = `frame ${String(frameIx).padStart(String(T - 1).length)} / ${T - 1}`;
+  paint('imgT', spec, i => rgbAt(tgt, o + i, spec.fmt));
+  paint('imgO', spec, i => out ? rgbAt(out, o + i, spec.fmt) : [20, 19, 15]);
   paint('imgD', spec, i => {
     if (!out) return [20, 19, 15];
-    const p = rgbAt(tgt, i, spec.fmt), q = rgbAt(out, i, spec.fmt); return HEAT(Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2])));
+    const p = rgbAt(tgt, o + i, spec.fmt), q = rgbAt(out, o + i, spec.fmt); return HEAT(Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1]), Math.abs(p[2] - q[2])));
   });
   showPixel(null);
 }
 function showPixel(at) {   // at = [x, y] 或 null（滑鼠離開）
   const spec = lv.image, info = $('imgInfo'), px = lv.px?.[caseIx];
   document.querySelectorAll('#imgView .mark').forEach(m => { m.hidden = !at; if (at) Object.assign(m.style, { left:`${100 * at[0] / spec.w}%`, top:`${100 * at[1] / spec.h}%`, width:`${100 / spec.w}%`, height:`${100 / spec.h}%` }); });
-  if (!at || !px) { info.textContent = `${spec.w}×${spec.h}  ${spec.fmt}  ${tolText()}`; return; }
-  const i = at[1] * spec.w + at[0], s = IMG_SPP[spec.fmt], out = outBytes(caseIx);
+  if (!at || !px) { info.textContent = `${spec.w}×${spec.h}${nFrames() > 1 ? ` ×${nFrames()}` : ''}  ${spec.fmt}  ${tolText()}`; return; }
+  const i = (frameIx * spec.h + at[1]) * spec.w + at[0], s = IMG_SPP[spec.fmt], out = outBytes(caseIx);
   const vals = (b, k) => b ? [...b.slice(k * s, k * s + s)] : null, tv = vals(px, i), ov = vals(out, i);
   const f = v => v ? v.join(' ') : '—', d = tv && ov ? tv.map((x, k) => ov[k] - x) : null;
-  info.innerHTML = `x ${at[0]}  y ${at[1]}\n<b>target</b> ${f(tv)}\n<b>output</b> ${f(ov)}${d ? `   Δ ${d.join(' ')}` : ''}`;
+  info.innerHTML = `${nFrames() > 1 ? `t ${frameIx}  ` : ''}x ${at[0]}  y ${at[1]}\n<b>target</b> ${f(tv)}\n<b>output</b> ${f(ov)}${d ? `   Δ ${d.join(' ')}` : ''}`;
 }
 for (const id of ['imgT', 'imgO', 'imgD']) {
   const cv = $(id);
   cv.onpointermove = e => { const r = cv.getBoundingClientRect(), sp = lv?.image; if (!sp) return; showPixel([Math.max(0, Math.min(sp.w - 1, Math.floor((e.clientX - r.left) / r.width * sp.w))), Math.max(0, Math.min(sp.h - 1, Math.floor((e.clientY - r.top) / r.height * sp.h)))]); };   // 邊緣的小數誤差會算出 -1
   cv.onpointerleave = () => lv?.image && showPixel(null);
 }
+function setFrame(k) { frameIx = (k + nFrames()) % nFrames(); drawImages(); }
+function playFrames(on) {   // 播放：一秒 6 幀，循環；換題、拖滑桿就停
+  clearInterval(playTimer); playTimer = on ? setInterval(() => lv?.image ? setFrame(frameIx + 1) : playFrames(false), 1000 / 6) : null;
+  $('framePlay').textContent = on ? '❚❚' : '▶'; $('framePlay').setAttribute('aria-label', on ? 'pause' : 'play');
+}
+$('frameSlider').oninput = e => { playFrames(false); setFrame(+e.target.value); };
+$('framePlay').onclick = () => playFrames(!playTimer);
 function renderOutput() {
   if (lv.image) { drawImages(); return; }
   const d = caseData(caseIx), out = last?.outputs?.[caseIx], el = $('target');
