@@ -793,7 +793,8 @@ for (const k of ['music', 'sfx']) {
 }
 $('wipe').onclick = () => { $('wipeWord').value = ''; $('wipeWord').placeholder = t('wipeWord'); $('wipeYes').disabled = true; $('wipeDlg').showModal(); $('wipeWord').focus(); };
 $('wipeWord').oninput = () => $('wipeYes').disabled = $('wipeWord').value.trim().toUpperCase() !== t('wipeWord');   // 要打字確認，不會手滑
-$('wipeWord').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (!$('wipeYes').disabled) $('wipeYes').click(); } };   // 擋掉預設，不然焦點回到「清除」鈕又被這個 Enter 按一次
+$('wipeWord').onkeydown = e => { if (e.isComposing || e.keyCode === 229) return;   // 注音、拼音選字按的 Enter 不算確認
+  if (e.key === 'Enter') { e.preventDefault(); if (!$('wipeYes').disabled) $('wipeYes').click(); } };   // 擋掉預設，不然焦點回到「清除」鈕又被這個 Enter 按一次
 $('wipeCancel').onclick = () => $('wipeDlg').close();
 $('wipeYes').onclick = () => {
   if ($('wipeYes').disabled) return;
