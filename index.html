@@ -49,9 +49,8 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 .block .lock { width:calc(12 * var(--u)); height:calc(14 * var(--u)); fill:none; stroke:currentColor; stroke-width:1.4; vertical-align:-2px; margin-right:calc(10 * var(--u)); }
 .list li button:disabled { color:var(--line); }
 .list li button .lock { width:calc(12 * var(--u)); height:calc(14 * var(--u)); fill:none; stroke:var(--dim); stroke-width:1.4; }
-.pips { display:inline-flex; gap:calc(5 * var(--u)); vertical-align:middle; }
-.pips i { width:calc(10 * var(--u)); height:calc(10 * var(--u)); border:1px solid var(--dim); }
-.pips i.on { background:var(--gold); border-color:var(--gold); }
+.block .gate { font-variant-numeric:tabular-nums; }
+.block .gate .lock { width:calc(16 * var(--u)); height:calc(19 * var(--u)); vertical-align:-4px; margin-right:calc(8 * var(--u)); }
 
 /* 一章的題目列表 */
 .chap { display:grid; grid-template-columns:minmax(calc(220 * var(--u)), 1fr) 2fr; gap:calc(48 * var(--u)); }
@@ -538,11 +537,12 @@ function gateOf(ch) {   // 還沒開放時回傳 [要幾個 ✓, 現在有幾個
   const have = progress().cleared;
   return have >= g.cleared ? null : [g.cleared, have];
 }
-// 鎖住的章節：一把鎖加一排格子，每過一題亮一格；文字留給讀螢幕的人
+// 鎖住的章節：鎖身裡疊一個 ✓（門檻算的就是 ✓），後面寫「現在 / 要幾個」
 const OPEN = 2;   // 每一章一開始開幾題
 const LOCK = '<svg class="lock" viewBox="0 0 12 14" aria-hidden="true"><path d="M3 6V4a3 3 0 0 1 6 0v2"/><rect x="1.5" y="6" width="9" height="7"/></svg>';
-const gateHTML = ([n, have]) => `${LOCK}<span class="pips" role="img" aria-label="${t('needCh').replace('{n}', n).replace('{have}', have)}">`
-  + Array.from({ length: n }, (_, i) => `<i${i < have ? ' class="on"' : ''}></i>`).join('') + '</span>';
+const LOCK_CHECK = '<svg class="lock" viewBox="0 0 12 14" aria-hidden="true"><path d="M3 6V4a3 3 0 0 1 6 0v2"/><rect x="1.5" y="6" width="9" height="7"/><path d="M3.9 9.6l1.5 1.5 2.8-3"/></svg>';
+const gateHTML = ([n, have]) => `<span class="gate" role="img" aria-label="${t('needCh').replace('{n}', n).replace('{have}', have)}">`
+  + `${LOCK_CHECK}<span aria-hidden="true">${have} / ${n}</span></span>`;
 function renderChapters() {
   const grid = $('chapterGrid'); grid.innerHTML = ''; let got = 0, all = 0;
   const h = $('chapters').querySelector('h2'); h.dataset.i = quickMode ? 'quick' : godMode ? 'god' : 'chapters'; h.textContent = t(h.dataset.i);
