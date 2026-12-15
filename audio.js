@@ -1,0 +1,216 @@
+// 聲音：全部由程式即時合成，沒有音檔。
+// 原則：太空是空的，聲音也大多是空的。背景只有船內的低鳴和很少的音；越遠（頻寬越小、陽光越少）音越少、越暗。
+// 音效是「通訊」：送出、收到、對不上。失敗音短、低、軟，這個遊戲會一直失敗。
+// 對外：Sound.init(opts)、Sound.unlock()、Sound.music(key)、Sound.duck(on)、Sound.muffle(on)、Sound.sfx(name, arg)、
+//       Sound.setVolume()、Sound.fourier.start/set/end/stop、Sound.beacon.start/stop
+const Sound = (() => {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  let C = null, opts = { music:.7, sfx:.7 }, master, mBus, sBus, duckG, muffleF, rev, noiseBuf, want = null, song = null;
+  const NOTE = n => 440 * 2 ** ((n - 69) / 12);
+  const now = () => C.currentTime;
+
+  function build() {
+    C = new AC();
+    const comp = C.createDynamicsCompressor();   // 整體壓一點，音量一致
+    comp.threshold.value = -18; comp.ratio.value = 3; comp.attack.value = .005; comp.release.value = .25;
+    const lim = C.createDynamicsCompressor();    // 最後的限幅，不會爆音
+    lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .08;
+    master = C.createGain(); master.gain.value = .8;
+    master.connect(comp); comp.connect(lim); lim.connect(C.destination);
+    mBus = C.createGain(); sBus = C.createGain(); duckG = C.createGain();
+    muffleF = C.createBiquadFilter(); muffleF.type = 'lowpass'; muffleF.frequency.value = 20000;
+    mBus.connect(duckG); duckG.connect(muffleF); muffleF.connect(master); sBus.connect(master);
+    rev = C.createConvolver();   // 殘響：自己生成的衰減雜訊，3 秒
+    const len = C.sampleRate * 3, ir = C.createBuffer(2, len, C.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3; }
+    rev.buffer = ir; const rg = C.createGain(); rg.gain.value = .45; rev.connect(rg); rg.connect(master);
+    setVolume();
+  }
+  function setVolume() {
+    if (!C) return;
+    mBus.gain.setTargetAtTime(opts.music ** 2, now(), .05);   // 平方：滑到一半聽起來是一半
+    sBus.gain.setTargetAtTime(opts.sfx ** 2, now(), .05);
+  }
+  function noise() {
+    if (!noiseBuf) { noiseBuf = C.createBuffer(1, C.sampleRate * 2, C.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+    const s = C.createBufferSource(); s.buffer = noiseBuf; s.loop = true; return s;
+  }
+  function env(g, t, a, peak, hold, r) {
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + a);
+    g.gain.setValueAtTime(peak, t + a + hold); g.gain.exponentialRampToValueAtTime(1e-4, t + a + hold + r);
+  }
+  function send(g, wet) { if (wet) { const w = C.createGain(); w.gain.value = wet; g.connect(w); w.connect(rev); } }
+  function tone(f, t, { type = 'sine', a = .005, hold = 0, r = .2, v = .3, to = sBus, wet = 0 } = {}) {
+    const o = C.createOscillator(), g = C.createGain(); o.type = type; o.frequency.value = f;
+    env(g, t, a, v, hold, r); o.connect(g); g.connect(to); send(g, wet);
+    o.start(t); o.stop(t + a + hold + r + .05);
+  }
+  function burst(t, { f = 3000, q = 1, d = .01, v = .3, to = sBus, type = 'bandpass' } = {}) {
+    const s = noise(), b = C.createBiquadFilter(), g = C.createGain(); b.type = type; b.frequency.value = f; b.Q.value = q;
+    env(g, t, .001, v, d, d * 2 + .01); s.connect(b); b.connect(g); g.connect(to);
+    s.start(t, Math.random()); s.stop(t + d * 3 + .05);
+  }
+  function bell(f, t, v = .16, wet = .5, to = sBus) {
+    tone(f, t, { r: 1.6, v, wet, to }); tone(f * 2.76, t, { r: .5, v: v * .25, wet, to }); tone(f * 5.4, t, { r: .2, v: v * .08, wet, to });
+  }
+  function chord(t, notes, dur, v, to = sBus) {
+    for (const n of notes) {
+      const o = C.createOscillator(), o2 = C.createOscillator(), f = C.createBiquadFilter(), g = C.createGain();
+      o.type = o2.type = 'sawtooth'; o.frequency.value = NOTE(n); o2.frequency.value = NOTE(n) * 1.004;
+      f.type = 'lowpass'; f.frequency.value = 1300;
+      env(g, t, dur * .3, v, dur * .2, dur * .5); o.connect(f); o2.connect(f); f.connect(g); g.connect(to); send(g, .6);
+      o.start(t); o2.start(t); o.stop(t + dur + .1); o2.stop(t + dur + .1);
+    }
+  }
+
+  // ---------- 音效 ----------
+  const SFX = {
+    click: t => burst(t, { f: 4200, q: 3, d: .003, v: .25 }),
+    run: t => { burst(t, { f: 2500, q: 2, d: .006, v: .4 }); tone(1180, t + .012, { a: .004, hold: .06, r: .05, v: .06 }); },   // 繼電器加一聲短的載波：按下發送
+    pass: t => { tone(NOTE(81), t, { type: 'triangle', r: .25, v: .14, wet: .3 }); tone(NOTE(88), t + .11, { type: 'triangle', r: .6, v: .16, wet: .4 }); },   // 對方回了「收到」
+    stars: (t, n) => { const ns = [76, 81, 88]; for (let i = 0; i < n; i++) bell(NOTE(ns[i]), t + i * .22, .15); if (n === 3) chord(t + .7, [64, 69, 76, 83], 2, .04); },
+    wrong: t => { tone(208, t, { a: .008, hold: .04, r: .12, v: .2 }); tone(185, t + .13, { a: .008, hold: .04, r: .12, v: .2 }); },   // 訊號沒對上
+    error: t => burst(t, { f: 700, q: .7, d: .08, v: .3, type: 'lowpass' }),   // 悶悶的雜訊
+    quindar: t => tone(2525, t, { a: .005, hold: .24, r: .01, v: .035 }),   // 阿波羅任務的通話音：船長要說話了
+    unlock: t => { [0, .32, .64].forEach(d => tone(1250, t + d, { a: .005, hold: .12, r: .02, v: .035 })); chord(t + .9, [62, 69, 74, 76], 2.5, .04); },
+  };
+  function sfx(name, arg) {
+    if (!C || C.state !== 'running' || !opts.sfx || !SFX[name]) return;
+    try { SFX[name](now() + .01, arg); } catch {}
+  }
+
+  // ---------- 背景音樂 ----------
+  // 同一組和聲（D 大調的四個和弦），每章只換：音符密度（跟頻寬）、亮度（跟陽光）、船內低鳴的大小
+  const CHORDS = [[50, 57, 64, 69], [47, 54, 61, 66], [43, 50, 57, 66], [45, 52, 57, 64]];
+  const PENTA = [62, 64, 66, 69, 71, 74, 76, 78, 81, 83];
+  const SONGS = {
+    title: { dens: 4, cut: 800, hum: .5, pad: .7, blips: 1 },   // 深夜的通訊室，遠處零星的嗶聲
+    '0': { dens: 12, cut: 2000, hum: .15, pad: 1 },              // 地上：最暖、最亮
+    '1': { dens: 8, cut: 1500, hum: .3, pad: .9 },
+    '2': { dens: 6, cut: 1100, hum: .4, pad: .8, gaps: 1, hiss: 1 },   // 限電：和聲時有時斷，底下有雜訊
+    '3': { dens: 4, cut: 800, hum: .5, pad: .6 },
+    '4': { dens: 3, cut: 650, hum: .6, pad: .5 },
+    '5': { dens: 2, cut: 550, hum: .7, pad: .4 },
+  };
+  function startSong(key) {
+    const p = SONGS[key] ?? SONGS.title, t = now();
+    const out = C.createGain(); out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(1, t + 3); out.connect(mBus);
+    const lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = p.cut; lp.Q.value = .5; lp.connect(out);
+    const s = { key, p, out, lp, nodes: [], next: t + .1, ci: Math.floor(Math.random() * 4), noteT: t + 2 };
+    // 船內：反應爐的低鳴和維生系統的風扇，從頭到尾都在
+    const h1 = C.createOscillator(), h2 = C.createOscillator(), hg = C.createGain(); h1.frequency.value = 55; h2.frequency.value = 110.3;
+    hg.gain.value = .045 * p.hum; h1.connect(hg); h2.connect(hg); hg.connect(out); h1.start(); h2.start();
+    const fan = noise(), fb = C.createBiquadFilter(), fg = C.createGain(); fb.type = 'lowpass'; fb.frequency.value = 380; fg.gain.value = .05 * p.hum;
+    fan.connect(fb); fb.connect(fg); fg.connect(out); fan.start();
+    s.nodes.push(h1, h2, fan);
+    if (p.hiss) { const hs = noise(), hb = C.createBiquadFilter(), hgg = C.createGain(); hb.type = 'highpass'; hb.frequency.value = 3000; hgg.gain.value = .01; hs.connect(hb); hb.connect(hgg); hgg.connect(out); hs.start(); s.nodes.push(hs); }
+    s.timer = setInterval(() => tick(s), 200); tick(s);
+    return s;
+  }
+  function pad(s, t, notes, dur) {
+    notes.forEach((n, i) => {
+      const o = C.createOscillator(), g = C.createGain(); o.type = i ? 'sawtooth' : 'triangle'; o.frequency.value = NOTE(n); o.detune.value = (Math.random() - .5) * 12;
+      const v = (i ? .018 : .045) * s.p.pad;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + dur * .4); g.gain.linearRampToValueAtTime(v * .8, t + dur * .75); g.gain.linearRampToValueAtTime(0, t + dur * 1.15);
+      o.connect(g); g.connect(s.lp); send(g, .5); o.start(t); o.stop(t + dur * 1.2);
+    });
+  }
+  function tick(s) {
+    const p = s.p, ahead = now() + .6;
+    while (s.next < ahead) {   // 和弦：一個 12 秒
+      const dur = 12;
+      if (p.gaps && Math.random() < .35) burst(s.next + 1, { f: 2200, q: 2, d: .006, v: .15, to: s.out });   // 限電：這個和弦沒來，只聽到繼電器
+      else pad(s, s.next, CHORDS[s.ci % 4], dur);
+      s.next += dur; s.ci++;
+    }
+    while (s.noteT < ahead) {   // 零星的音：密度跟著頻寬
+      const n = PENTA[Math.floor(Math.random() * PENTA.length)] + (Math.random() < .25 ? 12 : 0);
+      const o = C.createOscillator(), g = C.createGain(); o.frequency.value = NOTE(n);
+      env(g, s.noteT, .01, .04, 0, 3 + 6 / p.dens); o.connect(g); g.connect(s.lp); send(g, .8); o.start(s.noteT); o.stop(s.noteT + 10);
+      if (p.blips && Math.random() < .5) {   // 標題：遠處零星的通訊嗶聲
+        const t = s.noteT + 2 + Math.random() * 4, f = 900 + Math.floor(Math.random() * 6) * 150;
+        for (let k = 0, m = 1 + Math.floor(Math.random() * 4); k < m; k++) tone(f, t + k * .09, { a: .003, hold: .03, r: .01, v: .01, to: s.out, wet: .6 });
+      }
+      s.noteT += (60 / p.dens) * (.5 + Math.random());
+    }
+  }
+  function stopSong(s, fade = 1.5) {
+    clearInterval(s.timer); const t = now();
+    s.out.gain.cancelScheduledValues(t); s.out.gain.setValueAtTime(s.out.gain.value, t); s.out.gain.linearRampToValueAtTime(0, t + fade);
+    setTimeout(() => { s.nodes.forEach(n => { try { n.stop(); } catch {} }); s.out.disconnect(); }, fade * 1000 + 200);
+  }
+  function music(key) {   // key：'title'、章的 id，null 表示安靜
+    want = key;
+    if (!C || C.state !== 'running') return;
+    if (song?.key === key) return;
+    if (song) { stopSong(song); song = null; }
+    if (key != null) song = startSong(key);
+  }
+  function duck(on) { if (C) duckG.gain.setTargetAtTime(on ? .5 : 1, now(), .4); }   // 寫程式的時候音樂退後一點
+  function muffle(on) { if (C) muffleF.frequency.setTargetAtTime(on ? 500 : 20000, now(), .15); }   // 暫停選單：像隔了一道門
+
+  // ---------- 1-12：傅立葉的圓變成聲音 ----------
+  // 每個圓是一個正弦波：轉得多快就是第幾個泛音，圓多大就多大聲。對焦時圓一個一個加上去，聲音也一個一個長出來
+  const fourier = (() => {
+    const BASE = 110, MAXK = 24;
+    let g = null, gs = [], os = [], amps = [], total = 1;
+    return {
+      start(byFreq) {
+        this.stop(); if (!C || C.state !== 'running' || !opts.music) return;
+        amps = byFreq.map(([f, r]) => [Math.abs(f), r]); total = amps.reduce((s, [k, r]) => s + (k && k <= MAXK ? r : 0), 0) || 1;
+        g = C.createGain(); g.gain.setValueAtTime(0, now()); g.gain.linearRampToValueAtTime(1, now() + 1); g.connect(mBus); send(g, .35);
+        os = []; gs = [];
+        for (let k = 1; k <= MAXK; k++) { const o = C.createOscillator(), gg = C.createGain(); o.frequency.value = BASE * k; gg.gain.value = 0; o.connect(gg); gg.connect(g); o.start(); os.push(o); gs.push(gg); }
+        duck(false);
+      },
+      set(m) {   // 用了前 m 個圓（依頻率由低到高）
+        if (!g) return; const a = new Array(MAXK + 1).fill(0);
+        for (const [k, r] of amps.slice(0, m)) if (k && k <= MAXK) a[k] += r;
+        gs.forEach((gg, i) => gg.gain.setTargetAtTime(.25 * a[i + 1] / total, now(), .12));
+      },
+      end() { this.stop(4); },   // 畫完：慢慢淡掉
+      stop(fade = .4) {
+        if (!g) return; const gg = g, o = os; g = null;
+        gg.gain.cancelScheduledValues(now()); gg.gain.setValueAtTime(gg.gain.value, now()); gg.gain.linearRampToValueAtTime(0, now() + fade);
+        setTimeout(() => { o.forEach(x => x.stop()); gg.disconnect(); }, fade * 1000 + 200);
+      },
+    };
+  })();
+
+  // ---------- 2-22：信天翁號的信標 ----------
+  // 一段固定節奏的嗶聲，節奏就是封包檔頭的 bits（1 長、0 短）。一開始藏在雜訊裡，雜訊褪掉以後只剩它
+  const beacon = (() => {
+    let cur = null;
+    return {
+      start(bits, secs, clearAt) {   // clearAt：第幾秒雜訊褪掉
+        this.stop(); if (!C || C.state !== 'running' || !opts.music) return;
+        const t0 = now() + .2, out = C.createGain(), sig = C.createGain(), nz = C.createGain();
+        out.connect(mBus); sig.connect(out); nz.connect(out);
+        out.gain.setValueAtTime(1, t0); out.gain.setValueAtTime(1, t0 + secs - 3); out.gain.linearRampToValueAtTime(0, t0 + secs);
+        nz.gain.setValueAtTime(0, t0); nz.gain.linearRampToValueAtTime(.12, t0 + 1.5); nz.gain.setValueAtTime(.12, t0 + clearAt - 1); nz.gain.linearRampToValueAtTime(0, t0 + clearAt + .5);
+        sig.gain.setValueAtTime(.12, t0); sig.gain.setValueAtTime(.12, t0 + clearAt - 1); sig.gain.linearRampToValueAtTime(1, t0 + clearAt + .5);
+        const n = noise(), nb = C.createBiquadFilter(); nb.type = 'bandpass'; nb.frequency.value = 900; nb.Q.value = .4; n.connect(nb); nb.connect(nz); n.start(t0); n.stop(t0 + secs + .1);
+        for (let t = t0 + .5; t < t0 + secs - 1;) {
+          for (const b of bits) { tone(660, t, { a: .004, hold: b === '1' ? .17 : .05, r: .01, v: .14, to: sig, wet: .25 }); t += b === '1' ? .26 : .14; }
+          t += 1.2;
+        }
+        cur = { out, n };
+      },
+      stop() {
+        if (!cur) return; const c = cur; cur = null;
+        c.out.gain.cancelScheduledValues(now()); c.out.gain.setValueAtTime(c.out.gain.value, now()); c.out.gain.linearRampToValueAtTime(0, now() + .3);
+        setTimeout(() => { try { c.n.stop(); } catch {} c.out.disconnect(); }, 500);   // 已經排好的嗶聲接在 out 後面，一起靜掉
+      },
+    };
+  })();
+
+  return {
+    init(o) { opts = o; },
+    setVolume,
+    unlock() {   // 瀏覽器規定：玩家點第一下之後才能出聲
+      if (!AC) return;
+      try { if (!C) build(); if (C.state !== 'running') C.resume().then(() => music(want)); else music(want); } catch {}
+    },
+    music, duck, muffle, sfx, fourier, beacon,
+  };
+})();
