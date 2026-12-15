@@ -4,6 +4,7 @@
 # 字數 × 10 超過步數上限的題目，萬用解跑不完，也算安全。只讀 levels.js。
 # 用法：python3 -I tools/universal_check.py
 import os, re, json, math
+import sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import levelgen   # 第一、二章的資料由作者解即時解出來
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 js = open(os.path.join(ROOT, 'levels.js'), encoding='utf-8').read()
 js = re.sub(r"^  '(\d)':", r'  "\1":', js[js.index('{'):js.rindex('}') + 1], flags=re.M).replace('],\n}', ']\n}')
@@ -17,7 +18,7 @@ def adaptive(text, k):   # 每個字的碼長 log2((已讀總數 + k) / (這個�
     return bits
 
 bad = 0
-for L in (L for ch in json.loads(js).values() for L in ch if not L.get('free') and 'image' not in L):   # 第零章不計分，沒有星；圖片題（第三章）的萬用解用 tools/img_check.py 量
+for L in (L for ch in levelgen.levels_json(js).values() for L in ch if not L.get('free') and 'image' not in L):   # 第零章不計分，沒有星；圖片題（第三章）的萬用解用 tools/img_check.py 量
     ts = L['cases'] if 'cases' in L else [L['data']]
     u = PROGRAM + math.ceil(sum(adaptive(t, len(L['sym'])) for t in ts))
     slow = sum(map(len, ts)) * 10 > L.get('limit', 5_000_000)

@@ -874,11 +874,13 @@ const inflate = async s => new Uint8Array(await new Response(new Blob([b64bytes(
 // 第三、四章的圖片和影片不存在 levels.js 裡：瀏覽器的 Python 跑 tools/levelgen.py（產生器 ch3/gen.py、ch4/gen.py）即時算，
 // 在自己的 worker（gen-worker.js）裡算，畫面不會凍住。算完和 levels.js 記下的指紋（gen.sha）比對，對不上就報錯，不會拿不一樣的資料判定。每一題只算一次，快速體驗的同一題共用。
 // 劇情題 3-19 的照片由這一題自己的 decoder 解 blob 得到（gen.dec）；blob 在 levels.js 裡打包成 base64（blob64、blobN）。
+// 第一、二章的文字也不存：放一份作者解（src：decoder 和 pack），跑 decoder 得到資料；文字的劇情題（1-12、2-24、4-10；分語言的 2-23 照舊）跑自己的 dec 解自己的 blob。
+// 文字題要等資料好了才開得了（openLevel），Python 載好後就先在背景把它們全解好（genPrefetch）。
 let pyResolve; const pyReady = new Promise(r => pyResolve = r);
 const GEN = {};
 const GEN_FILES = ['engine.py', 'tools/levelgen.py', 'tools/ch3/gen.py', 'tools/ch3/font.py', 'tools/ch4/gen.py'];   // 和 gen-worker.js 一樣
 let genSetup, genWorker, genWait = {}, genKey = 0;
-async function genHere(id, dec, blob) {   // 在畫面上這份 Pyodide 算（會凍住一下）：開不了 worker 時才用
+async function genHere(fn, args) {   // 在畫面上這份 Pyodide 算（會凍住一下）：開不了 worker 時才用
   const py = await pyReady;
   await (genSetup ??= (async () => {
     for (const f of GEN_FILES) {
@@ -887,14 +889,14 @@ async function genHere(id, dec, blob) {   // 在畫面上這份 Pyodide 算（�
     }
     py.runPython("import sys\nsys.path[:0] = ['/game', '/game/tools']\nimport levelgen");
   })());
-  return py.globals.get('levelgen').make(id, dec, blob);
+  return py.globals.get('levelgen')[fn](...args);
 }
 function genNoWorker() {   // worker 載不起來：等著的全部改在畫面上算
   genWorker?.terminate(); genWorker = false;
   const w = genWait; genWait = {};
-  for (const { args, ok, no } of Object.values(w)) genHere(...args).then(ok, no);
+  for (const { fn, args, ok, no } of Object.values(w)) genHere(fn, args).then(ok, no);
 }
-function genCall(...args) {   // 回傳 levelgen.make 的 JSON 字串
+function genCall(fn, ...args) {   // 回傳 levelgen 的 make（圖片）或 make_text（文字）算出的 JSON 字串
   if (genWorker === undefined) {
     try {
       genWorker = new Worker('gen-worker.js?' + Date.now());
@@ -906,23 +908,35 @@ function genCall(...args) {   // 回傳 levelgen.make 的 JSON 字串
       genWorker.onerror = e => { e.preventDefault?.(); genNoWorker(); };
     } catch { genWorker = false; }
   }
-  if (!genWorker) return genHere(...args);
-  return new Promise((ok, no) => { const key = ++genKey; genWait[key] = { args, ok, no }; genWorker.postMessage({ key, id:args[0], dec:args[1], blob:args[2] }); });
+  if (!genWorker) return genHere(fn, args);
+  return new Promise((ok, no) => { const key = ++genKey; genWait[key] = { fn, args, ok, no }; genWorker.postMessage({ key, fn, args }); });
 }
+const srcLevel = L => L.from ? Object.values(LEVELS).flat().find(x => x.id === L.from) : L;   // 快速體驗的題目：資料跟著正式那一題（dec 是快速版自己的範本，不能拿來解）
 const genPacked = L => GEN[L.from ?? L.id] ??= (async () => {
-  const id = L.from ?? L.id, out = JSON.parse(await genCall(id, L.gen.dec ? L.dec : null, L.gen.dec ? L.blob : null));
-  if (JSON.stringify(out.sha) !== JSON.stringify(L.gen.sha)) throw new Error(`${id}: generated data does not match (${out.sha} ≠ ${L.gen.sha})`);
-  return out.packed;
+  const S = srcLevel(L), out = JSON.parse(S.image
+    ? await genCall('make', S.id, S.gen.dec ? S.dec : null, S.gen.dec ? S.blob : null)
+    : await genCall('make_text', JSON.stringify(S.src ?? { dec:S.dec, blob:S.blob }), JSON.stringify(S.sym)));
+  if (JSON.stringify(out.sha) !== JSON.stringify(S.gen.sha)) throw new Error(`${S.id}: generated data does not match (${out.sha} ≠ ${S.gen.sha})`);
+  return out.packed ?? out.texts;
 })();
 const genFill = async L => { if (!L.gen) return; const p = await genPacked(L); if (L.gen.multi) L.cases = p; else L.data = p[0]; };
+const textPending = L => !!L.gen && !L.image && L.data === undefined && !L.cases;   // 文字題的資料還沒解出來
+async function genPrefetch() { for (const L of Object.values(LEVELS).flat()) if (textPending(L)) await genFill(L).catch(() => {}); }
 const blobText = (b64, n) => { const s = [...atob(b64)].map(c => c.charCodeAt(0).toString(2).padStart(8, '0')).join('').slice(0, n); return s.match(/.{1,64}/g).join('\n'); };   // 和 levelgen.bits_unpack 一樣：每行 64 個
 for (const L of Object.values(LEVELS).flat()) {
   if (L.blob64) { L.blob = blobText(L.blob64, L.blobN); delete L.blob64; }
-  if (L.gen) { if (L.gen.multi) L.cases = L.gen.sha.map(() => ''); else L.data = ''; }   // 還沒算之前先放空的，筆數照舊（isMulti、rawBits 用得到）
+  if (L.gen && L.image) { if (L.gen.multi) L.cases = L.gen.sha.map(() => ''); else L.data = ''; }   // 圖片還沒算之前先放空的，筆數照舊（isMulti、rawBits 用得到）；文字題等解好才開
 }
 const loadPixels = async L => Array.isArray(L.px) ? L.px : await (L.pxp ??= genFill(L).then(() => Promise.all((L.cases ?? [L.data]).map(inflate))).then(a => L.px = a));   // 解一次就留著；再進同一題、或還在解的時候進來都拿得到
 
 function openLevel(L) {
+  if (textPending(L)) {   // 文字題的資料還在解：解好再開（通常 Python 載好後背景早就解完了）
+    if (openLevel.wait === L) return;
+    openLevel.wait = L; document.body.style.cursor = 'progress';
+    genFill(L).then(() => { if (openLevel.wait === L) openLevel(L); }, e => alert(String(e.message ?? e))).finally(() => { if (openLevel.wait === L) { openLevel.wait = null; document.body.style.cursor = ''; } });
+    return;
+  }
+  openLevel.wait = null; document.body.style.cursor = '';
   if (current === 'chapter') chapY = [chap, $('chapter').scrollTop];
   clearTimeout(easyTimer); lv = L; openId = L.id; last = null; live = null; tab = 'decoder'; caseIx = 0; frameIx = 0; playFrames(false);
   showDraw(false); $('game').classList.toggle('story', !!L.draw); $('game').classList.toggle('image', !!L.image);
@@ -1867,7 +1881,7 @@ function run() {
   if (lv?.draw?.kind === 'song') song.prime();
   if (lv?.draw?.kind === 'targets') targets.prime();
   if (!lv || (!judge && !worker)) return;
-  if (lv.gen && !Array.isArray(lv.px)) { const L = lv; loadPixels(L).then(() => { if (lv === L) run(); }, () => {}); return; }   // 即時產生的題目：資料算好再判定
+  if (lv.image && lv.gen && !Array.isArray(lv.px)) { const L = lv; loadPixels(L).then(() => { if (lv === L) run(); }, () => {}); return; }   // 即時產生的題目：資料算好再判定
   const noisy = loud; loud = 0;   // 這次執行要不要出聲，跟著這次執行走，舊的結果拿不走
   if (job) {   // 已經在跑：剛開始跑的就排在後面；跑超過一秒的是舊程式，直接停掉換新的
     if (performance.now() - job.t0 < 1000) { pending = lv; pendingLoud = Math.max(pendingLoud, noisy); return; }
@@ -1990,7 +2004,7 @@ go('title');
   try {
     const py = await loadPyodide();
     py.runPython(await (await fetch('engine.py', { cache:'no-cache' })).text());
-    judge = py.globals.get('judge'); measure = py.globals.get('measure'); pyResolve(py);
+    judge = py.globals.get('judge'); measure = py.globals.get('measure'); pyResolve(py); genPrefetch();
     startWorker();   // 畫面上的 Python 載好再開 worker，第二份就從快取拿
     $('run').disabled = false;
     if (lv?.holes) easyRun(); else if (lv) { measureNow(); renderResult(); renderGutter(); }
