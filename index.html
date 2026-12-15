@@ -474,9 +474,9 @@ function mergeSave(disk, keepOpen) {   // 把 disk（別的分頁寫的）併進
   const dl = plain(disk.levels), sl = plain(synced.levels), dop = plain(disk.opts), sop = plain(synced.opts), changed = [];
   for (const id of new Set([...Object.keys(dl), ...Object.keys(sl), ...Object.keys(save.levels)])) {
     const mine = save.levels[id], theirs = dl[id];
-    if (!same(mine, sl[id])) {   // 這個分頁改過：留自己的，但別的分頁破過更好的成績（同一版題目）就留那個
-      const b = plain(theirs).best;
-      if (mine && b != null && plain(theirs).ver === mine.ver && (mine.best == null || b < mine.best)) mine.best = b;
+    if (!same(mine, sl[id])) {   // 這個分頁改過：留自己的，但別的分頁在這之後破了更好的成績（同一版題目）就留那個
+      const b = plain(theirs).best;   // 存檔裡的成績和上次同步時一樣，就不是別的分頁新破的（例如這邊剛清除進度），不拿回來
+      if (mine && b != null && b !== plain(sl[id]).best && plain(theirs).ver === mine.ver && (mine.best == null || b < mine.best)) mine.best = b;
       continue;
     }
     if (same(mine, theirs)) continue;
@@ -490,27 +490,35 @@ function mergeSave(disk, keepOpen) {   // 把 disk（別的分頁寫的）併進
   return { changed, opts };
 }
 const persist = () => {   // 滿了或被擋也不能害得不能打字
+  let got = null;
   try {
-    mergeSave(readSave(), true);
+    const was = JSON.stringify(save.levels[openId]);
+    got = { ...mergeSave(readSave(), true), was };
     const text = JSON.stringify(save);
     localStorage.setItem('cii', text); synced = JSON.parse(text);
   } catch {}
+  if (got) try { syncedUI(got); } catch {}   // 載入途中畫面還沒準備好就算了   // 寫的時候併進來別的分頁的改動（通知還沒到）：畫面一樣要更新，之後的通知已經不會再算它有變
 };
 addEventListener('storage', e => {   // 別的分頁存了：併進來，畫面跟著更新
   if (e.key !== 'cii' && e.key !== null) return;
-  const was = lv && JSON.stringify(save.levels[lv.id]);   // 不用 slot()：它會先建一筆空的，被當成這個分頁改過
-  const { changed, opts } = mergeSave(readSave(), false);
+  const was = JSON.stringify(save.levels[openId]);   // 不用 slot()：它會先建一筆空的，被當成這個分頁改過
+  const got = mergeSave(readSave(), false);
   synced = readSave();   // 另外讀一份：併進 save 的物件不能和 synced 共用，不然改了 save 會以為沒改
+  syncedUI({ ...got, was });
+});
+function syncedUI({ changed, opts, was }) {
+  if (!changed.length && !opts) return;   // 載入時也會走到這裡，那時 lv、current 都還沒宣告：沒變就先走
   if (opts) { applyOpts(); applyLang(); }
   if (!changed.length && !opts) return;
   if (current === 'chapters') renderChapters();
   else if (current === 'chapter' && chap) { const f = document.activeElement?.textContent; openChapter(chap); [...$('chapList').querySelectorAll('button')].find(b => b.textContent === f)?.focus(); }
   else if (current === 'settings') renderSettings();
   else if (current === 'guide') renderGuide();
-  if (lv && (opts || JSON.stringify(slot()) !== was)) {   // 開著的這題在別的分頁改過
+  if (lv && (opts || JSON.stringify(save.levels[lv.id]) !== was)) {   // 開著的這題在別的分頁改過
+    if (JSON.stringify(save.levels[lv.id]) !== was) { editRev++; last = null; live = null; renderResult(); }   // 程式換了：還在跑的舊結果不能蓋上來
     if (lv.holes) easyRender(); else { renderEditor(); measureSoon(); }
   }
-});
+}
 // 題目資料換過（ver 不同），舊的最佳成績就不算數，寫過的程式留著。
 // 還沒有 ver 的舊存檔：這幾題在改成太空船版時換過資料。
 if (typeof LEVELS !== 'undefined' && typeof EASY !== 'undefined') {   // 題目檔沒載到就別動存檔，不然最佳成績會被當成換版清掉
