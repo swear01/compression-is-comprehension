@@ -883,7 +883,7 @@ function showPixel(at) {   // at = [x, y] 或 null（滑鼠離開）
 }
 for (const id of ['imgT', 'imgO', 'imgD']) {
   const cv = $(id);
-  cv.onpointermove = e => { const r = cv.getBoundingClientRect(), sp = lv?.image; if (!sp) return; showPixel([Math.min(sp.w - 1, Math.floor((e.clientX - r.left) / r.width * sp.w)), Math.min(sp.h - 1, Math.floor((e.clientY - r.top) / r.height * sp.h))]); };
+  cv.onpointermove = e => { const r = cv.getBoundingClientRect(), sp = lv?.image; if (!sp) return; showPixel([Math.max(0, Math.min(sp.w - 1, Math.floor((e.clientX - r.left) / r.width * sp.w))), Math.max(0, Math.min(sp.h - 1, Math.floor((e.clientY - r.top) / r.height * sp.h)))]); };   // 邊緣的小數誤差會算出 -1
   cv.onpointerleave = () => lv?.image && showPixel(null);
 }
 function renderOutput() {
