@@ -109,11 +109,13 @@ const Sound = (() => {
     const p = SONGS[key] ?? SONGS.title, t = now();
     const out = C.createGain(); out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(p.vol ?? 1, t + 3); out.connect(mBus);   // vol：越後面越小聲
     const lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = p.cut; lp.Q.value = .5; lp.connect(out);
-    send(out, p.wet ?? .6, true);   // 殘響從這首的總音量後面接出去：停掉這首時殘響也跟著停
+    send(out, p.wet ?? .6, true);
+    // 第五、六章額外的遠方殘響：也照這首的音量淡入、停歌時一起淡掉
+    const far = C.createGain(); far.gain.setValueAtTime(0, t); far.gain.linearRampToValueAtTime(p.vol ?? 1, t + 3); far.connect(revM);   // 殘響從這首的總音量後面接出去：停掉這首時殘響也跟著停
     const T = (a, b) => t + a + Math.random() * b;
-    const s = { key, p, out, lp, nodes: [], hist: [], next: t + .1, ci: Math.floor(Math.random() * p.chords.length), noteT: t + 2, arpT: t + 1.5, ai: 0,
+    const s = { key, p, out, far, lp, nodes: [], hist: [], next: t + .1, ci: Math.floor(Math.random() * p.chords.length), noteT: t + 2, arpT: t + 1.5, ai: 0,
       radT: T(8, 15), pktT: T(3, 4), voiceT: T(10, 8), callT: T(18, 10), learn: 0, motifT: T(6, 6), pulseT: t + 1, sigT: T(10, 10), occT: T(4, 4), echoT: T(15, 15) };
-    const loop = (src, ...chain) => { chain.reduce((a, b) => (a.connect(b), b)).connect(out); src.start(); s.nodes.push(src); };
+    const loop = (src, ...chain) => { [src, ...chain].reduce((a, b) => (a.connect(b), b)).connect(out); src.start(); s.nodes.push(src); };
     if (p.hum) {   // 船內：反應爐的低鳴和維生系統的風扇
       const h1 = C.createOscillator(), h2 = C.createOscillator(), hg = C.createGain(); h1.frequency.value = 55; h2.frequency.value = 110.3;
       hg.gain.value = .045 * p.hum; h1.connect(hg); h2.connect(hg); hg.connect(out); h1.start(); h2.start(); s.nodes.push(h1, h2);
@@ -131,6 +133,7 @@ const Sound = (() => {
     s.timer = setInterval(() => tick(s), 200); tick(s);
     return s;
   }
+  function farWet(s, g, amt) { const w = C.createGain(); w.gain.value = amt; g.connect(w); w.connect(s.far); }
   function pad(s, t, notes, dur) {
     s.hist.push({ t, notes }); if (s.hist.length > 4) s.hist.shift();
     notes.forEach((n, i) => {
@@ -217,7 +220,7 @@ const Sound = (() => {
     }
     if (p.alien && s.voiceT < ahead) {   // 牠的聲音：在牠的音階上慢慢滑，帶一點金屬感
       let t = s.voiceT; const m = 3 + Math.floor(Math.random() * 3);
-      const b = C.createBiquadFilter(), g = C.createGain(); b.type = 'lowpass'; b.frequency.value = 2500; g.gain.value = 1; b.connect(g); g.connect(s.out); send(g, .9, true);
+      const b = C.createBiquadFilter(), g = C.createGain(); b.type = 'lowpass'; b.frequency.value = 2500; g.gain.value = 1; b.connect(g); g.connect(s.out); farWet(s, g, .9);
       let f = ALIEN[Math.floor(Math.random() * ALIEN.length)];
       for (let i = 0; i < m; i++) { const nf = ALIEN[Math.floor(Math.random() * ALIEN.length)], d = .8 + Math.random() * 1.2; fm(f, t, { ratio: 1.007, index: .6, a: .3, d, v: .012, to: b, glide: nf }); f = nf; t += d * .8; }
       s.voiceT = t + 15 + Math.random() * 15;
@@ -235,7 +238,7 @@ const Sound = (() => {
     }
     if (p.echo && s.echoT < ahead) {   // 第五章：很遠的地方，第零章的琶音傳過來幾個音
       const c = D[Math.floor(Math.random() * 4)], m = 3 + Math.floor(Math.random() * 4);
-      const b = C.createBiquadFilter(), g = C.createGain(); b.type = 'lowpass'; b.frequency.value = 1200; g.gain.value = 1; b.connect(g); g.connect(s.out); send(g, 1, true);
+      const b = C.createBiquadFilter(), g = C.createGain(); b.type = 'lowpass'; b.frequency.value = 1200; g.gain.value = 1; b.connect(g); g.connect(s.out); farWet(s, g, 1);
       for (let i = 0; i < m; i++) pluck(NOTE(c[[0, 1, 2, 3, 2, 1][i]] + 12), s.echoT + i * 30 / 76, .016, b, 2.5);
       s.echoT += 45 + Math.random() * 45;
     }
@@ -261,8 +264,8 @@ const Sound = (() => {
   }
   function stopSong(s, fade = 1.5) {
     clearInterval(s.timer); const t = now();
-    s.out.gain.cancelScheduledValues(t); s.out.gain.setValueAtTime(s.out.gain.value, t); s.out.gain.linearRampToValueAtTime(0, t + fade);
-    setTimeout(() => { s.nodes.forEach(n => { try { n.stop(); } catch {} }); s.out.disconnect(); }, fade * 1000 + 200);
+    for (const g of [s.out, s.far]) { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + fade); }
+    setTimeout(() => { s.nodes.forEach(n => { try { n.stop(); } catch {} }); s.out.disconnect(); s.far.disconnect(); }, fade * 1000 + 200);
   }
   function music(key) {   // key：'title'、章的 id，null 表示安靜
     want = key;
