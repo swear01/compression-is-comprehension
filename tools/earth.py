@@ -3,10 +3,13 @@
 # 用法：python3 -I tools/earth.py 用目前的 engine 跑一遍，確認解得出來並印出大小。
 import os, sys, json, math, cmath
 
-N = 512          # 輸出幾個點（也是 cos 表的大小，角度用 0..N-1 表示）
-K = 96           # 正反各 K 個頻率，共 2K 個圓
-S = 1 << 20      # 定點數的 1
-RICE = 3
+N = 1024          # 輸出幾個點
+K = 200           # 正反各 K 個頻率，共 2K 個圓
+P = 8 * N        # cos 表的大小：起始角度用 0..P-1 表示（比 N 細，圓多了角度誤差才不會疊起來）；N 是 2 的次方
+R = 16           # 半徑以 1/R 像素為單位：四捨五入到整數像素的話，兩百個圓各差半格，加起來線會抖好幾格
+S = 1 << 30      # 定點數的 1
+RICE = 7
+LIMIT = 10_000_000
 SYM = [chr(0x4E00 + i) for i in range(1024)]   # 座標 0..1023，一個座標一個符號
 
 
@@ -79,35 +82,34 @@ def coefficients():
     circles = []
     for k in (s * f for f in range(1, K + 1) for s in (1, -1)):
         v = c(k)
-        circles.append((k, round(abs(v)), round(cmath.phase(v) / (2 * math.pi) * N) % N))
+        circles.append((k, round(abs(v) * R), round(cmath.phase(v) / (2 * math.pi) * P) % P))
     return (round(o.real), round(o.imag)), circles
 
 
 # ---- 地球寫的 decoder 和 blob ----
-DECODER = f'''N = {N}
-S = {S}
+DECODER = f'''S = {S}
 c = S
 s = 0
 cos = []
-for i in range(N):
+for i in range({P}):
     cos.append(c)
-    c, s = (c * {round(S * math.cos(2 * math.pi / N))} - s * {round(S * math.sin(2 * math.pi / N))}) // S, (s * {round(S * math.cos(2 * math.pi / N))} + c * {round(S * math.sin(2 * math.pi / N))}) // S
+    c, s = (c * {round(S * math.cos(2 * math.pi / P))} - s * {round(S * math.sin(2 * math.pi / P))}) // S, (s * {round(S * math.cos(2 * math.pi / P))} + c * {round(S * math.sin(2 * math.pi / P))}) // S
 x0 = read(10)
 y0 = read(10)
 circles = []
 for f in range({K}):
     for k in [f + 1, -(f + 1)]:
-        circles.append((k, rice({RICE}), read(9)))
+        circles.append((k, rice({RICE}), read({P.bit_length() - 1})))
 data = []
-for t in range(N):
-    x = x0 * S
-    y = y0 * S
+for t in range({N}):
+    x = x0 * {S * R}
+    y = y0 * {S * R}
     for k, r, a in circles:
-        a = (k * t + a) % N
+        a = (k * t * {P // N} + a) % {P}
         x += r * cos[a]
-        y += r * cos[(a + {3 * N // 4}) % N]
-    data.append(x // S)
-    data.append(y // S)
+        y += r * cos[(a + {3 * P // 4}) % {P}]
+    data.append(x // {S * R})
+    data.append(y // {S * R})
 '''
 
 def blob(o, circles):
@@ -115,7 +117,7 @@ def blob(o, circles):
     num = lambda v, n: [v >> i & 1 for i in range(n - 1, -1, -1)]
     bits = num(x0, 10) + num(y0, 10)
     for _, r, a in circles:
-        bits += [1] * (r >> RICE) + [0] + num(r, RICE) + num(a, 9)
+        bits += [1] * (r >> RICE) + [0] + num(r, RICE) + num(a, P.bit_length() - 1)
     return bits
 
 def encoder(text):   # 和 index.html 一樣：把 blob 的每個 bit 原樣寫進 pack
@@ -126,10 +128,11 @@ def build():   # 給 make_levels.py：轉成 levels.js 的格式
     from engine import run_program
     o, circles = coefficients()
     bits = blob(o, circles)
-    out, _ = run_program(DECODER, bits, SYM)   # 題目的 data 就是地球的 decoder 解出來的點
+    out, _ = run_program(DECODER, bits, SYM, LIMIT)   # 題目的 data 就是地球的 decoder 解出來的點
     return {'id': '1-12', 'name': '地球的回信', 'en': 'A Reply from Earth', 'sym': SYM, 'data': ''.join(SYM[i] for i in out),
-            'stars': [None, None, None], 'challenge': False, 'free': True,
-            'draw': {'o': o, 'k': circles, 'zh': '小美畫的一筆畫：媽媽抱著阿哲、牽著小美，三個人的背影望著天上一道煙，煙的盡頭是一個小點',
+            'stars': [None, None, None], 'challenge': False, 'free': True, **({'limit': LIMIT} if LIMIT != 5_000_000 else {}),
+            'draw': {'o': o, 'k': [(k, r / R, a * N / P) for k, r, a in circles],   # 畫面上的圓：半徑用像素、角度用 0..N 的單位
+                     'zh': '小美畫的一筆畫：媽媽抱著阿哲、牽著小美，三個人的背影望著天上一道煙，煙的盡頭是一個小點',
                      'en': 'A one-line drawing by Xiaomei: from behind, Mom holds Azhe and Xiaomei\'s hand; they look up at a trail of smoke that ends in a small dot'},
             'dec': DECODER, 'blob': '\n'.join(''.join(map(str, bits[i:i + 64])) for i in range(0, len(bits), 64)),
             'outro': '小美畫的。她說天上那個點是你們。', 'outroEn': 'Xiaomei drew it. She says the dot in the sky is all of you.'}
