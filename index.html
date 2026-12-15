@@ -354,34 +354,34 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 // ---------- 章節與設定 ----------
 const CHAPTERS = [
   { id:'0', num:'第零章', name:'發射前', free:true,
-    intro:'發射場。\n一艘太空船在做最後的準備。\n\n你是來受訓的通訊員，\n幫基地把文件整理好送出去。\n\n在地上，線路不限量，\n這一章不算 bits。',
+    intro:'這一章不算 bits',
     en:{ num:'Chapter 0', name:'Before Launch',
-      intro:'The launch site.\nA spacecraft is being readied.\n\nYou are a trainee comms officer,\nsending out the base\'s paperwork.\n\nOn the ground the line is unlimited,\nso this chapter counts no bits.' } },
+      intro:'Bits are not counted in this chapter' } },
   { id:'1', num:'第一章', name:'通訊艙',
-    intro:'鴻雁號。\n\n離地球兩億公里\n頻寬每秒 4,000 bits\n\n你是新來的通訊員。\n船長說：送出去以前，先讀懂它。',
+    intro:'離地球 2 億公里\n每秒 4,000 bits',
     en:{ num:'Chapter 1', name:'The Comms Room',
-      intro:'The Hongyan.\n\n200 million km from Earth\n4,000 bits a second\n\nYou are the new comms officer.\nThe captain says: before you send it, understand it.' } },
+      intro:'200 million km from Earth\n4,000 bits/s' } },
   { id:'2', num:'第二章', name:'航行日誌', need:{ cleared:8 },
-    intro:'小行星帶。\n溫室的燈開始輪流開。\n\n離地球四億公里\n頻寬每秒 1,000 bits\n陽光剩地球的八分之一\n\n船長給你一疊舊筆記。\n地球上的人很早就遇過一樣的問題。',
+    intro:'離地球 4 億公里\n每秒 1,000 bits\n陽光 1/8',
     en:{ num:'Chapter 2', name:'The Old Logs',
-      intro:'The asteroid belt.\nThe greenhouse lamps now take turns.\n\n400 million km from Earth\n1,000 bits a second\nSunlight at one eighth of Earth\'s\n\nThe captain hands you a stack of old notes.\nPeople on Earth hit the same problems long ago.' } },
+      intro:'400 million km from Earth\n1,000 bits/s\n1/8 sunlight' } },
   { id:'3', num:'第三章', name:'望遠鏡', need:{ cleared:20 },
-    intro:'海王星外。\n太陽只剩一個亮點。\n\n離地球四十億公里\n頻寬每秒 100 bits\n\n船上的望遠鏡開始拍照。\n一張圖是一堆數字，\n看懂圖的人，能少送很多。',
+    intro:'離地球 7 億公里\n每秒 300 bits\n陽光 1/27',
     en:{ num:'Chapter 3', name:'The Telescope',
-      intro:'Beyond Neptune.\nThe Sun is a single bright point.\n\n4 billion km from Earth\n100 bits a second\n\nThe ship\'s telescope starts taking pictures.\nA picture is just a pile of numbers;\nthose who understand it send far fewer.' } },
-  { id:'4', num:'第四章', name:'錄影', need:{ cleared:32 },   // 開場白是暫定的，劇情定了再換
-    intro:'望遠鏡開始錄影。\n\n一段影片是一疊圖，\n下一張和上一張幾乎一樣。\n\n只送不一樣的地方。',
+      intro:'700 million km from Earth\n300 bits/s\n1/27 sunlight' } },
+  { id:'4', num:'第四章', name:'錄影', need:{ cleared:32 },
+    intro:'離地球 52 億公里\n每秒 20 bits\n陽光 1/1200',
     en:{ num:'Chapter 4', name:'Recordings',
-      intro:'The telescope starts recording.\n\nA video is a stack of pictures,\neach almost the same as the last.\n\nSend only what changed.' } },
+      intro:'5.2 billion km from Earth\n20 bits/s\n1/1200 sunlight' } },
   { id:'5', num:'第五章', name:'船上的聲音', soon:true, en:{ num:'Chapter 5', name:'Sounds of the Ship' } },
   { id:'6', num:'第六章', name:'往外', soon:true, en:{ num:'Chapter 6', name:'Outward' } },   // 通關後的超難章
 ];
 // 快速體驗：從標題畫面進，章節全部開放，每題開的是「核心那幾行自己寫」的版本（easy.js）；星數和正式的分開算
 let quickMode = false, godMode = false;   // 上帝模式：正式題目，章節、題目、說明頁全部開放；解鎖狀態不存，但寫的程式和過關紀錄照常存
 const QUICK = { id:'quick', name:'快速體驗',
-    intro:'程式已經寫好一大半，\n最關鍵的那幾行留給你寫。\n\n寫對了就過關；\n寫錯了，左邊標出哪裡不對。',
+    intro:'補完框裡的程式',
     en:{ name:'Quick Play',
-      intro:'Most of the program is already written.\nThe few lines that matter are left for you to write.\n\nGet it right and the level is cleared;\nget it wrong and the left side shows where it breaks.' } };
+      intro:'Fill in the boxes in the program' } };
 let easyReady = false;
 function easyLevels() {   // 快速體驗的題目借正式題目的資料
   if (!easyReady && typeof EASY !== 'undefined' && typeof LEVELS !== 'undefined') {
@@ -762,7 +762,8 @@ function openChapter(ch) {
   chap = ch;
   $('chapNum').textContent = [loc(ch, 'num'), loc(ch, 'name')].filter(Boolean).join('　');
   $('chapStars').innerHTML = progHTML(ch);
-  $('chapIntro').textContent = [loc(ch, 'intro'), quickMode && loc(QUICK, 'intro')].filter(Boolean).join('\n\n');
+  const quickHint = quickMode && !CHAPTERS.some(c => levelsOf(c).some(done));   // 快速體驗的一句說明，過了第一題就不再出現
+  $('chapIntro').textContent = [loc(ch, 'intro'), quickHint && loc(QUICK, 'intro')].filter(Boolean).join('\n\n');
   const list = $('chapList'); list.innerHTML = '';
   const groups = [['', levelsOf(ch).filter(L => !L.challenge)], [t('challenge'), levelsOf(ch).filter(L => L.challenge)]];
   // 題目照順序開：一開始開 OPEN 題，每過一題多開 2 題（挑戰題排在最後）；快速體驗全開
