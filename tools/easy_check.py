@@ -5,12 +5,13 @@
 # 用法：python3 -I tools/easy_check.py [只看的題號，例如 1-4 …]
 # （要有 node，用來讀 easy.js 和它的 easyFill，填法只有 easy.js 一份）。
 import sys, os, re, json, subprocess
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import levelgen   # 第三、四章的圖片影片由產生器即時算
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT); from engine import judge, run_encoder, load_target, split_frames, GameError
 
 js = open(os.path.join(ROOT, 'levels.js'), encoding='utf-8').read()
 js = re.sub(r"^  '(\d)':", r'  "\1":', js[js.index('{'):js.rindex('}') + 1], flags=re.M).replace('],\n}', ']\n}')
-LV = {L['id']: L for ch in json.loads(js).values() for L in ch}
+LV = {L['id']: L for ch in levelgen.levels_json(js).values() for L in ch}
 
 node = subprocess.run(['node', '-e', '''
 const fs = require('fs'); eval(fs.readFileSync(process.argv[1], 'utf8') + ';globalThis.EASY = EASY; globalThis.easyFill = easyFill; globalThis.easyPack = easyPack');

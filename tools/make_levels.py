@@ -309,16 +309,69 @@ for G in ch4gen.build():
         if k in G: L[k] = G[k]
     L['data'] = _engine.pack_target(G['data'])
     LV4.append(L)
+from occult import build as occult_build
+OC = occult_build(); OC['gzip'] = gz(OC['data'])
+LV4.append(OC)   # 4-10：第四章結尾的劇情題，主線全過才開
 # 資料的指紋：資料換了，舊的最佳成績就不算數（index.html 比對 ver）
 import hashlib
 for L in LV1 + LV2 + LV3 + LV4:   # 圖片、影片題的 data／cases 是壓縮過的像素；容許值也算進去（換了就不是同一題）。文字題的雜湊維持原樣，不然舊存檔的最佳成績會被清掉
     key = [L['sym'], L.get('data'), L.get('cases')] if 'image' not in L else [L['image'], L.get('tol'), L.get('data'), L.get('cases')]
     L['ver'] = hashlib.sha1(json.dumps(key, ensure_ascii=False).encode()).hexdigest()[:8]
-def dump(L): return '    ' + json.dumps(L, ensure_ascii=False, separators=(',', ':'))
+# 第三、四章由產生器算得出來的圖片和影片不寫進 levels.js：只記 gen（每一筆的指紋），瀏覽器用 levelgen.py 即時產生（ver 已經照原本的資料算好）
+import levelgen
+GEN = set(levelgen.ids())
+for L in LV3 + LV4:
+    if L['id'] not in GEN: continue
+    multi = 'cases' in L
+    L['gen'] = {'sha': [levelgen.sha(_engine.load_target(x)) for x in (L['cases'] if multi else [L['data']])], **({'multi': True} if multi else {})}
+    L.pop('cases', None); L.pop('data', None)
 for lst in (LV1, LV2):   # 圖片題（第三章）沒有符號表
     for L in lst:
         for t in ([L['data']] if 'data' in L else L['cases']):
             assert set(t) <= set(L['sym']), (L['id'], set(t) - set(L['sym']))
+# 第一、二章：資料不寫進 levels.js，改放一份作者解（decoder + pack），瀏覽器跑 decoder 得到資料（levelgen.text_cases）。
+# 每題從三份作者解裡挑 levels.js 壓縮後最小的；比原本的資料大、或解一次要超過 0.15 秒（CPython，不計步）的不用。
+import time as _time
+def author_src(L, sol):
+    multi = 'cases' in L; data = [[L['sym'].index(c) for c in d] for d in (L['cases'] if multi else [L['data']])]
+    enc = sol.get('encoder', '').strip()
+    if not enc:
+        text = sol.get('blob', ''); lines = text.split('\n') if multi else [text]
+        bits = sol.get('bits'); bits = all(set(''.join(x.split())) <= {'0', '1'} for x in lines) if bits is None else bits
+        if bits:
+            v = [[int(c) for c in ''.join(x.split())] for x in lines] if multi else [int(c) for c in ''.join(lines[0].split())]
+            enc = 'pack = ' + repr(v)
+        else:   # 手寫的文字 pack：和 judge 一樣，多筆時一行一份，第一行共用
+            shared, per = lines[0], ((lines[1:] + [''] * len(data))[:len(data)] if multi else None)
+            return {'dec': sol['decoder'], 'shared': levelgen.pack_enc(shared), **({'per': [levelgen.pack_enc(p) for p in per]} if multi else {})}
+    prog, shared, per, _ = _engine.run_encoder(enc, data if multi else data[0], sol['decoder'], multi)
+    return {'dec': prog, 'shared': levelgen.pack_enc(shared), **({'per': [levelgen.pack_enc(p) for p in per]} if multi else {})}
+SRC_LOG = []
+for L in LV1 + LV2:
+    if not os.path.isdir(f'{SP}/stars/{L["id"]}'): continue
+    multi = 'cases' in L; T = L['cases'] if multi else [L['data']]
+    base = len(zlib.compress(json.dumps(L, ensure_ascii=False, separators=(",", ":")).encode(), 9)); best = None
+    for n in (1, 2, 3):
+        src = author_src(L, json.load(open(f'{SP}/stars/{L["id"]}/{n}.json')))
+        t0 = _time.time(); got = levelgen.text_cases(src, L['sym']); dt = _time.time() - t0
+        assert got == T, (L['id'], n)
+        M = {k: v for k, v in L.items() if k not in ('data', 'cases')}; M['src'] = src
+        M['gen'] = {'sha': [levelgen.sha_text(t) for t in T], **({'multi': True} if multi else {})}
+        size = len(zlib.compress(json.dumps(M, ensure_ascii=False, separators=(",", ":")).encode(), 9))
+        if dt < 0.15 and size < base and (best is None or size < best[0]): best = (size, n, M, dt)
+    SRC_LOG.append((L['id'], base, best and best[0], best and best[1], best and round(best[3], 3)))
+    if best: L.clear(); L.update(best[2])
+for L in LV3:   # 3-19：照片由這一題自己的 dec 解 blob 得到；blob 打包成 base64
+    if L['id'] != '3-19': continue
+    b64, n = levelgen.bits_pack(L['blob']); assert levelgen.bits_unpack(b64, n) == L['blob']
+    px = _engine.load_target(L['data']); assert bytes(levelgen.run_dec(L['dec'], L['blob'])) == px
+    L['gen'] = {'sha': [levelgen.sha(px)], 'dec': True}
+    L['blob64'], L['blobN'] = b64, n; L.pop('blob'); L.pop('data')
+for L in LV1 + LV2 + LV3 + LV4:   # 文字的劇情題：資料就是自己的 dec 解自己的 blob
+    if 'dec' not in L or 'blob' not in L or 'data' not in L or 'image' in L or 'lang' in L: continue   # 分語言的（2-23）換語言時整份資料跟著換，照舊存
+    assert levelgen.text_cases({'dec': L['dec'], 'blob': L['blob']}, L['sym']) == [L['data']], L['id']
+    L['gen'] = {'sha': [levelgen.sha_text(L['data'])], 'dec': True}; L.pop('data')
+def dump(L): return '    ' + json.dumps(L, ensure_ascii=False, separators=(',', ':'))
 from ch0 import build as ch0_build
 LV0 = ch0_build()   # 第零章：只教寫程式，不計分（free）
 for L in LV0: L['ver'] = hashlib.sha1(json.dumps([L['sym'], L['data']], ensure_ascii=False).encode()).hexdigest()[:8]
@@ -331,6 +384,7 @@ if __name__ == '__main__':
     print(f'pack: {nd} distinct bytes, max code len {ml}, bits {len(PK)}; base64 gzip {g64}')
     for lst in (LV1, LV2):
         for L in lst:
-            ts = [L['data']] if 'data' in L else L['cases']
+            ts = [L['data']] if 'data' in L else L.get('cases', [])   # 換成作者解的（src）不印字數
             print(f"{L['id']:5s} {L['name']:8s} chars={sum(map(len,ts)):7d} syms={len(L['sym']):3d} gzip={L['gzip']:7d} stars={L['stars']}")
+    for r in SRC_LOG: print('src', *r)
     print(os.path.getsize(OUT), 'bytes')
