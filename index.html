@@ -1027,10 +1027,10 @@ const drawing = (() => {
 })();
 // 2-22 劇情題：雜訊一個字母換成 3 bits，和船長那份封包的檔頭一格一格對上，再把檔頭的碼表畫成一棵霍夫曼樹
 const matching = (() => {
-  const cv = $('draw'), g = cv.getContext('2d'), SECS = 18, W = 960, H = 600, COLS = 31;
+  const cv = $('draw'), g = cv.getContext('2d'), SECS = 26, W = 960, H = 600, COLS = 31;
   const ease = (u, a, b) => Math.max(0, Math.min(1, (u - a) / (b - a)));
   let noise, bits, letters, codes, u = 1, raf, t0;
-  const show = c => c === ' ' ? '␣' : c === '\n' ? '↵' : c;
+  const show = c => c === ' ' ? '␣' : c === '\n' ? '↵' : c, WORDS = ['Rent', 'Coffee', 'Snacks', 'Soap'];
   function paint() {
     const w = cv.clientWidth, h = cv.clientHeight, d = devicePixelRatio || 1;
     if (!noise || !w) return;
@@ -1040,9 +1040,9 @@ const matching = (() => {
     g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
     g.translate((w - W * k) / 2, (h - H * k) / 2); g.scale(k, k);
     g.textBaseline = 'middle';
-    // 時間軸：字母換成 bits → 封包的 bits 一格格對上 → 雜訊淡出 → 碼表長成一棵樹
-    const n1 = Math.floor(ease(u, .02, .28) * noise.length), n2 = Math.floor(ease(u, .3, .58) * noise.length);
-    const fade = ease(u, .64, .7), grow = ease(u, .7, .97), cw = 29, x0 = (W - COLS * cw) / 2 + cw / 2, rowH = 64;
+    // 時間軸：字母換成 bits → 封包的 bits 一格格對上 → 雜訊淡出 → 碼表長成一棵樹 → 葉子一個個亮起來，拼出帳本上的字
+    const n1 = Math.floor(ease(u, .02, .2) * noise.length), n2 = Math.floor(ease(u, .22, .42) * noise.length);
+    const fade = ease(u, .46, .5), grow = ease(u, .5, .68), spell = ease(u, .72, .96), cw = 29, x0 = (W - COLS * cw) / 2 + cw / 2, rowH = 64;
     if (fade < 1) {
       g.globalAlpha = 1 - fade; g.textAlign = 'left'; g.font = mono(12); g.fillStyle = color('--dim');
       g.fillText(en ? 'Ten channels of noise · channel 1' : '十個頻道的雜訊 · 第一個頻道', x0 - cw / 2, 18);
@@ -1071,13 +1071,23 @@ const matching = (() => {
     for (const [c, cd] of codes) for (let j = 0; j <= cd.length; j++) { const p = cd.slice(0, j), s = span.get(p) ?? [Infinity, -Infinity]; span.set(p, [Math.min(s[0], lx.get(c)), Math.max(s[1], lx.get(c))]); }
     const at = p => [(span.get(p)[0] + span.get(p)[1]) / 2, top + p.length * lh];
     g.textAlign = 'center'; g.lineWidth = 1; g.lineJoin = 'round';
+    // 拼字：信天翁號上也有人在幫家裡記帳（和 1-4 一樣的帳）。只拼得出碼表裡有的字
+    const all = WORDS.join(''), spelt = Math.floor(spell * all.length), lit = spell > 0 && spell < 1 ? all[Math.min(spelt, all.length - 1)] : null;
+    const path = cd => { g.beginPath(); for (let j = 0; j < cd.length; j++) { g.moveTo(...at(cd.slice(0, j))); g.lineTo(...at(cd.slice(0, j + 1))); } g.stroke(); };
     codes.slice(0, shown).forEach(([c, cd], i) => {
       const fresh = i === shown - 1 && grow < 1;
-      g.strokeStyle = color(fresh ? '--gold' : '--dim'); g.globalAlpha = fresh ? 1 : .7; g.beginPath();
-      for (let j = 0; j < cd.length; j++) { g.moveTo(...at(cd.slice(0, j))); g.lineTo(...at(cd.slice(0, j + 1))); }
-      g.stroke(); g.globalAlpha = 1;
-      const [x, y] = at(cd); g.font = mono(14); g.fillStyle = color(fresh || grow >= 1 ? '--gold' : '--fg'); g.fillText(show(c), x, y + 13);
+      g.strokeStyle = color(fresh ? '--gold' : '--dim'); g.globalAlpha = fresh ? 1 : .7; path(cd); g.globalAlpha = 1;
+      const [x, y] = at(cd); g.font = mono(14); g.fillStyle = color(fresh ? '--gold' : '--fg'); g.fillText(show(c), x, y + 13);
     });
+    if (lit) {
+      const cd = codes.find(([c]) => c === lit)[1], [x, y] = at(cd);
+      g.strokeStyle = color('--gold'); g.lineWidth = 2; path(cd); g.lineWidth = 1;
+      g.font = mono(18); g.fillStyle = color('--gold'); g.fillText(lit, x, y + 13);
+    }
+    if (spell) {
+      let k = spelt + (spell < 1 ? 1 : 0); const text = WORDS.map(w => { const t = w.slice(0, Math.max(0, k)); k -= w.length; return t; }).filter(Boolean).join('   ');
+      g.textAlign = 'left'; g.font = mono(18); g.fillStyle = color('--gold'); g.fillText(text, x0 - cw / 2, H - 70);
+    }
   }
   function frame(now) {
     t0 ??= now; u = Math.min(1, (now - t0) / (SECS * 1000)); paint();
