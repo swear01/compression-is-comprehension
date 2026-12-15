@@ -1369,14 +1369,14 @@ const song = (() => {
     if (t < total) raf = requestAnimationFrame(frame); else { t = Infinity; $('msg').style.visibility = ''; }
   }
   function play() {   // 把整首排進 Web Audio 的時間軸；開不了聲音就只有畫面
-    if (current !== 'game') return;   // 判完時玩家已經離開遊戲畫面：紀錄照存，但不在章節或標題上響起來
+    if (current !== 'game' || !save.opts.music) return;   // 判完時玩家已經離開遊戲畫面：紀錄照存，但不在章節或標題上響起來；音樂關掉也不響
     if (!ac) try { ac = new AudioContext(); } catch { return; }
     ac.resume?.();
     const s = ac.currentTime + .05;
     for (const n of notes) {
       const o = ac.createOscillator(), v = ac.createGain(), a = s + n.at, e = a + n.d * BEAT + .35;
       o.type = 'triangle'; o.frequency.value = HZ[n.p - 1];
-      v.gain.setValueAtTime(0, a); v.gain.linearRampToValueAtTime(.18, a + .01); v.gain.exponentialRampToValueAtTime(.001, e);
+      v.gain.setValueAtTime(0, a); v.gain.linearRampToValueAtTime(.18 * save.opts.music ** 2, a + .01);   // 跟著設定頁的音樂音量 v.gain.exponentialRampToValueAtTime(.001, e);
       o.connect(v).connect(ac.destination); o.start(a); o.stop(e + .05);
     }
   }
@@ -1481,12 +1481,13 @@ function finish({ L, s, rev, loud:noisy = 0 }, out, err) {
   if (last.stage) tab = last.stage;
   if (last.case != null && isMulti()) { caseIx = last.case; renderCase(); }
   measureNow(); renderEditor(); renderResult();
-  if (noisy && (r.ok || noisy > 1)) {   // 玩家按的才出聲；快速體驗打字時自動跑的，只有過關才出聲
+  const onScreen = current === 'game';   // 判完時玩家已經離開題目：紀錄照存，不出聲、不開劇情動畫
+  if (onScreen && noisy && (r.ok || noisy > 1)) {   // 玩家按的才出聲；快速體驗打字時自動跑的，只有過關才出聲
     const k = r.ok && !lv.free && !lv.holes ? starCount(lv, r.program + r.pack) : 0;
     Sound.sfx(!r.ok ? (r.diff != null ? 'wrong' : 'error') : k ? 'stars' : 'pass', k);
     if (r.ok && (lv.free || lv.holes) && !lv.draw && (save.opts.lang === 'en' ? lv.outroEn : lv.outro)) setTimeout(() => Sound.sfx('quindar'), 450);   // 船長要說話了
   }
-  if (lv.draw) showDraw(last.ok);
+  if (lv.draw && onScreen) showDraw(last.ok);
 }
 
 document.querySelectorAll('.backLevel').forEach(b => b.onclick = () => openChapter(chap));
