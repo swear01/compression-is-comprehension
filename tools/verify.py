@@ -29,7 +29,8 @@ for fn in sys.argv[1:] or ['ch1', 'ch2a', 'ch2b']:
             got.append(r['program'] + r['pack'] if r['ok'] else None)
             if not r['ok']: print('  FAIL', k, n, r.get('error'))
         if k in GZIP_STAR1: got[0] = L['gzip']   # 這題的一星門檻刻意用 gzip 大小，不是作者解
-        ok = got == w == L['stars'] and got[0] > got[1] > got[2]
+        S = L['stars']   # levels.js 的三星門檻比作者解多一點小失誤（make_levels.py 的 star3），但要比二星小
+        ok = got == w and S[:2] == w[:2] and w[2] <= S[2] < w[1] and got[0] > got[1] > got[2]
         bad += not ok; print(k, got, 'OK' if ok else f'MISMATCH ch={w} levels.js={L["stars"]}')
 # 說明頁（guide.js）裡寫死的函式庫價錢要和 engine 算出來的一樣
 G = open(os.path.join(ROOT, 'guide.js'), encoding='utf-8').read()

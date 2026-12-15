@@ -10,7 +10,7 @@ RICE = 3
 SYM = [chr(0x4E00 + i) for i in range(1024)]   # 座標 0..1023，一個座標一個符號
 
 
-# ---- 畫：星羽畫的。背影：媽媽抱著子睿、牽著星羽，看著天上一道煙拉到一個小點。一筆、封閉 ----
+# ---- 畫：星璃畫的。背影：媽媽抱著子睿、牽著星璃，看著天上一道煙拉到一個小點。一筆、封閉 ----
 # 從天上的小點起筆，最後一筆沿著煙爬回小點收尾：那個點就是船。
 def _ring(cx, cy, r, a0, a1, n=16):
     return [(cx + r * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
@@ -28,7 +28,7 @@ def _figure(cx, base, h, left, right, head_r, top):   # 小孩畫的人（背影
     return ([P(-40, 0), P(-40, -90), P(-110, -90)] + arm(-48, left) + top(P(0, -255 - head_r), head_r * s)
             + arm(48, right) + [P(110, -90), P(40, -90), P(40, 0), P(14, 0), P(14, -90), P(-14, -90), P(-14, 0), P(40, 0)])
 
-def _mei(c, r):   # 星羽：大大的圓頭
+def _mei(c, r):   # 星璃：大大的圓頭
     return _ring(*c, r, 115, 425, 24)
 
 def _mom(c, r):   # 媽媽：長頭髮披到肩下；右手抱著子睿，子睿一隻手指著天上
@@ -129,10 +129,10 @@ def build():   # 給 make_levels.py：轉成 levels.js 的格式
     out, _ = run_program(DECODER, bits, SYM)   # 題目的 data 就是地球的 decoder 解出來的點
     return {'id': '1-12', 'name': '地球的回信', 'en': 'A Reply from Earth', 'sym': SYM, 'data': ''.join(SYM[i] for i in out),
             'stars': [None, None, None], 'challenge': False, 'free': True,
-            'draw': {'o': o, 'k': circles, 'zh': '星羽畫的一筆畫：媽媽抱著子睿、牽著星羽，三個人的背影望著天上一道煙，煙的盡頭是一個小點',
+            'draw': {'o': o, 'k': circles, 'zh': '星璃畫的一筆畫：媽媽抱著子睿、牽著星璃，三個人的背影望著天上一道煙，煙的盡頭是一個小點',
                      'en': 'A one-line drawing by Stella: from behind, Mom holds Jerry and Stella\'s hand; they look up at a trail of smoke that ends in a small dot'},
             'dec': DECODER, 'blob': '\n'.join(''.join(map(str, bits[i:i + 64])) for i in range(0, len(bits), 64)),
-            'outro': '星羽畫的。她說天上那個點是你們。', 'outroEn': 'Stella drew it. She says the dot in the sky is all of you.'}
+            'outro': '星璃畫的。她說天上那個點是你們。', 'outroEn': 'Stella drew it. She says the dot in the sky is all of you.'}
 
 
 if __name__ == '__main__':

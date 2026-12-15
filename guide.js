@@ -91,12 +91,12 @@ ${FIG.screen('en')}
 <p>decoder 不是照字數算，而是照程式的結構算：每個敘述、運算、名字、數字都有自己的價錢。空白、縮排、名字取多長都不影響。</p>
 <p>常用的東西便宜：一個 for 3 bits，一個 + 2 bits。名字第一次出現比較貴，之後用越多次越划算。數字大約是位數的兩倍：7 是 7 bits，1000 是 19 bits。字串裡每個字的價錢和 data 的一個字一樣。</p>
 <p>手寫的 pack 每個字 8 bits（中文 24）。encoder 產生的 pack 見 encoder 那一頁。</p>
-<p>一星：想到一個做法。二星：用對方法。三星：作者找到的最好的解。</p>` },
+<p>一星：用上一個基本的壓縮方法。二星：用對方法。三星：作者找到的最好的解，容許多一點點（約 5%，最少 32 bits）。</p>` },
     en:{ title:'How size is counted', body:`
 <p>The decoder isn't priced by its characters but by its structure: every statement, operator, name and number has a price. Spaces, indentation and name length don't matter.</p>
 <p>Common things are cheap: a for is 3 bits, a + is 2. A name costs more the first time and gets cheaper the more you reuse it. A number costs about twice its bit length: 7 is 7 bits, 1000 is 19. Each character in a string costs the same as one character of data.</p>
 <p>A hand-typed pack costs 8 bits per character (24 for a Chinese one). For an encoder's pack, see the encoder page.</p>
-<p>One star: you found a way. Two stars: the right method. Three stars: the best solution the author found.</p>` } },
+<p>One star: a basic compression method. Two stars: the right method. Three stars: the best solution the author found, with a little room to spare (about 5%, at least 32 bits).</p>` } },
 
   { id:'steps', cleared:3,
     zh:{ title:'步數', body:`
