@@ -483,8 +483,10 @@ const bestOf = L => save.levels[L.id]?.best ?? null;
 const focusCode = () => lv?.holes ? $('easyCode').querySelector('textarea') ?? $('run') : $('code');
 const SCREENS = ['title', 'chapters', 'chapter', 'settings', 'about', 'guide', 'game'];
 let current = 'title';
+const onLeaveGame = [];   // 離開遊戲畫面時要停的東西（2-23 的琴聲）
 function go(id) {
   current = id; SCREENS.forEach(k => $(k).hidden = k !== id);
+  if (id !== 'game') onLeaveGame.forEach(f => f());
   if (id !== 'game' && playTimer) playFrames(false);   // 影片題的播放不在背景跑
   if (id === 'title') anim.start(); else anim.stop();
   if (id === 'chapters') renderChapters();
@@ -1286,7 +1288,8 @@ const song = (() => {
     if (t < total) raf = requestAnimationFrame(frame); else { t = Infinity; $('msg').style.visibility = ''; }
   }
   function play() {   // 把整首排進 Web Audio 的時間軸；開不了聲音就只有畫面
-    try { ac = new AudioContext(); } catch { return; }
+    if (!ac) try { ac = new AudioContext(); } catch { return; }
+    ac.resume?.();
     const s = ac.currentTime + .05;
     for (const n of notes) {
       const o = ac.createOscillator(), v = ac.createGain(), a = s + n.at, e = a + n.d * BEAT + .35;
@@ -1295,16 +1298,20 @@ const song = (() => {
       o.connect(v).connect(ac.destination); o.start(a); o.stop(e + .05);
     }
   }
+  const silence = () => { ac?.close(); ac = null; };
+  onLeaveGame.push(silence);   // 跑到一半回章節或標題，琴聲也要停
   return {
     paint,
     start(L, out) {
       layout(out); copies = L.draw.copies;
       cv.setAttribute('aria-label', L.draw[save.opts.lang]);
-      cancelAnimationFrame(raf); t0 = undefined; ac?.close(); ac = null;
+      cancelAnimationFrame(raf); t0 = undefined;
       if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { t = 0; play(); raf = requestAnimationFrame(frame); $('msg').style.visibility = 'hidden'; }
-      else { t = Infinity; paint(); $('msg').style.visibility = ''; }   // 關掉動畫就直接看整片星空，也不出聲
+      else { t = Infinity; paint(); $('msg').style.visibility = ''; silence(); }   // 關掉動畫就直接看整片星空，也不出聲
     },
-    stop() { cancelAnimationFrame(raf); ac?.close(); ac = null; $('msg').style.visibility = ''; },
+    // 按下執行的那一刻（使用者的手勢）先開好聲音：瀏覽器的自動播放限制不讓判完才開的 AudioContext 出聲
+    prime() { silence(); try { ac = new AudioContext(); ac.resume?.(); } catch { ac = null; } },
+    stop() { cancelAnimationFrame(raf); silence(); $('msg').style.visibility = ''; },
   };
 })();
 let drawer = null;   // 正在用中間畫布的那個動畫（1-12 畫圖、2-22 對檔頭、2-23 小星星）
@@ -1356,6 +1363,7 @@ function stopRun() {   // 停止：收掉 worker（Python 停不下來，只能�
 }
 const busy = () => !!job?.shown;   // run 鍵已經變成 stop
 function run() {
+  if (lv?.draw?.kind === 'song') song.prime();
   if (!lv || (!judge && !worker)) return;
   if (job) {   // 已經在跑：剛開始跑的就排在後面；跑超過一秒的是舊程式，直接停掉換新的
     if (performance.now() - job.t0 < 1000) { pending = lv; return; }
