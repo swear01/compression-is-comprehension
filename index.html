@@ -470,7 +470,7 @@ function applyLang() {
 // 開好幾個分頁時，每個分頁開頭各讀一份存檔；整份寫回去會把別的分頁的進度蓋掉。
 // 所以寫之前先讀最新的存檔，只把這個分頁改過的關卡和設定寫進去，其他的換成存檔裡的。
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-function mergeSave(disk, keepOpen) {   // 把 disk（別的分頁寫的）併進 save；回傳有變的關卡
+function mergeSave(disk) {   // 把 disk（別的分頁寫的）併進 save；回傳有變的關卡
   const dl = plain(disk.levels), sl = plain(synced.levels), dop = plain(disk.opts), sop = plain(synced.opts), changed = [];
   for (const id of new Set([...Object.keys(dl), ...Object.keys(sl), ...Object.keys(save.levels)])) {
     const mine = save.levels[id], theirs = dl[id];
@@ -481,7 +481,7 @@ function mergeSave(disk, keepOpen) {   // 把 disk（別的分頁寫的）併進
     }
     if (same(mine, theirs)) continue;
     changed.push(id);
-    if (!theirs || typeof theirs !== 'object' || Array.isArray(theirs)) { if (!keepOpen || id !== openId) delete save.levels[id]; continue; }   // 別的分頁清掉了；寫入時開著的這題先留著（框裡的程式還拿著它），收到通知時再重畫
+    if (!theirs || typeof theirs !== 'object' || Array.isArray(theirs)) { delete save.levels[id]; continue; }   // 別的分頁清掉了；開著的這題由 syncedUI 重畫，框才會接上新的紀錄
     if (mine) { for (const k of Object.keys(mine)) delete mine[k]; Object.assign(mine, theirs); }   // 原地換，手上拿著這筆紀錄的地方才不會寫到舊的
     else save.levels[id] = theirs;
   }
@@ -493,7 +493,7 @@ const persist = () => {   // 滿了或被擋也不能害得不能打字
   let got = null;
   try {
     const was = JSON.stringify(save.levels[openId]);
-    got = { ...mergeSave(readSave(), true), was };
+    got = { ...mergeSave(readSave()), was };
     const text = JSON.stringify(save);
     localStorage.setItem('cii', text); synced = JSON.parse(text);
   } catch {}
@@ -502,7 +502,7 @@ const persist = () => {   // 滿了或被擋也不能害得不能打字
 addEventListener('storage', e => {   // 別的分頁存了：併進來，畫面跟著更新
   if (e.key !== 'cii' && e.key !== null) return;
   const was = JSON.stringify(save.levels[openId]);   // 不用 slot()：它會先建一筆空的，被當成這個分頁改過
-  const got = mergeSave(readSave(), false);
+  const got = mergeSave(readSave());
   synced = readSave();   // 另外讀一份：併進 save 的物件不能和 synced 共用，不然改了 save 會以為沒改
   syncedUI({ ...got, was });
 });
