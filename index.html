@@ -144,9 +144,13 @@ textarea[readonly] { color:var(--dim); }
 /* 影片題（第四章）：幀的滑桿和播放鍵，三格一起換幀 */
 #frameNav { display:flex; align-items:center; gap:calc(8 * var(--u)); padding:calc(6 * var(--u)) calc(10 * var(--u)); border-bottom:1px solid var(--line); }
 #frameNav[hidden] { display:none; }
-#frameNav input { flex:1; min-width:0; accent-color:var(--gold); }
-#frameNav button { color:var(--gold); letter-spacing:0; padding:0 calc(4 * var(--u)); }
+#frameNav button { color:var(--gold); letter-spacing:0; padding:0 calc(6 * var(--u)); }
 #frameLabel { color:var(--dim); font-variant-numeric:tabular-nums; white-space:pre; }
+/* 第二格：輸出和差異共用一格，點標籤切換 */
+.imgPick { display:flex; gap:calc(12 * var(--u)); }
+.imgPick button { font:inherit; letter-spacing:inherit; color:var(--line); padding:0; }
+.imgPick button[aria-pressed=true] { color:var(--dim); }
+.sq canvas[hidden] { display:none; }
 #toc { overflow:auto; border-right:1px solid var(--line); padding:calc(8 * var(--u)) 0; display:flex; flex-direction:column; }
 #toc button { text-align:left; letter-spacing:0; color:var(--dim); padding:calc(7 * var(--u)) calc(14 * var(--u)); }
 #toc button[aria-current=true] { color:var(--fg); }
@@ -265,10 +269,9 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
     <div id="caseNav" hidden></div>
     <pre id="target" class="dim"></pre>
     <div id="imgView" hidden>
-      <div id="frameNav" hidden><button id="framePlay" aria-label="play">▶</button><input type="range" id="frameSlider" min="0" max="0" value="0" aria-label="frame"><span id="frameLabel"></span></div>
+      <div id="frameNav" hidden><button id="framePlay" aria-label="play">▶</button><button id="framePrev" aria-label="previous">‹</button><span id="frameLabel"></span><button id="frameNext" aria-label="next">›</button></div>
       <div class="imgcell"><span class="label">target</span><div class="imgbox"><div class="sq"><canvas id="imgT"></canvas><i class="mark" hidden></i></div></div></div>
-      <div class="imgcell"><span class="label">output</span><div class="imgbox"><div class="sq"><canvas id="imgO"></canvas><i class="mark" hidden></i></div></div></div>
-      <div class="imgcell"><span class="label">difference</span><div class="imgbox"><div class="sq"><canvas id="imgD"></canvas><i class="mark" hidden></i></div></div></div>
+      <div class="imgcell"><span class="label imgPick"><button data-img="O" aria-pressed="true">output</button><button data-img="D" aria-pressed="false">difference</button></span><div class="imgbox"><div class="sq"><canvas id="imgO"></canvas><canvas id="imgD" hidden></canvas><i class="mark" hidden></i></div></div></div>
       <div id="imgInfo"></div>
     </div>
     <pre id="symList" hidden></pre>
@@ -383,7 +386,7 @@ const STR = {
     lang:'Language', fontSize:'Text size', anim:'Title animation', wipeLabel:'Erase all progress and code',
     wipe:'Erase', wiped:'Erased', cancel:'Cancel', wipeTitle:'Erase everything?',
     wipeBody:'Every star, every best score, and every encoder, decoder and pack you have written will be deleted. This cannot be undone.', small:'S', medium:'M', large:'L', on:'On', off:'Off',
-    code:'Program', running:'Running', loadingPy:'Loading Python', stopped:'Stopped', soon:'Coming soon', challenge:'Challenge', imgOrder:'top to bottom, left to right',
+    code:'Program', running:'Running', loadingPy:'Loading Python', stopped:'Stopped', soon:'Coming soon', challenge:'Challenge',
     correct:'Output correct', shared:'S', symbols:'symbols', needStars:'Unlocks at {n} ★. You have {have}.', needChapter:'Unlocks when every level of chapter {n} is cleared.', needLevel:'Unlocks when you clear “{n}”.', needClear:'Unlocks at ✓ {n}. You have ✓ {have}.', needCh:'Opens at ✓ {n} (✓ {have} so far)',
     aboutText:`Each level gives you some data. Write a decoder that rebuilds it. Your score is the decoder's size plus the pack it reads; smaller is better.
 
@@ -400,7 +403,7 @@ Created by swear` },
     lang:'語言', fontSize:'文字大小', anim:'標題動畫', wipeLabel:'清除所有進度與程式',
     wipe:'清除', wiped:'已清除', cancel:'取消', wipeTitle:'全部清除？',
     wipeBody:'所有星星、最佳紀錄，還有你寫過的每一份 encoder、decoder、pack 都會刪掉，無法復原。', small:'小', medium:'中', large:'大', on:'開', off:'關',
-    code:'程式', running:'執行中', loadingPy:'載入 Python 中', stopped:'已停止', soon:'製作中', challenge:'挑戰', imgOrder:'由上到下、由左到右',
+    code:'程式', running:'執行中', loadingPy:'載入 Python 中', stopped:'已停止', soon:'製作中', challenge:'挑戰',
     correct:'輸出正確', shared:'共', symbols:'個符號', needStars:'要 {n} 顆星才會打開，你現在有 {have} 顆。', needChapter:'第 {n} 章的題目全部過關就會打開。', needLevel:'過了「{n}」就會打開。', needClear:'累積 ✓ {n} 才會打開，你現在有 ✓ {have}。', needCh:'累積 ✓ {n} 後打開（現在 ✓ {have}）',
     aboutText:`每一題給一份資料。寫一支 decoder 把它還原出來；decoder 的大小加上它讀的 pack，越小越好。
 
@@ -810,11 +813,11 @@ function symRanges(sym) {   // 連續的一段寫成 A–Z，順序照編號
   }
   return parts.join(' ');
 }
-function renderSym() {   // 題目免費給的符號表：總數和範圍；圖片題給尺寸、格式、容許值
+function renderSym() {   // 題目免費給的符號表：總數和範圍；圖片題給尺寸、幀數、格式
   if (lv.image) {
-    const f = { rgb332:'RGB332 · 8 bits / pixel · R3 G3 B2', gray:'gray · 8 bits / pixel', rgb24:'RGB · 24 bits / pixel · R,G,B,R,G,B…' }[lv.image.fmt];
-    const fr = nFrames() > 1 ? `${nFrames()} frames: img[t] is frame t\n${imgValues()} values a frame, ${t('imgOrder')}` : `${imgValues()} values, ${t('imgOrder')}`;
-    $('symList').textContent = `${lv.image.w} × ${lv.image.h}\n${f}\n${fr}\n\ntolerance: ${tolText()}\nreads: pack   leaves: img`;
+    // 只寫每一題不一樣的：尺寸、幀數、格式。img 的排法、img[t]、讀 pack 留 img 每題都一樣，寫在說明的「圖片題」「影片題」；容許值在右邊
+    const f = { rgb332:'RGB332', gray:'gray', rgb24:'RGB' }[lv.image.fmt];   // 每種格式怎麼存，寫在說明
+    $('symList').textContent = `${lv.image.w} × ${lv.image.h}${nFrames() > 1 ? ` · ${nFrames()} frames` : ''}\n${f}`;
     if (lv.id === '4-9') {
       const zh = save.opts.lang === 'zh';
       $('symList').append(`\n\nWebGPU ${zh ? '推論卡' : 'inference card'} · 4,096 bits
@@ -964,8 +967,8 @@ const outBytes = k => { const b = last?.outputs?.[k]; if (!b) return null; last.
 function drawImages() {
   const spec = lv?.image, px = lv?.px; if (!spec || !Array.isArray(px)) return;
   const tgt = px[caseIx], out = outBytes(caseIx), T = nFrames(), o = frameIx * spec.w * spec.h;   // o：這一幀的第一個像素
-  $('frameNav').hidden = T < 2; $('frameSlider').max = T - 1; $('frameSlider').value = frameIx;
-  $('frameLabel').textContent = `frame ${String(frameIx).padStart(String(T - 1).length)} / ${T - 1}`;
+  $('frameNav').hidden = T < 2;
+  $('frameLabel').textContent = `${String(frameIx).padStart(String(T - 1).length)} / ${T - 1}`;   // 幀從 0 數
   paint('imgT', spec, i => rgbAt(tgt, o + i, spec.fmt));
   paint('imgO', spec, i => out ? rgbAt(out, o + i, spec.fmt) : [20, 19, 15]);
   paint('imgD', spec, i => {
@@ -977,23 +980,28 @@ function drawImages() {
 function showPixel(at) {   // at = [x, y] 或 null（滑鼠離開）
   const spec = lv.image, info = $('imgInfo'), px = lv.px?.[caseIx];
   document.querySelectorAll('#imgView .mark').forEach(m => { m.hidden = !at; if (at) Object.assign(m.style, { left:`${100 * at[0] / spec.w}%`, top:`${100 * at[1] / spec.h}%`, width:`${100 / spec.w}%`, height:`${100 / spec.h}%` }); });
-  if (!at || !px) { info.textContent = `${spec.w}×${spec.h}${nFrames() > 1 ? ` ×${nFrames()}` : ''}  ${spec.fmt}  ${tolText()}`; return; }
+  if (!at || !px) { info.textContent = ''; return; }   // 尺寸、格式在 format，容許值在右邊，這裡只在指著像素時寫數值
   const i = (frameIx * spec.h + at[1]) * spec.w + at[0], s = IMG_SPP[spec.fmt], out = outBytes(caseIx);
   const vals = (b, k) => b ? [...b.slice(k * s, k * s + s)] : null, tv = vals(px, i), ov = vals(out, i);
   const f = v => v ? v.join(' ') : '—', d = tv && ov ? tv.map((x, k) => ov[k] - x) : null;
   info.innerHTML = `${nFrames() > 1 ? `t ${frameIx}  ` : ''}x ${at[0]}  y ${at[1]}\n<b>target</b> ${f(tv)}\n<b>output</b> ${f(ov)}${d ? `   Δ ${d.join(' ')}` : ''}`;
 }
-for (const id of ['imgT', 'imgO', 'imgD']) {
+for (const id of ['imgT', 'imgO', 'imgD']) {   // 指著哪一格都一樣：標同一個像素
   const cv = $(id);
   cv.onpointermove = e => { const r = cv.getBoundingClientRect(), sp = lv?.image; if (!sp) return; showPixel([Math.max(0, Math.min(sp.w - 1, Math.floor((e.clientX - r.left) / r.width * sp.w))), Math.max(0, Math.min(sp.h - 1, Math.floor((e.clientY - r.top) / r.height * sp.h)))]); };   // 邊緣的小數誤差會算出 -1
   cv.onpointerleave = () => lv?.image && showPixel(null);
 }
 function setFrame(k) { frameIx = (k + nFrames()) % nFrames(); drawImages(); }
-function playFrames(on) {   // 播放：一秒 6 幀，循環；換題、拖滑桿就停
+function playFrames(on) {   // 播放：一秒 6 幀，循環；換題、按上一幀下一幀就停
   clearInterval(playTimer); playTimer = on ? setInterval(() => lv?.image ? setFrame(frameIx + 1) : playFrames(false), 1000 / 6) : null;
   $('framePlay').textContent = on ? '❚❚' : '▶'; $('framePlay').setAttribute('aria-label', on ? 'pause' : 'play');
 }
-$('frameSlider').oninput = e => { playFrames(false); setFrame(+e.target.value); };
+$('framePrev').onclick = () => { playFrames(false); setFrame(frameIx - 1); };
+$('frameNext').onclick = () => { playFrames(false); setFrame(frameIx + 1); };
+document.querySelectorAll('.imgPick button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.imgPick button').forEach(x => x.setAttribute('aria-pressed', x === b));
+  $('imgO').hidden = b.dataset.img !== 'O'; $('imgD').hidden = b.dataset.img !== 'D';
+});
 $('framePlay').onclick = () => playFrames(!playTimer);
 function renderOutput() {
   if (lv.image) { drawImages(); return; }
