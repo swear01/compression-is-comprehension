@@ -541,8 +541,10 @@ const bestOf = L => save.levels[L.id]?.best ?? null;
 const focusCode = () => lv?.holes ? $('easyCode').querySelector('textarea') ?? $('run') : $('code');
 const SCREENS = ['title', 'chapters', 'chapter', 'settings', 'about', 'guide', 'game'];
 let current = 'title';
+const onLeaveGame = [];   // 離開遊戲畫面時要停的東西（2-23 的琴聲）
 function go(id) {
   current = id; SCREENS.forEach(k => $(k).hidden = k !== id);
+  if (id !== 'game') onLeaveGame.forEach(f => f());
   if (id !== 'game' && playTimer) playFrames(false);   // 影片題的播放不在背景跑
   if (id === 'title') anim.start(); else anim.stop();
   if (id === 'chapters') renderChapters();
@@ -723,20 +725,22 @@ function openChapter(ch) {
   const groups = [['', levelsOf(ch).filter(L => !L.challenge)], [t('challenge'), levelsOf(ch).filter(L => L.challenge)]];
   // 題目照順序開：一開始開 OPEN 題，每過一題多開 2 題（挑戰題排在最後）；快速體驗全開
   const order = groups.flatMap(g => g[1]), main = order.filter(L => !L.challenge && (ch.free || !L.free));
-  const open = quickMode || godMode ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12、2-22）是整章的獎勵：主線全過才開
+  const seq = order.filter(L => ch.free || !L.free);   // 開題的順序不算劇情題，章節中間插一題劇情題（2-23）也不會少開一題
+  const open = quickMode || godMode ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12、2-22）是整章的獎勵：主線全過才開；有 after 的（2-23）主線過 after 題就開
   for (const [label, ls] of groups) {
     if (!ls.length) continue;
     if (label) { const h = document.createElement('h3'); h.className = 'label'; h.textContent = label; list.append(h); }
     const ol = document.createElement('ol');
-    ls.forEach((L, i) => {
+    let num = 0;   // 劇情題不佔編號，後面的題號才不會跳號
+    ls.forEach(L => {
       const best = bestOf(L), li = document.createElement('li'), b = document.createElement('button');
       b.innerHTML = '<span class="n"></span><span></span><span class="stars"></span><span class="bits"></span>';
-      b.children[0].textContent = label || (L.free && !ch.free) ? '' : i + 1;   // 劇情題（1-12、2-22）不編號，和 ✓ 的總數對得上
+      b.children[0].textContent = label || (L.free && !ch.free) ? '' : ++num;   // 劇情題（1-12、2-22、2-23）不編號，和 ✓ 的總數對得上
       b.children[1].textContent = levelName(L);
       if (!L.free && !L.holes) b.children[2].innerHTML = starHTML(starCount(L, best));
       else if (best !== null) b.children[2].textContent = '✓';
       b.children[3].textContent = best == null || L.free || L.holes ? '' : fmt(best);
-      if (!quickMode && !godMode && !done(L) && (L.free && !ch.free ? !reward : order.indexOf(L) >= open)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
+      if (!quickMode && !godMode && !done(L) && (L.free && !ch.free ? (L.after ? main.filter(done).length < L.after : !reward) : seq.indexOf(L) >= open)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
       else b.onclick = () => openLevel(L);
       li.append(b); ol.append(li);
     });
@@ -1121,7 +1125,7 @@ function renderResult() {
   renderOutput();
   const msg = $('msg'); msg.className = ''; msg.textContent = ''; msg.style.visibility = '';   // 畫圖動畫只在 showDraw 時才藏起結尾句
   if (!r) return;
-  if (r.ok && (lv.free || lv.holes)) { msg.className = 'good'; msg.textContent = (save.opts.lang === 'en' ? lv.outroEn : lv.outro) || t('correct'); }
+  if (r.ok && (lv.free || lv.holes)) { msg.className = 'good'; msg.textContent = (save.opts.lang === 'en' ? lv.outroEn : lv.outro) ?? t('correct'); }   // 結尾句是空字串（2-23）就什麼都不說
   else if (r.ok) { const k = starCount(lv, total); msg.className = 'good'; if (k) msg.innerHTML = starHTML(k); else msg.textContent = t('correct'); }
   else { msg.className = 'bad'; msg.textContent = (lv.holes ? r.stage === 'decoder' && r.line ? easyLine(r.line) : '' : r.line ? `${r.line}: ` : '') + r.error; }
 }
@@ -1284,13 +1288,106 @@ const matching = (() => {
     stop() { cancelAnimationFrame(raf); $('msg').style.visibility = ''; },
   };
 })();
-let drawer = null;   // 正在用中間畫布的那個動畫（1-12 畫圖、2-22 對檔頭）
+// 2-23 劇情題：地球傳上來星璃彈〈小星星〉的簡譜。一個字一個字解出來，LZ 複製的那段從前面拉弧線過來；
+// 每個音在夜空亮起一顆星（越高的音越高），同時用 Web Audio 發出簡單的琴聲
+const song = (() => {
+  const cv = $('draw'), g = cv.getContext('2d'), W = 960, H = 600, BEAT = .5, TAIL = 1.5;
+  const HZ = [261.63, 293.66, 329.63, 349.23, 392, 440, 493.88];   // 簡譜 1 到 7，C 大調
+  let text, copies, notes, lines, total, t = Infinity, raf, t0, ac;
+  const ease = (a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
+  function layout(out) {   // 每個字的行、欄；每個音的時間、長度、在第幾個字
+    text = out; lines = text.split('\n'); notes = []; let at = .8, i = 0;
+    lines.forEach((ln, r) => {
+      if (r > 1) at += BEAT;   // 換行喘一口氣
+      for (let c = 0; c < ln.length; c++, i++) {
+        if (!/[1-7]/.test(ln[c])) continue;
+        let d = 1; for (let k = c + 1; k < ln.length && !/[1-7]/.test(ln[k]); k++) if (ln[k] === '-') d++;
+        notes.push({ i, p: +ln[c], at, d }); at += d * BEAT;
+      }
+      i++;   // 換行字元
+    });
+    total = at + TAIL;
+  }
+  function paint() {
+    const w = cv.clientWidth, h = cv.clientHeight, d = devicePixelRatio || 1;
+    if (!text || !w) return;
+    if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+    const k = Math.min(w / W, h / H), css = getComputedStyle(document.documentElement), color = v => css.getPropertyValue(v);
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+    g.translate((w - W * k) / 2, (h - H * k) / 2); g.scale(k, k);
+    g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = '18px ui-monospace, Menlo, Consolas, monospace';
+    // 解到哪個字：正在彈的音（標題一開始就出現）；複製的那段整段一起出現
+    const played = notes.filter(n => n.at <= t), cur = played.length ? played[played.length - 1] : null;
+    let upto = t >= total - TAIL ? text.length : cur ? cur.i + 1 : t > .2 ? lines[0].length + 1 : 0;
+    const live = copies.find(([p, , n]) => cur && cur.i >= p && cur.i < p + n && t < total - TAIL);
+    if (live) upto = Math.max(upto, live[0] + live[2]);
+    const pos = [], cw = g.measureText('0').width, x0 = 60, y0 = 40, lh = 32;
+    { let i = 0; lines.forEach((ln, r) => { let x = x0; for (const c of ln + '\n') { pos[i++] = [x, y0 + r * lh]; x += c === '\n' ? 0 : /[一-鿿]/.test(c) ? 2 * cw : cw; } }); }
+    for (let i = 0; i < Math.min(upto, text.length); i++) {
+      if (text[i] === '\n') continue;
+      const inCopy = live && i >= live[0] && i < live[0] + live[2], isSrc = live && i >= live[0] - live[1] && i < live[0] - live[1] + live[2];
+      g.fillStyle = color(inCopy || isSrc || cur?.i === i ? '--gold' : i < lines[0].length ? '--dim' : '--fg'); g.fillText(text[i], ...pos[i]);
+    }
+    if (live) {   // 弧線：從前面那段拉到現在這段
+      const [p, b, n] = live, mid = (a, m) => [(pos[a][0] + pos[a + m - 1][0] + cw) / 2, pos[a][1]];
+      const [ax, ay] = mid(p - b, n), [bx, by] = mid(p, n);
+      g.strokeStyle = color('--gold'); g.lineWidth = 1.2; g.globalAlpha = .8; g.beginPath();
+      g.moveTo(ax, ay - 12); g.bezierCurveTo(ax, ay - 12 - 30 - Math.abs(by - ay) * .3, bx, by - 12 - 30 - Math.abs(by - ay) * .3, bx, by - 12); g.stroke();
+      g.globalAlpha = 1;
+      for (const a of [p - b, p]) { g.beginPath(); g.moveTo(pos[a][0], pos[a][1] + 13); g.lineTo(pos[a + n - 1][0] + cw, pos[a + n - 1][1] + 13); g.stroke(); }
+    }
+    // 夜空：一個音一顆星，同一行的星用淡淡的線連起來
+    const sx = j => 60 + (W - 120) * (j + .5) / notes.length, sy = p => H - 50 - (p - 1) * 48;
+    g.strokeStyle = color('--line'); g.lineWidth = 1; g.beginPath();
+    played.forEach((n, j) => { if (j && text.slice(played[j - 1].i, n.i).indexOf('\n') < 0) { g.moveTo(sx(j - 1), sy(played[j - 1].p)); g.lineTo(sx(j), sy(n.p)); } });
+    g.stroke();
+    played.forEach((n, j) => {
+      const glow = 1 - ease(n.at, n.at + n.d * BEAT + .4) * (t >= n.at ? 1 : 0), r = 2 + n.d * .8 + glow * 4;
+      g.fillStyle = color(glow > .05 ? '--gold' : '--fg'); g.globalAlpha = .6 + .4 * glow;
+      g.beginPath(); g.moveTo(sx(j), sy(n.p) - r * 2); g.lineTo(sx(j) + r * .45, sy(n.p) - r * .45); g.lineTo(sx(j) + r * 2, sy(n.p)); g.lineTo(sx(j) + r * .45, sy(n.p) + r * .45);
+      g.lineTo(sx(j), sy(n.p) + r * 2); g.lineTo(sx(j) - r * .45, sy(n.p) + r * .45); g.lineTo(sx(j) - r * 2, sy(n.p)); g.lineTo(sx(j) - r * .45, sy(n.p) - r * .45); g.closePath(); g.fill();
+      g.globalAlpha = 1;
+    });
+  }
+  function frame(now) {
+    t0 ??= now; t = (now - t0) / 1000; paint();
+    if (t < total) raf = requestAnimationFrame(frame); else { t = Infinity; $('msg').style.visibility = ''; }
+  }
+  function play() {   // 把整首排進 Web Audio 的時間軸；開不了聲音就只有畫面
+    if (current !== 'game') return;   // 判完時玩家已經離開遊戲畫面：紀錄照存，但不在章節或標題上響起來
+    if (!ac) try { ac = new AudioContext(); } catch { return; }
+    ac.resume?.();
+    const s = ac.currentTime + .05;
+    for (const n of notes) {
+      const o = ac.createOscillator(), v = ac.createGain(), a = s + n.at, e = a + n.d * BEAT + .35;
+      o.type = 'triangle'; o.frequency.value = HZ[n.p - 1];
+      v.gain.setValueAtTime(0, a); v.gain.linearRampToValueAtTime(.18, a + .01); v.gain.exponentialRampToValueAtTime(.001, e);
+      o.connect(v).connect(ac.destination); o.start(a); o.stop(e + .05);
+    }
+  }
+  const silence = () => { ac?.close(); ac = null; };
+  onLeaveGame.push(silence);   // 跑到一半回章節或標題，琴聲也要停
+  return {
+    paint,
+    start(L, out) {
+      layout(out); copies = L.draw.copies;
+      cv.setAttribute('aria-label', L.draw[save.opts.lang]);
+      cancelAnimationFrame(raf); t0 = undefined;
+      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { t = 0; play(); raf = requestAnimationFrame(frame); $('msg').style.visibility = 'hidden'; }
+      else { t = Infinity; paint(); $('msg').style.visibility = ''; silence(); }   // 關掉動畫就直接看整片星空，也不出聲
+    },
+    // 按下執行的那一刻（使用者的手勢）先開好聲音：瀏覽器的自動播放限制不讓判完才開的 AudioContext 出聲
+    prime() { silence(); try { ac = new AudioContext(); ac.resume?.(); } catch { ac = null; } },
+    stop() { cancelAnimationFrame(raf); silence(); $('msg').style.visibility = ''; },
+  };
+})();
+let drawer = null;   // 正在用中間畫布的那個動畫（1-12 畫圖、2-22 對檔頭、2-23 小星星）
 new ResizeObserver(() => drawer?.paint()).observe($('draw'));
 function showDraw(on) {
   $('draw').hidden = !on; document.querySelector('.mid .editor').hidden = on;
   if (!on) { drawer?.stop(); drawer = null; return; }
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', false));
-  drawer = lv.draw.kind === 'header' ? matching : drawing;
+  drawer = lv.draw.kind === 'header' ? matching : lv.draw.kind === 'song' ? song : drawing;
   drawer.start(lv, last.outputs[0]);
 }
 // 判定在 Web Worker 裡跑（judge-worker.js 載自己的 Pyodide），跑久了畫面不會凍住，也停得下來：停止 = 把 worker 收掉、重開一個。
@@ -1333,6 +1430,7 @@ function stopRun() {   // 停止：收掉 worker（Python 停不下來，只能�
 }
 const busy = () => !!job?.shown;   // run 鍵已經變成 stop
 function run() {
+  if (lv?.draw?.kind === 'song') song.prime();
   if (!lv || (!judge && !worker)) return;
   if (job) {   // 已經在跑：剛開始跑的就排在後面；跑超過一秒的是舊程式，直接停掉換新的
     if (performance.now() - job.t0 < 1000) { pending = lv; return; }
