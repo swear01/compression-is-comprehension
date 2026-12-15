@@ -328,7 +328,8 @@ ${FIG.tree()}
         if v &lt; c[L]:
             return s[k + v]
         v -= c[L]
-        k += c[L]</pre>` },
+        k += c[L]</pre>
+<p>常用的給短碼，不是新想法：1830 年代設計電碼時，據說 Alfred Vail 去數印刷廠裡每個字母的鉛字有幾個，所以 E 是一個點，Q 是「— — · —」。一百多年後 Huffman 證明了怎麼分配才會最短。</p>` },
     en:{ title:'Function: huffman', body:`
 <p><b>huffman(c, s)</b> reads one Huffman code and returns the symbol's index. The table is written the JPEG way: c[L] is how many symbols have code length L (c[0] is unused), and s lists the symbols in code-length order; codes of the same length go up in the order of s.</p>
 <pre>c = [0, 1, 1, 2]      # one of length 1, one of length 2, two of length 3
@@ -346,7 +347,8 @@ ${FIG.tree()}
         if v &lt; c[L]:
             return s[k + v]
         v -= c[L]
-        k += c[L]</pre>` } },
+        k += c[L]</pre>
+<p>Short codes for common symbols is an old idea: designing the telegraph code in the 1830s, Alfred Vail is said to have counted the pieces of type for each letter in a print shop, which is why E is one dot and Q is dash dash dot dash. Over a century later, Huffman proved how to assign codes so the total is as short as possible.</p>` } },
 
   { id:'lib-rice', cleared:8,
     zh:{ title:'函式：rice', body:`
@@ -401,7 +403,8 @@ ${FIG.copy()}
 <p>價錢 <b>107 bits</b>。實作：</p>
 <pre>def copy(data, back, n):
     for i in range(n):
-        data.append(data[-back])</pre>` },
+        data.append(data[-back])</pre>
+<p>這是 1977 年 Abraham Lempel 和 Jacob Ziv 發表的想法，今天的 zip、gzip、PNG 用的還是它的後代。</p>` },
     en:{ title:'Function: copy', body:`
 <p><b>copy(data, back, n)</b> goes back back items and copies n of them onto the end of data. n may be larger than back: what was just copied gets copied again. data must be a list.</p>
 <pre>data = [0, 1]
@@ -410,7 +413,8 @@ ${FIG.copy()}
 <p>Costs <b>107 bits</b>. Implementation:</p>
 <pre>def copy(data, back, n):
     for i in range(n):
-        data.append(data[-back])</pre>` } },
+        data.append(data[-back])</pre>
+<p>This is the idea Abraham Lempel and Jacob Ziv published in 1977. zip, gzip and PNG still use its descendants.</p>` } },
 
   { id:'image', cleared:20, group:{ zh:'圖片和影片', en:'Pictures and video' },
     zh:{ title:'圖片題', body:`
@@ -445,32 +449,4 @@ RGB      3 values per pixel, R,G,B,R,G,B…</pre>
 <p>The decoder's img is all frames joined: one frame after another, each top to bottom, left to right. One list per frame is fine too.</p>
 <p>The encoder's img has one list per frame: <b>img[t]</b> is frame t.</p>
 <p>PSNR and max error are taken over the whole video.</p>` } },
-
-  { id:'morse', group:{ zh:'小故事', en:'Stories' }, stars:10,
-    zh:{ title:'為什麼 E 只有一個點', body:`
-<p>1830 年代設計電碼的時候，據說 Alfred Vail 跑去報社的印刷廠，數鉛字盤裡每個字母各有幾個。鉛字越多的字母越常用，就給越短的碼：E 是一個點，Q 是「— — · —」。</p>
-<p>一百多年後，Huffman 證明了怎麼分配才會最短。</p>` },
-    en:{ title:'Why E is a single dot', body:`
-<p>When the telegraph code was designed in the 1830s, Alfred Vail is said to have visited a newspaper's print shop and counted how many pieces of type it kept for each letter. The more type, the more common the letter, and the shorter its code: E is one dot, Q is dash dash dot dash.</p>
-<p>More than a century later, Huffman proved how to assign codes so the total is as short as possible.</p>` } },
-
-  { id:'lz', stars:20,
-    zh:{ title:'往回抄', body:`
-<p>1977 年，Abraham Lempel 和 Jacob Ziv 發表了一個想法：遇到前面出現過的東西，就只寫「往回幾個字、抄幾個字」。今天的 zip、gzip、PNG 用的都還是它的後代。</p>` },
-    en:{ title:'Copy from before', body:`
-<p>In 1977 Abraham Lempel and Jacob Ziv published an idea: when something has appeared before, just write "go back this far, copy this many". zip, gzip and PNG still use its descendants today.</p>` } },
-
-  { id:'shannon', stars:35,
-    zh:{ title:'猜下一個字', body:`
-<p>1951 年，Claude Shannon 讓人一個字一個字地猜一段英文，記下每次要猜幾次才猜中。他由此估計：英文每個字母大約只帶 1 bit 的資訊，遠少於存一個字母用的 8 bits。</p>
-<p>猜得越準，要說的就越少。</p>` },
-    en:{ title:'Guess the next letter', body:`
-<p>In 1951 Claude Shannon had people guess a passage of English one letter at a time and recorded how many guesses each letter took. From that he estimated that each letter of English carries only about 1 bit of information, far less than the 8 bits used to store it.</p>
-<p>The better you guess, the less you have to say.</p>` } },
-
-  { id:'hutter', stars:50,
-    zh:{ title:'壓縮就是智慧', body:`
-<p>2006 年，Marcus Hutter 設了一個獎：把一段 100 MB 的維基百科壓得越小，獎金越多。他的理由是：要把文字壓到非常小，就得真的懂它在說什麼。「壓縮就是智慧」常被用來概括這個想法。</p>` },
-    en:{ title:'Compression is intelligence', body:`
-<p>In 2006 Marcus Hutter set up a prize: the smaller you compress a 100 MB slice of Wikipedia, the more you win. His reasoning: to compress text that far, you have to actually understand what it says. "Compression is intelligence" is the usual short form of that idea.</p>` } },
 ];
