@@ -1,6 +1,6 @@
 # 判定引擎：計價（語法樹寫成 bits 的長度）、執行（計步、步數上限）、encoder。
 # 瀏覽器裡由 Pyodide 執行，命令列用一般的 CPython，同一份。
-import ast, math, collections, json
+import ast, math, collections, json, base64, zlib
 
 T = json.loads('{"stmt": {"Expr": 2, "Assign": 2, "AugAssign": 3, "For": 3, "While": 3, "If": 4, "Break": 7, "Continue": 7, "FunctionDef": 5, "Return": 6}, "expr": {"Call": 4, "Name": 2, "Int": 2, "Str": 4, "BinOp": 2, "UnaryOp": 7, "BoolOp": 7, "Compare": 5, "IfExp": 6, "Subscript": 5, "List": 6, "Tuple": 6}, "target": {"Name": 1, "Subscript": 2, "Tuple": 2}, "binop": {"Add": 2, "Sub": 3, "Mult": 2, "Mod": 3, "Pow": 6, "LShift": 6, "RShift": 6, "BitOr": 6, "BitXor": 5, "BitAnd": 5, "FloorDiv": 3}, "cmpop": {"Eq": 3, "NotEq": 4, "Lt": 2, "LtE": 3, "Gt": 3, "GtE": 4, "Is": 4, "IsNot": 4, "In": 4, "NotIn": 4}, "unop": {"USub": 2, "Not": 2, "Invert": 2, "UAdd": 2}, "boolop": {"And": 1, "Or": 1}}')
 STMTS = (ast.Expr, ast.Assign, ast.AugAssign, ast.For, ast.While, ast.If, ast.Break, ast.Continue, ast.FunctionDef, ast.Return)
@@ -278,28 +278,116 @@ def lib_charge(src):
     return {k: LIBCOST[k] for k in sorted(used)}
 
 
-def run_program(src, pack, sym, limit=STEP_LIMIT, start=0):
-    """decoder 拿到 pack，結束時留下 data。"""
+def run_program(src, pack, sym, limit=STEP_LIMIT, start=0, image=False):
+    """decoder 拿到 pack，結束時留下 data（圖片題是 img，原樣回傳，由 judge 攤平檢查）。"""
     pack = list(pack) if isinstance(pack, list) else pack
     g, steps = _exec(src, {'pack': pack}, limit, start, libs=True)
+    if image:
+        if 'img' not in g: raise GameError(tr('decoder 結束時要有 img', 'The decoder must leave a variable named img'))
+        return g['img'], steps
     if 'data' not in g: raise GameError(tr('decoder 結束時要有 data', 'The decoder must leave a variable named data'))
     return _symbols(g['data'], sym), steps
 
 
-def run_encoder(src, data, program, multi):
-    """encoder 拿到 data（符號編號；多筆時是每一筆的 list），結束時留下 pack。
-    多筆時 pack 是 len(data)+1 份：第一份共用，接著每筆一份（也可以只給每筆一份）。"""
-    g, _ = _exec(src, {'data': [list(d) for d in data] if multi else list(data), 'str': str, 'program': program}, STEP_LIMIT * 4)
+def run_encoder(src, data, program, multi, var='data', limit=STEP_LIMIT * 4):
+    """encoder 拿到 data（符號編號；多筆時是每一筆的 list），結束時留下 pack。圖片題這個變數叫 img（攤平的像素值）。
+    多筆時 pack 是 len(data)+1 份：第一份共用，接著每筆一份（也可以只給每筆一份）。回傳最後多一個：encoder 跑了幾步。"""
+    g, esteps = _exec(src, {var: [list(d) for d in data] if multi else list(data), 'str': str, 'program': program}, limit)
     prog = g.get('program')
     if not isinstance(prog, str): raise GameError(tr('encoder 結束時 program 要是字串', 'program must be a string when the encoder ends'))
     if 'pack' not in g: raise GameError(tr('encoder 結束時要有 pack', 'The encoder must leave a variable named pack'))
     b = g['pack']
-    if not multi: return prog, pack_value(b), None
+    if not multi: return prog, pack_value(b), None, esteps
     if not isinstance(b, list) or len(b) not in (len(data), len(data) + 1) or not all(isinstance(x, (list, str)) for x in b):
         raise GameError(tr(f'多筆時 pack 要是 {len(data) + 1} 份：第一份共用，接著每筆一份',
                            f'With several cases, pack must be {len(data) + 1} parts: shared first, then one per case'))
     if len(b) == len(data): b = [[]] + b
-    return prog, pack_value(b[0]), [pack_value(x) for x in b[1:]]
+    return prog, pack_value(b[0]), [pack_value(x) for x in b[1:]], esteps
+
+
+# ---------- 圖片題 ----------
+# 關卡的 image = {w, h, fmt}；目標像素放在 data（單筆）或 cases（多筆），每一份是 base64(zlib(bytes))，攤平、由上到下、由左到右。
+# fmt：rgb332 一個像素 1 byte（R 3 bits、G 3 bits、B 2 bits）；gray 一個像素 1 byte；rgb24 一個像素 3 bytes，交錯排 R,G,B,R,G,B…
+# decoder 留下 img（整數的 list，可以多層，判定時攤平）；encoder 拿到 img（目標的像素值）。
+FORMATS = {'rgb332': 1, 'gray': 1, 'rgb24': 3}   # 每個像素幾個值
+_E3 = [(v << 5) | (v << 2) | (v >> 1) for v in range(8)]   # 3 bits 位元複製成 8 bits：abc → abcabcab
+EXPAND332 = [(_E3[v >> 5], _E3[(v >> 2) & 7], (v & 3) * 85) for v in range(256)]   # 2 bits：ab → abababab
+
+
+def parse_tol(tol):
+    """0 或沒給 = 無損；數字 = PSNR 下限（dB）；'maxerr:k' = 每個值最多差 k。回傳 ('lossless', 0)、('psnr', dB)、('maxerr', k)。"""
+    if tol in (None, 0, '0'): return ('lossless', 0)
+    if isinstance(tol, str) and tol.startswith('maxerr:'): return ('maxerr', int(tol[7:]))
+    if isinstance(tol, str) and tol.startswith('psnr:'): tol = float(tol[5:])
+    if isinstance(tol, (int, float)) and not isinstance(tol, bool) and tol > 0: return ('psnr', float(tol))
+    raise ValueError(f'bad tol: {tol!r}')
+
+
+def img_size(spec): return spec['w'] * spec['h'] * FORMATS[spec['fmt']]
+def pack_target(raw): return base64.b64encode(zlib.compress(bytes(raw), 9)).decode('ascii')
+def load_target(s): return zlib.decompress(base64.b64decode(s))
+
+
+def flatten(v, cap):
+    """多層的 list（或 tuple）攤平成整數的 list，最多 cap 個值（超過就不再收，由呼叫的人報長度不對）。"""
+    if not isinstance(v, (list, tuple)): raise GameError(tr('img 要是整數的 list（可以多層）', 'img must be a list of integers (nesting is fine)'))
+    out = []; stack = [iter(v)]; opened = 0
+    while stack:
+        for x in stack[-1]:
+            if isinstance(x, (list, tuple)):
+                opened += 1   # 自己包含自己的 list 會一直往下走，永遠碰不到整數：開了太多層 list 就停
+                if opened > 4 * cap + 16: raise GameError(tr('img 裡的 list 太多層（或是自己包含自己）', 'img has too many nested lists (or contains itself)'))
+                stack.append(iter(x)); break
+            if type(x) is not int: raise GameError(tr(f'img 裡只能放整數，有一個是 {x!r}', f'img may hold only integers, found {x!r}'))
+            out.append(x)
+            if len(out) > cap: return out
+        else: stack.pop()
+    return out
+
+
+def img_error(a, b, fmt):
+    """兩份像素（bytes，一樣長）的差：回傳 (誤差平方和, 最大誤差, 值的個數)。rgb332 先把 R、G、B 各自放大到 0–255 再比。"""
+    if fmt == 'rgb332':
+        se = mx = 0
+        for x, y in zip(a, b):
+            if x != y:
+                for p, q in zip(EXPAND332[x], EXPAND332[y]):
+                    d = p - q; se += d * d
+                    if d < 0: d = -d
+                    if d > mx: mx = d
+        return se, mx, 3 * len(a)
+    se = mx = 0
+    for x, y in zip(a, b):
+        if x != y:
+            d = x - y; se += d * d
+            if d < 0: d = -d
+            if d > mx: mx = d
+    return se, mx, len(a)
+
+
+def psnr_of(se, n):
+    """None 代表無限大（完全一樣）。"""
+    return None if se == 0 else 10 * math.log10(255 * 255 * n / se)
+
+
+def tol_ok(tol, se, mx, n):
+    kind, v = parse_tol(tol)
+    if kind == 'lossless': return se == 0
+    if kind == 'maxerr': return mx <= v
+    return se == 0 or psnr_of(se, n) >= v - 1e-9
+
+
+def tol_msg(tol, se, mx, n):
+    kind, v = parse_tol(tol)
+    if kind == 'maxerr': return tr(f'最大誤差 {mx}，要 ≤ {v}', f'Max error {mx}, must be ≤ {v}')
+    p = math.floor(psnr_of(se, n) * 100) / 100   # 捨去不進位：差一點點時才不會寫成「30.00，要 ≥ 30」
+    return tr(f'PSNR {p:.2f} dB，要 ≥ {v:g}', f'PSNR {p:.2f} dB, must be ≥ {v:g}')
+
+
+def _diff_img(out, data, spec):
+    i = next((k for k, (a, b) in enumerate(zip(out, data)) if a != b), 0)
+    s = FORMATS[spec['fmt']]; px = i // s
+    return i, tr(f'第 {i + 1} 個值開始不同（x={px % spec["w"]}, y={px // spec["w"]}）', f'Differs from value {i + 1} (x={px % spec["w"]}, y={px // spec["w"]})')
 
 
 def _diff(out, data):
@@ -322,16 +410,28 @@ def measure(program_src, pack_src, multi, nsym):
 def judge(level_json, encoder_src, program_src, pack_src='', lang='zh'):
     """畫面呼叫的唯一入口。回傳 JSON 字串。
     多筆（level 有 cases）：program 只算一次；每一筆各跑一次，讀「共用的 pack」接上「這一筆的 pack」。
-    手寫的 pack 在多筆時一行一份：第一行共用，接著每筆一行。"""
+    手寫的 pack 在多筆時一行一份：第一行共用，接著每筆一行。
+    圖片題（level 有 image）：目標是 bytes，decoder 留下 img，照 tol 判定；outputs 是每一筆輸出的 base64（0–255，給畫面畫圖），
+    psnr／maxerr 是每一筆的參考值（psnr 是 None 代表完全一樣）。encoder 的步數上限是 elimit（預設 20M，不低於 limit）。"""
     LANG[0] = lang
-    L = json.loads(level_json); sym = L['sym']; multi = 'cases' in L
-    limit = L.get('limit', STEP_LIMIT)   # 所有筆 decode 的合計上限；encoder 不計
-    cases = [[sym.index(c) for c in d] for d in (L['cases'] if multi else [L['data']])]
-    w = max(1, lg(len(sym))); r = {'ok': False}
+    L = json.loads(level_json); multi = 'cases' in L; spec = L.get('image')
+    limit = L.get('limit', STEP_LIMIT)   # 所有筆 decode 的合計上限
+    elimit = max(L.get('elimit', STEP_LIMIT * 4), limit)   # encoder 的上限：跟著每一題走，不低於 decoder 的
+    if spec:
+        sym = None; w = 8   # 圖片題沒有符號表，字串裡一個字 8 bits
+        cases = [load_target(x) for x in (L['cases'] if multi else [L['data']])]
+        want = img_size(spec)
+        for c in cases: assert len(c) == want, f'target has {len(c)} values, {spec} needs {want}'
+    else:
+        sym = L['sym']; w = max(1, lg(len(sym)))
+        cases = [[sym.index(c) for c in d] for d in (L['cases'] if multi else [L['data']])]
+    r = {'ok': False}
     try:
         stage = 'encoder'
         if encoder_src.strip():
-            prog, shared, per = run_encoder(encoder_src, cases if multi else cases[0], program_src, multi)
+            ein = [list(c) for c in cases] if spec else cases
+            prog, shared, per, r['esteps'] = run_encoder(encoder_src, ein if multi else ein[0], program_src, multi, 'img' if spec else 'data', elimit)
+            r['elimit'] = elimit
             if prog != program_src: r['generated'] = program_src = prog
         else:
             stage = 'pack'
@@ -344,13 +444,31 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh'):
         r.update(program=total, pack=packs_size([shared] + (per or [])), per=perline, outputs=[], steps=0)
         for k, (pack, data) in enumerate(zip(packs, cases)):
             try:
-                out, steps = run_program(program_src, pack, sym, limit, r['steps'])
+                out, steps = run_program(program_src, pack, sym, limit, r['steps'], image=bool(spec))
+                if spec:   # 攤平、檢查、照 tol 判定
+                    flat = flatten(out, len(data))
+                    show = bytes(min(255, max(0, x)) for x in flat[:len(data)]).ljust(len(data), b'\0')
+                    r['outputs'].append(base64.b64encode(show).decode('ascii'))
+                    if len(flat) != len(data):
+                        raise GameError(tr(f'img 有 {"超過 " if len(flat) > len(data) else ""}{len(flat)} 個值，要 {len(data)} 個（{spec["w"]}×{spec["h"]}，{spec["fmt"]}）',
+                                           f'img has {"more than " if len(flat) > len(data) else ""}{len(flat)} values, needs {len(data)} ({spec["w"]}×{spec["h"]}, {spec["fmt"]})'))
+                    bad = next((x for x in flat if not 0 <= x <= 255), None)
+                    if bad is not None: raise GameError(tr(f'img 的值要在 0–255，有一個是 {bad}', f'img values must be 0–255, found {bad}'))
             except GameError as e:
                 r['case'] = k; raise
             r.setdefault('caseSteps', []).append(steps - r['steps']); r['steps'] = steps   # steps 已含前面幾筆
-            r['outputs'].append(''.join(sym[i] for i in out))
-            if out != data:
-                r['diff'], r['error'] = _diff(out, data); r['case'] = k; break
+            if spec:
+                se, mx, n = img_error(show, data, spec['fmt'])
+                r.setdefault('psnr', []).append(psnr_of(se, n)); r.setdefault('maxerr', []).append(mx)
+                if not tol_ok(L.get('tol'), se, mx, n):
+                    r['case'] = k
+                    r['diff'], r['error'] = _diff_img(show, data, spec)
+                    if parse_tol(L.get('tol'))[0] != 'lossless': r['error'] = tol_msg(L.get('tol'), se, mx, n)
+                    break
+            else:
+                r['outputs'].append(''.join(sym[i] for i in out))
+                if out != data:
+                    r['diff'], r['error'] = _diff(out, data); r['case'] = k; break
         else: r['ok'] = True
     except GameError as e:
         r.update(error=e.args[0], line=e.line, stage=stage)
