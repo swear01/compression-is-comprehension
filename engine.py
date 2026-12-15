@@ -189,22 +189,28 @@ def size(v):
 
 
 def scan(v):
-    """一個一個比較時要看幾步：字串、list、range 每 SCAN 個元素 1 步，整數照 bits。
-    list 裡還有 list 時（== 會一路比進去），把裡面每一層的元素都算進來。"""
+    """一個一個比較時要看幾步：字串、list、range 每 SCAN 個元素 1 步，整數每 64 bits 1 步。
+    list 裡的東西也要比：裡面的 list 一路算進去，裡面的字串照長度、大整數照 bits。"""
     t = type(v)
     if t is int: return v.bit_length() // 64
     if t is str or t is range: return len(v) // SCAN
-    if t is list or t is tuple:
-        kinds = set(map(type, v))
-        if list not in kinds and tuple not in kinds: return len(v) // SCAN
-        n = 0; stack = [v]; seen = set()
-        while stack:
-            x = stack.pop()
-            if id(x) in seen: continue
-            seen.add(id(x)); n += len(x)
-            stack += [y for y in x if type(y) is list or type(y) is tuple]
-        return n // SCAN
-    return 0
+    if t is not list and t is not tuple: return 0
+    kinds = set(map(type, v))
+    if kinds <= {int}:   # 最常見：整數的 list
+        if max(map(int.bit_length, v), default=0) < 128: return len(v) // SCAN
+        return len(v) // SCAN + sum(map(int.bit_length, v)) // 64
+    if kinds <= {str}: return (len(v) + sum(map(len, v))) // SCAN
+    n = w = 0; stack = [v]; seen = set()   # 混在一起或有巢狀：一個一個看（照樣是收了錢才做的量）
+    while stack:
+        x = stack.pop()
+        if id(x) in seen: continue
+        seen.add(id(x)); n += len(x)
+        for y in x:
+            ty = type(y)
+            if ty is list or ty is tuple: stack.append(y)
+            elif ty is str: n += len(y)
+            elif ty is int: w += y.bit_length() // 64
+    return n // SCAN + w
 
 
 def _exec(src, env, limit, start=0, libs=False):
@@ -220,6 +226,7 @@ def _exec(src, env, limit, start=0, libs=False):
             if o == 'Pow' and (b > 4096 or a.bit_length() * b > BIG): raise GameError(tr('次方太大', 'Exponent too large'), line[0])
             if o == 'LShift' and b > 1 << 16: raise GameError(tr('左移太多', 'Shift too large'), line[0])
             r = OPS[o](a, b)   # 1 << n、a * b：結果比運算元大很多時照結果算
+            if type(r) is int and r.bit_length() > BIG: raise GameError(tr('數字太大', 'Number too large'), line[0])
             steps[0] += max(a.bit_length(), b.bit_length(), r.bit_length() if type(r) is int else 0) // 64 + 1   # 2 ** -1 是小數
             return r
         elif o == 'Mult' and isinstance(a, (int, str, list)) and isinstance(b, (int, str, list)):   # 'A' * n、[0] * n
@@ -248,11 +255,6 @@ def _exec(src, env, limit, start=0, libs=False):
         else: _charge(min(scan(a), scan(b)))   # 一個一個比
         return CMP[o](a, b)
 
-    def _sz(x):
-        n = scan(x)
-        if n: _charge(n)
-        return x
-
     def _un(x, o):
         if type(x) is int: steps[0] += x.bit_length() // 64
         return UNOPS[o](x)
@@ -278,7 +280,7 @@ def _exec(src, env, limit, start=0, libs=False):
 
     env = {k: _one(v) if v is str else v for k, v in env.items()}
     g = {'__builtins__': {}, 'range': range, 'len': len, 'abs': _one(abs), 'int': _one(int), 'min': _many(min), 'max': _many(max),
-         **env, '_t': _t, '_tl': _tl, '_op': _op, '_aug': _aug, '_cmp': _cmp, '_sz': _sz, '_un': _un}
+         **env, '_t': _t, '_tl': _tl, '_op': _op, '_aug': _aug, '_cmp': _cmp, '_un': _un}
     try:
         if libs: exec(_LIBCODE, g)   # 先放進函式庫；玩家自己 def 的同名函式會蓋掉它
         code = compile(tree, '<program>', 'exec'); check_bytecode(code)

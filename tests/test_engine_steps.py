@@ -75,6 +75,16 @@ class Review(unittest.TestCase):
         self.assertLess(time.time() - t, 0.5); self.assertLess(n - steps(setup(100000)), 1100)
 
 
+    def test_big_inside_list(self):   # list 裡的大字串、大整數也要算
+        mk = 'a = [1 << 60000, 1]\nb = [(1 << 60000) + 0, 1]\ns = ["A" * 100000]\nt = ["A" * 100000 + ""]\n'
+        self.assertGreaterEqual(steps(mk + 'z = a == b') - steps(mk), 60000 // 64)
+        self.assertGreaterEqual(steps(mk + 'z = s == t') - steps(mk), 100000 // engine.SCAN)
+        self.assertGreaterEqual(steps(mk + 'z = [s, 1 << 60000] == [t, 1 << 60000]') - steps(mk), 100000 // engine.SCAN + 60000 // 64)
+
+    def test_result_too_big(self):
+        with self.assertRaises(GameError): engine._exec('x = 1 << 65536\nfor i in range(10):\n    x = x * x', {}, 10 ** 9)
+
+
 class Bytecode(unittest.TestCase):
     def test_no_uncharged_opcode(self):   # 插樁之後不能再有直接的 BINARY_OP、COMPARE_OP、CONTAINS_OP……
         src = 'a = 1\nb = [1, 2]\nc = -a < a + 1 <= 9 and 2 in b and a is not b\ndef f(x):\n    x += 1\n    b[0] -= x\n    return ~x if x != 3 else -1\n'
