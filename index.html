@@ -57,6 +57,8 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 .block .name { font-size:calc(18 * var(--u)); letter-spacing:.06em; }
 .block .prog { margin-top:auto; line-height:1.8; color:var(--gold); font-variant-numeric:tabular-nums; }
 .block:disabled .name { color:var(--line); }
+.block.clear { border-color:var(--dim); }   /* 彩蛋：整章 ✓ 全滿，框變亮；★ 全滿，框變金。底色照舊 */
+.block.perfect { border-color:var(--gold); }
 .block:disabled .prog { color:var(--dim); }
 .block .lock { width:calc(12 * var(--u)); height:calc(14 * var(--u)); fill:none; stroke:currentColor; stroke-width:1.4; vertical-align:-2px; margin-right:calc(10 * var(--u)); }
 .list li button:disabled { color:var(--line); }
@@ -370,6 +372,7 @@ const CHAPTERS = [
     en:{ num:'Chapter 4', name:'Recordings',
       intro:'The telescope starts recording.\n\nA video is a stack of pictures,\neach almost the same as the last.\n\nSend only what changed.' } },
   { id:'5', num:'第五章', name:'船上的聲音', soon:true, en:{ num:'Chapter 5', name:'Sounds of the Ship' } },
+  { id:'6', num:'第六章', name:'往外', soon:true, en:{ num:'Chapter 6', name:'Outward' } },   // 通關後的超難章
 ];
 // 快速體驗：從標題畫面進，章節全部開放，每題開的是「核心那幾行自己寫」的版本（easy.js）；星數和正式的分開算
 let quickMode = false, godMode = false;   // 上帝模式：正式題目，章節、題目、說明頁全部開放；解鎖狀態不存，但寫的程式和過關紀錄照常存
@@ -741,6 +744,11 @@ function renderChapters() {
     if (ch.soon || !levelsOf(ch).length) b.children[2].textContent = t('soon');
     else if (gate) b.children[2].innerHTML = gateHTML(gate);
     else if (!ch.free) b.children[2].innerHTML = progHTML(ch, '<br>');
+    if (!b.disabled) {
+      const ls = levelsOf(ch).filter(L => !L.challenge && (ch.free || !L.free));
+      if (n && s === n && !quickMode) b.classList.add('perfect');
+      else if (ls.length && ls.every(done)) b.classList.add('clear');
+    }
     b.onclick = () => openChapter(ch);
     grid.append(b);
   }
