@@ -37,6 +37,7 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 .back { border:1px solid var(--line); }
 
 /* 章節方塊 */
+#game.quick .right > h2:nth-of-type(2), #game.quick .right > dl:nth-of-type(2) { display:none; }   /* 快速體驗只看通關：收起星數門檻 */
 #game.free .right > h2:nth-of-type(-n+2), #game.free .right > dl:nth-of-type(-n+2), #game.free #total, #game.free #bits { display:none; }
 #chapterGrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(calc(280 * var(--u)), 1fr)); gap:calc(16 * var(--u)); }
 .block { display:grid; align-content:start; gap:calc(10 * var(--u)); min-height:calc(180 * var(--u)); padding:calc(20 * var(--u)); text-align:left;
@@ -308,9 +309,9 @@ const CHAPTERS = [
 // 快速體驗：從標題畫面進，章節全部開放，每題開的是「核心那幾行自己寫」的版本（easy.js）；星數和正式的分開算
 let quickMode = false, godMode = false;   // 上帝模式：正式題目，章節、題目、說明頁全部開放；解鎖狀態不存，但寫的程式和過關紀錄照常存
 const QUICK = { id:'quick', name:'快速體驗',
-    intro:'程式已經寫好一大半，\n最關鍵的那幾行留給你寫。\n\n寫對了，右邊的 bits 掉下去；\n寫錯了，左邊標出哪裡不對。',
+    intro:'程式已經寫好一大半，\n最關鍵的那幾行留給你寫。\n\n寫對了就過關；\n寫錯了，左邊標出哪裡不對。',
     en:{ name:'Quick Play',
-      intro:'Most of the program is already written.\nThe few lines that matter are left for you to write.\n\nGet it right and the bits on the right drop;\nget it wrong and the left side shows where it breaks.' } };
+      intro:'Most of the program is already written.\nThe few lines that matter are left for you to write.\n\nGet it right and the level is cleared;\nget it wrong and the left side shows where it breaks.' } };
 let easyReady = false;
 function easyLevels() {   // 快速體驗的題目借正式題目的資料
   if (!easyReady && typeof EASY !== 'undefined' && typeof LEVELS !== 'undefined') {
@@ -321,7 +322,7 @@ function easyLevels() {   // 快速體驗的題目借正式題目的資料
   return easyReady ? EASY.filter(L => L.sym) : [];
 }
 const realLevels = ch => (typeof LEVELS !== 'undefined' && LEVELS[ch.id]) || [];
-const levelsOf = ch => quickMode ? realLevels(ch).map(L => easyLevels().find(E => E.from === L.id)).filter(Boolean) : realLevels(ch);
+const levelsOf = ch => quickMode && !ch.free ? realLevels(ch).map(L => easyLevels().find(E => E.from === L.id)).filter(Boolean) : realLevels(ch);   // 第零章是程式教學，快速體驗照原樣放
 const $ = id => document.getElementById(id);
 const save = (() => { try { const o = JSON.parse(localStorage.getItem('cii') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } })();   // 存檔讀不到或壞掉就當全新
 if (!save.levels || typeof save.levels !== 'object' || Array.isArray(save.levels)) {   // 舊版存的是 {關卡: {...}}
@@ -436,7 +437,7 @@ if (typeof LEVELS !== 'undefined' && typeof EASY !== 'undefined') {   // 題目�
 }
 const fmt = n => n == null ? '—' : n.toLocaleString('en-US');
 const starHTML = k => `<span class="stars">${'★'.repeat(k)}<i>${'☆'.repeat(3 - k)}</i></span>`;
-const starCount = (L, n) => n == null ? 0 : L.stars.reduce((k, t, i) => t != null && n <= t ? i + 1 : k, 0);   // 沒定的門檻跳過
+const starCount = (L, n) => n == null || !L.stars ? 0 : L.stars.reduce((k, t, i) => t != null && n <= t ? i + 1 : k, 0);   // 沒定的門檻跳過
 const bestOf = L => save.levels[L.id]?.best ?? null;
 const focusCode = () => lv?.holes ? $('easyCode').querySelector('textarea') ?? $('run') : $('code');
 const SCREENS = ['title', 'chapters', 'chapter', 'settings', 'about', 'guide', 'game'];
@@ -528,11 +529,11 @@ const anim = (() => {
 })();
 
 // ---------- 章節選單 ----------
-function chapterStars(ch) { const ls = levelsOf(ch); return [ls.reduce((s, L) => s + starCount(L, bestOf(L)), 0), ls.filter(L => !L.free).length * 3]; }
-const done = L => L.free ? bestOf(L) !== null : starCount(L, bestOf(L)) > 0;   // 第零章不計分：輸出對過就算過
+function chapterStars(ch) { const ls = levelsOf(ch); return [ls.reduce((s, L) => s + starCount(L, bestOf(L)), 0), ls.filter(L => !L.free && !L.holes).length * 3]; }
+const done = L => L.free || L.holes ? bestOf(L) !== null : starCount(L, bestOf(L)) > 0;   // 第零章和快速體驗不計分：輸出對過就算過
 const doneText = ch => { const ls = levelsOf(ch).filter(L => !L.challenge && (ch.free || !L.free)); return `<span class="stars">✓</span> ${ls.filter(done).length} / ${ls.length}`; };
-// 計分章節同時列 ✓（過了幾題）和 ★；第零章是練習，只在章節裡面列 ✓
-const progHTML = (ch, sep = '　　') => { const [s, n] = chapterStars(ch); return ch.free ? doneText(ch) : `${doneText(ch)}${sep}<span class="stars">★</span> ${s} / ${n}`; };
+// 計分章節同時列 ✓（過了幾題）和 ★；第零章是練習、快速體驗只看通關，只列 ✓
+const progHTML = (ch, sep = '　　') => { const [s, n] = chapterStars(ch); return ch.free || quickMode ? doneText(ch) : `${doneText(ch)}${sep}<span class="stars">★</span> ${s} / ${n}`; };
 function gateOf(ch) {   // 還沒開放時回傳 [要幾個 ✓, 現在有幾個]；✓ 是所有計分題累積過關的題數
   const g = ch.need; if (!g || quickMode || godMode) return null;   // 章節門檻只用 cleared（累積幾個 ✓）
   const have = progress().cleared;
@@ -548,7 +549,6 @@ function renderChapters() {
   const grid = $('chapterGrid'); grid.innerHTML = ''; let got = 0, all = 0;
   const h = $('chapters').querySelector('h2'); h.dataset.i = quickMode ? 'quick' : godMode ? 'god' : 'chapters'; h.textContent = t(h.dataset.i);
   for (const ch of CHAPTERS) {
-    if (quickMode && ch.free) continue;   // 第零章是程式教學，快速體驗不放
     const [s, n] = chapterStars(ch), gate = gateOf(ch); if (!ch.free) { got += s; all += n; }
     const b = document.createElement('button'); b.className = 'block';
     b.disabled = ch.soon || !levelsOf(ch).length || !!gate;
@@ -560,14 +560,15 @@ function renderChapters() {
     b.onclick = () => openChapter(ch);
     grid.append(b);
   }
-  $('allStars').innerHTML = `<span class="stars">★</span> ${got} / ${all}`;
+  const qs = quickMode ? CHAPTERS.filter(ch => !ch.free).flatMap(ch => levelsOf(ch).filter(L => !L.challenge)) : [];   // 快速體驗沒有星，總數列 ✓
+  $('allStars').innerHTML = quickMode ? `<span class="stars">✓</span> ${qs.filter(done).length} / ${qs.length}` : `<span class="stars">★</span> ${got} / ${all}`;
 }
 let chap = null;
 function openChapter(ch) {
   chap = ch;
   $('chapNum').textContent = [loc(ch, 'num'), loc(ch, 'name')].filter(Boolean).join('　');
   $('chapStars').innerHTML = progHTML(ch);
-  $('chapIntro').textContent = [loc(ch, 'intro'), quickMode && loc(QUICK, 'intro')].filter(Boolean).join('\n\n');
+  $('chapIntro').textContent = [loc(ch, 'intro'), quickMode && !ch.free && loc(QUICK, 'intro')].filter(Boolean).join('\n\n');
   const list = $('chapList'); list.innerHTML = '';
   const groups = [['', levelsOf(ch).filter(L => !L.challenge)], [t('challenge'), levelsOf(ch).filter(L => L.challenge)]];
   // 題目照順序開：一開始開 OPEN 題，每過一題多開 2 題（挑戰題排在最後）；快速體驗全開
@@ -582,9 +583,9 @@ function openChapter(ch) {
       b.innerHTML = '<span class="n"></span><span></span><span class="stars"></span><span class="bits"></span>';
       b.children[0].textContent = label || (L.free && !ch.free) ? '' : i + 1;   // 劇情題（1-12）不編號，和 ✓ 的總數對得上
       b.children[1].textContent = levelName(L);
-      if (!L.free) b.children[2].innerHTML = starHTML(starCount(L, best));
+      if (!L.free && !L.holes) b.children[2].innerHTML = starHTML(starCount(L, best));
       else if (best !== null) b.children[2].textContent = '✓';
-      b.children[3].textContent = best == null || L.free ? '' : fmt(best);
+      b.children[3].textContent = best == null || L.free || L.holes ? '' : fmt(best);
       if (!quickMode && !godMode && !done(L) && (L.free && !ch.free ? !reward : order.indexOf(L) >= open)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
       else b.onclick = () => openLevel(L);
       li.append(b); ol.append(li);
@@ -643,6 +644,7 @@ function openLevel(L) {
   measureNow();
   $('lname').textContent = levelName(L);
   $('game').classList.toggle('free', !!L.free && !L.draw);   // 第零章：不顯示大小和星
+  $('game').classList.toggle('quick', !!L.holes);   // 快速體驗：只看通關，不列星數門檻
   ltab = 'data'; go('game'); renderSym(); renderLeftTab(); renderCase(); renderEditor(); renderResult();
   const easy = !!L.holes;
   $('easy').hidden = !easy; document.querySelector('.mid .tabs').hidden = easy; document.querySelector('.mid .editor').hidden = easy;
@@ -858,14 +860,14 @@ function renderResult() {
   const rows = isMulti() ? lv.cases.map((_, k) => [k + 1, r?.caseSteps?.[k]]).concat([['total', r?.steps]]) : [['steps', r?.steps]];
   $('stepList').innerHTML = rows.concat([['limit', lv.limit ?? STEP_LIMIT]]).map(([k, v]) => `<dt>${k}</dt><dd>${fmt(v)}</dd>`).join('');
   const ok = r?.ok ? total : null;
-  $('stars').innerHTML = lv.stars.map((t, i) => {
+  $('stars').innerHTML = (lv.stars ?? []).map((t, i) => {
     const c = ok != null && t != null && ok <= t ? ' class="got"' : '';
     return `<dt${c}><span class="stars">${'★'.repeat(i + 1)}</span></dt><dd${c}>${t == null ? '?' : fmt(t)}</dd>`;
   }).join('') + `<dt>raw</dt><dd>${fmt(rawBits())}</dd>`;
   renderOutput();
   const msg = $('msg'); msg.className = ''; msg.textContent = ''; msg.style.visibility = '';   // 畫圖動畫只在 showDraw 時才藏起結尾句
   if (!r) return;
-  if (r.ok && lv.free) { msg.className = 'good'; msg.textContent = (save.opts.lang === 'en' ? lv.outroEn : lv.outro) || t('correct'); }
+  if (r.ok && (lv.free || lv.holes)) { msg.className = 'good'; msg.textContent = (save.opts.lang === 'en' ? lv.outroEn : lv.outro) || t('correct'); }
   else if (r.ok) { const k = starCount(lv, total); msg.className = 'good'; if (k) msg.innerHTML = starHTML(k); else msg.textContent = t('correct'); }
   else { msg.className = 'bad'; msg.textContent = (lv.holes ? r.stage === 'decoder' && r.line ? easyLine(r.line) : '' : r.line ? `${r.line}: ` : '') + r.error; }
 }
