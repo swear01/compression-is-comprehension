@@ -150,13 +150,13 @@ def lv_3_9():
 
 
 # ---------------- 3-10 報紙上的照片 ----------------
-BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
-def halftone_levels():   # 32×32 的底圖，每一格是 0–48 的灰階（4×4 一格，印成 0、85、170、255 四種墨）
-    base = planet(32, 13.5, (-0.3, -0.7, 0.65), 0.22, 310, stars=0)
-    return [[base[y * 32 + x] * 48 // 255 for x in range(32)] for y in range(32)]
+# 底圖是信天翁號剛出發時傳回來的生活照（clip64.txt，64×64，每格 0–12 的灰階），每 2×2 一格用 Bayer 網點印成四種墨（0、85、170、255）。
+BAYER = [[0, 2], [3, 1]]
+def halftone_levels():
+    return [[int(c, 16) for c in line] for line in open(os.path.join(HERE, 'clip64.txt')).read().split()]
 def lv_3_10():
     E = halftone_levels()
-    img = [85 * ((E[y // 4][x // 4] + BAYER[y % 4][x % 4]) // 16) for y in range(128) for x in range(128)]
+    img = [85 * ((E[y // 2][x // 2] + BAYER[y % 2][x % 2]) // 4) for y in range(128) for x in range(128)]
     return dict(id='3-10', name='報紙上的照片', en='Newspaper Photo', image=dict(w=128, h=128, fmt='gray'), tol=0, data=img, limit=10_000_000)
 
 
