@@ -1,4 +1,4 @@
-# 第二章中間的劇情題「練習」：地球傳上來星璃彈〈小星星〉的紀錄（鋼琴 app 記下來的簡譜）。不計分，玩家只按執行。
+# 第二章結尾的劇情題「練習」：地球傳上來星璃彈〈小星星〉的紀錄（鋼琴 app 記下來的簡譜）。不計分，玩家只按執行。
 # 曲子是公版的兒歌。紀錄是她真的彈的樣子：第三段彈錯一個音，那一小節重來。
 # 地球寫好 LZ 的 decoder：一個 bit 分開「新的字」和「往前複製」，複製的距離和長度用 gamma。
 # 結尾不放任何字，最上面那行「星璃 練習」就夠了。
@@ -47,7 +47,7 @@ def build():   # 給 make_levels.py：轉成 levels.js 的格式
     out, _ = run_program(DECODER, [int(c) for c in bits], SYM)
     assert ''.join(SYM[i] for i in out) == TEXT
     return {'id': '2-23', 'name': '練習', 'en': 'Practice', 'sym': SYM, 'data': TEXT,
-            'stars': [None, None, None], 'challenge': False, 'free': True, 'after': 8,
+            'stars': [None, None, None], 'challenge': False, 'free': True,
             'draw': {'kind': 'song', 'copies': copies,
                      'zh': '星璃彈的〈小星星〉：簡譜一個字一個字解出來，每個音在夜空亮起一顆星；第三段彈錯一個音，那一小節重來',
                      'en': 'Stella playing Twinkle Twinkle Little Star: the notation decodes letter by letter and each note lights a star in the night sky; in the third part she hits a wrong note and plays the bar again'},
