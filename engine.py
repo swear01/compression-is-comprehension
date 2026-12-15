@@ -407,12 +407,13 @@ def measure(program_src, pack_src, multi, nsym):
     return json.dumps(r)
 
 
-def judge(level_json, encoder_src, program_src, pack_src='', lang='zh'):
+def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''):
     """畫面呼叫的唯一入口。回傳 JSON 字串。
     多筆（level 有 cases）：program 只算一次；每一筆各跑一次，讀「共用的 pack」接上「這一筆的 pack」。
     手寫的 pack 在多筆時一行一份：第一行共用，接著每筆一行。
     圖片題（level 有 image）：目標是 bytes，decoder 留下 img，照 tol 判定；outputs 是每一筆輸出的 base64（0–255，給畫面畫圖），
-    psnr／maxerr 是每一筆的參考值（psnr 是 None 代表完全一樣）。encoder 的步數上限是 elimit（預設 20M，不低於 limit）。"""
+    psnr／maxerr 是每一筆的參考值（psnr 是 None 代表完全一樣）。encoder 的步數上限是 elimit（預設 20M，不低於 limit）。
+    given：題目給好的 pack（JSON，非負整數的 list；多筆時是共用加每筆一份），沒有 encoder 時用它，不看 pack_src（快速體驗的第三章）。"""
     LANG[0] = lang
     L = json.loads(level_json); multi = 'cases' in L; spec = L.get('image')
     limit = L.get('limit', STEP_LIMIT)   # 所有筆 decode 的合計上限
@@ -433,6 +434,11 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh'):
             prog, shared, per, r['esteps'] = run_encoder(encoder_src, ein if multi else ein[0], program_src, multi, 'img' if spec else 'data', elimit)
             r['elimit'] = elimit
             if prog != program_src: r['generated'] = program_src = prog
+        elif given:
+            stage = 'pack'
+            g = json.loads(given)
+            if multi: shared, per = pack_value(g[0]), [pack_value(x) for x in g[1:]]
+            else: shared, per = pack_value(g), None
         else:
             stage = 'pack'
             lines = pack_src.rstrip('\n').split('\n') if multi else [pack_src]

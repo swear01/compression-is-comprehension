@@ -1,4 +1,5 @@
 # 核對 easy.js：每一題把作者的寫法（holes[k].answer）放進洞裡用 engine 判定，要過關（快速體驗沒有星數）。
+# 第三章的題目有 pack（題目給好的 pack），用 easyPack 解開後交給 judge。
 # 題目有 refs（別的寫法，每一個是各洞的字串）時也一起判定，要能過關。
 # 用法：python3 -I tools/easy_check.py [只看的題號，例如 1-4 …]
 # （要有 node，用來讀 easy.js 和它的 easyFill，填法只有 easy.js 一份）。
@@ -11,10 +12,10 @@ js = re.sub(r"^  '(\d)':", r'  "\1":', js[js.index('{'):js.rindex('}') + 1], fla
 LV = {L['id']: L for ch in json.loads(js).values() for L in ch}
 
 node = subprocess.run(['node', '-e', '''
-const fs = require('fs'); eval(fs.readFileSync(process.argv[1], 'utf8') + ';globalThis.EASY = EASY; globalThis.easyFill = easyFill');
+const fs = require('fs'); eval(fs.readFileSync(process.argv[1], 'utf8') + ';globalThis.EASY = EASY; globalThis.easyFill = easyFill; globalThis.easyPack = easyPack');
 console.log(JSON.stringify(EASY.map(L => {
   const answer = L.holes.map(h => h.answer);
-  return { id:L.id, from:L.from, limit:L.limit, enc:L.enc, dec:easyFill(L, answer, 'dec'),
+  return { id:L.id, from:L.from, limit:L.limit, enc:L.enc, dec:easyFill(L, answer, 'dec'), given:L.pack ? JSON.stringify(easyPack(L.pack)) : '',
     refs:(L.refs ?? []).map(r => easyFill(L, r, 'dec')) };
 })));
 ''', os.path.join(ROOT, 'easy.js')], capture_output=True, text=True)
@@ -26,15 +27,15 @@ if missing or not levels: sys.exit(f'no such level: {sorted(missing) or only}')
 
 bad = 0
 for L in levels:
-    src = LV[L['from']]; level = json.dumps({'sym': src['sym'], 'limit': L['limit'], **{k: src[k] for k in ('cases', 'data') if k in src}})
-    r = json.loads(judge(level, L['enc'], L['dec'], '', 'en'))
+    src = LV[L['from']]; level = json.dumps({'sym': src.get('sym'), 'limit': L['limit'], **{k: src[k] for k in ('cases', 'data', 'image', 'tol', 'elimit') if k in src}})
+    r = json.loads(judge(level, L['enc'], L['dec'], '', 'en', L['given']))
     if not r.get('ok'):
         print(L['id'], 'answer FAILS:', r.get('line'), r.get('error', '')[:100]); bad += 1; continue
     ok = True
     for i, dec in enumerate(L['refs']):
-        rr = json.loads(judge(level, L['enc'], dec, '', 'en'))
+        rr = json.loads(judge(level, L['enc'], dec, '', 'en', L['given']))
         print(L['id'], f'ref {i + 1}', 'ok' if rr.get('ok') else 'FAILS: ' + rr.get('error', '')[:80])
         ok = ok and rr.get('ok')
-    print(L['id'], 'answer ok', r['program'] + r['pack'], 'bits', 'OK' if ok else 'MISMATCH')
+    print(L['id'], 'answer ok', r['program'] + r['pack'], 'bits', r['steps'], 'steps', 'OK' if ok else 'MISMATCH')
     bad += not ok
 sys.exit(bad)
