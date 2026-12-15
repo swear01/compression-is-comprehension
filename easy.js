@@ -1,8 +1,141 @@
-// 快速體驗：程式寫好一大半，核心演算法挖掉，玩家自己寫那幾行（不是填一個數字或選選項）。
+// 快速體驗：第零到二章，程式寫好一大半，核心演算法（第零章是那一題教的重點行）挖掉，玩家自己寫那幾行（不是填一個數字或選選項）。
 // 資料借正式題目（from）。dec 是畫面上的 decoder，獨佔一行的 {k} 是第 k 個洞，玩家寫的程式會照那一行的縮排放進去；
 // enc 是看不到的 encoder，pack 的格式固定，hint 把格式講清楚。
 // 快速體驗沒有星數，輸出對了就過關。holes[k].answer 是作者的寫法，refs 是別的寫法，tools/easy_check.py 判定它們都要過關。
 const EASY = [
+  { id:'e0-1', from:'0-1', name:'第一則訊息', en:'The First Message', limit:5000000,
+    hint:{ zh:'整支 decoder 只要一行：把 data 設成左邊那段文字（字串用引號包起來）。',
+           en:'The whole decoder is one line: set data to the text on the left (put the string in quotes).' },
+    holes:[
+      { answer:`data = 'THIS IS GROUND CONTROL. IF YOU CAN READ THIS, YOU ARE READY.'
+` },
+    ],
+    dec:`{0}
+`,
+    enc:`` },
+
+  { id:'e0-2', from:'0-2', name:'船員名單', en:'The Crew List', limit:5000000,
+    hint:{ zh:'下面用了三次 line。寫出 line：那一整排 = 加上換行。\n提示：字串可以乘上次數，換行寫成 \\n。',
+           en:'line is used three times below. Write line: the whole row of = plus a newline.\nHint: a string can be multiplied by a count, and a newline is written \\n.' },
+    holes:[
+      { answer:`line = '=' * 30 + '\\n'
+` },
+    ],
+    dec:`{0}
+data = line + 'CREW\\n' + line
+data += 'CAPTAIN\\nCOMMS OFFICER\\nPLANETARY SCIENTIST\\nBIOLOGIST\\nMATHEMATICIAN\\nENGINEER\\nAGRONOMIST\\nCOOK\\n'
+data += line
+`,
+    enc:`` },
+
+  { id:'e0-3', from:'0-3', name:'補給清單', en:'The Cargo Manifest', limit:5000000,
+    hint:{ zh:'s 已經是貨艙編號 n 寫成的字。寫出一行，把「BAY 編號 貨物」加上換行接到 data 後面。\n第 i 個貨艙裝的東西，要怎麼從 bays 拿出來？',
+           en:'s already holds the bay number n as text. Write the line that appends "BAY number cargo" plus a newline to data.\nHow do you get what bay i holds out of bays?' },
+    holes:[
+      { answer:`data += 'BAY ' + s + ' ' + bays[i] + '\\n'
+` },
+    ],
+    dec:`bays = ['WATER', 'OXYGEN', 'SEEDS', 'SEEDS', 'TOOLS', 'SEEDS', 'SPARE PARTS', 'SEEDS', 'MEDICINE', 'SEEDS', 'RATIONS', 'NUCLEAR FUEL']
+d = '0123456789'
+data = ''
+for i in range(len(bays)):
+    n = i + 1
+    s = d[n % 10]
+    if n >= 10:
+        s = d[n // 10] + s
+    {0}
+`,
+    enc:`` },
+
+  { id:'e0-4', from:'0-4', name:'太陽能板', en:'The Solar Panels', limit:5000000,
+    hint:{ zh:'48 行幾乎一樣，只有排（A–F）和號碼（1–8）在變。\n寫出兩層迴圈，每一行是 PANEL、排、號碼、OK 再換行。',
+           en:'48 lines that are almost the same: only the row (A–F) and the number (1–8) change.\nWrite two nested loops; each line is PANEL, row, number, OK and a newline.' },
+    holes:[
+      { answer:`for r in range(6):
+    for c in range(8):
+        data += 'PANEL ' + 'ABCDEF'[r] + '12345678'[c] + ' OK\\n'
+` },
+    ],
+    dec:`data = ''
+{0}
+`,
+    enc:`` },
+
+  { id:'e0-5', from:'0-5', name:'發射場的天氣', en:'Launch Site Weather', limit:5000000,
+    hint:{ zh:'每一行的時間和風速已經寫好了，最後還差 GO 或 HOLD 和換行。\n看左邊的資料：風速多少以下可以發射？用 if 和 else 寫出來。',
+           en:'Each line already has the hour and wind speed; it still needs GO or HOLD and a newline.\nLook at the data: up to what wind speed is launch a GO? Write it with if and else.' },
+    holes:[
+      { answer:`if w <= 30:
+    data += ' GO\\n'
+else:
+    data += ' HOLD\\n'
+` },
+    ],
+    dec:`wind = [34, 31, 29, 33, 27, 22, 18, 15, 12, 9, 8, 11, 14, 19, 24, 28, 31, 36, 38, 35, 30, 26, 21, 17]
+d = '0123456789'
+data = ''
+for h in range(24):
+    w = wind[h]
+    s = d[w % 10]
+    if w >= 10:
+        s = d[w // 10] + s
+    data += d[h // 10] + d[h % 10] + ' WIND ' + s
+    {0}
+`,
+    enc:`` },
+
+  { id:'e0-6', from:'0-6', name:'燃料加注', en:'Fuelling', limit:5000000,
+    hint:{ zh:'下面呼叫了六次 tank(k, what)。寫出 tank 的內容：用 return 回傳一行「TANK k: what: FULL」加上換行。',
+           en:'tank(k, what) is called six times below. Write its body: return one line "TANK k: what: FULL" plus a newline.' },
+    holes:[
+      { answer:`return 'TANK ' + k + ': ' + what + ': FULL\\n'
+` },
+    ],
+    dec:`def tank(k, what):
+    {0}
+
+data = tank('A', 'LIQUID OXYGEN') + tank('B', 'LIQUID OXYGEN')
+data += tank('C', 'LIQUID HYDROGEN') + tank('D', 'LIQUID HYDROGEN')
+data += tank('E', 'WATER') + tank('F', 'NITROGEN')
+data += 'CORE: FUEL RODS: LOADED\\n'
+`,
+    enc:`` },
+
+  { id:'e0-7', from:'0-7', name:'發射公告', en:'The Launch Notice', limit:5000000,
+    hint:{ zh:'encoder 已經寫好了：pack 先用 10 bits 寫長度，再把每個字的編號寫成 5 bits。\n寫出 decoder 的核心：用 read 讀出長度，再一個一個讀出每個字放進 data。',
+           en:'The encoder is given: the pack holds the length in 10 bits, then each character\'s number in 5 bits.\nWrite the core of the decoder: read the length with read, then read each character into data.' },
+    holes:[
+      { answer:`n = read(10)
+for i in range(n):
+    data.append(read(5))
+` },
+    ],
+    dec:`data = []
+{0}
+`,
+    enc:`pack = []
+for k in range(10):
+    pack.append((len(data) >> (9 - k)) & 1)
+for c in data:
+    for k in range(5):
+        pack.append((c >> (4 - k)) & 1)
+` },
+
+  { id:'e0-8', from:'0-8', name:'倒數', en:'Countdown', limit:5000000,
+    hint:{ zh:'10 和 LIFTOFF 已經寫好了，中間是 9 倒數到 1。\n寫出這個迴圈。range 可以倒著數嗎？',
+           en:'10 and LIFTOFF are written already; in between, count down from 9 to 1.\nWrite the loop. Can range count backwards?' },
+    holes:[
+      { answer:`for n in range(9, 0, -1):
+    data += d[n] + '\\n'
+` },
+    ],
+    dec:`d = '0123456789'
+data = '10\\n'
+{0}
+data += 'LIFTOFF\\n'
+`,
+    enc:`` },
+
   { id:'e1-1', from:'1-1', name:'一切正常', en:'All Systems Normal', limit:1000000,
     hint:{ zh:'pack 裡先是 5 bits 的字母編號（A 是 0），再來 11 bits 是字母重複幾次。\n整支 decoder 由你寫：讀出這兩個數，做出 data（一串一樣的字母）。',
            en:'The pack holds a 5-bit letter number (A is 0), then 11 bits for how many times it repeats.\nWrite the whole decoder: read both numbers and build data (one letter, repeated).' },

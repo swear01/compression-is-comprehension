@@ -316,13 +316,13 @@ let easyReady = false;
 function easyLevels() {   // 快速體驗的題目借正式題目的資料
   if (!easyReady && typeof EASY !== 'undefined' && typeof LEVELS !== 'undefined') {
     const all = Object.values(LEVELS).flat();
-    for (const L of EASY) { const src = all.find(x => x.id === L.from); if (src) Object.assign(L, { sym:src.sym, cases:src.cases, data:src.data, challenge:src.challenge, ver:src.ver }); }
+    for (const L of EASY) { const src = all.find(x => x.id === L.from); if (src) Object.assign(L, { sym:src.sym, cases:src.cases, data:src.data, challenge:src.challenge, ver:src.ver, free:src.free, outro:src.outro, outroEn:src.outroEn }); }   // 第零章的快速版也不算 bits
     easyReady = true;
   }
   return easyReady ? EASY.filter(L => L.sym) : [];
 }
 const realLevels = ch => (typeof LEVELS !== 'undefined' && LEVELS[ch.id]) || [];
-const levelsOf = ch => quickMode && !ch.free ? realLevels(ch).map(L => easyLevels().find(E => E.from === L.id)).filter(Boolean) : realLevels(ch);   // 第零章是程式教學，快速體驗照原樣放
+const levelsOf = ch => quickMode ? realLevels(ch).map(L => easyLevels().find(E => E.from === L.id)).filter(Boolean) : realLevels(ch);
 const $ = id => document.getElementById(id);
 const save = (() => { try { const o = JSON.parse(localStorage.getItem('cii') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } })();   // 存檔讀不到或壞掉就當全新
 if (!save.levels || typeof save.levels !== 'object' || Array.isArray(save.levels)) {   // 舊版存的是 {關卡: {...}}
@@ -568,7 +568,7 @@ function openChapter(ch) {
   chap = ch;
   $('chapNum').textContent = [loc(ch, 'num'), loc(ch, 'name')].filter(Boolean).join('　');
   $('chapStars').innerHTML = progHTML(ch);
-  $('chapIntro').textContent = [loc(ch, 'intro'), quickMode && !ch.free && loc(QUICK, 'intro')].filter(Boolean).join('\n\n');
+  $('chapIntro').textContent = [loc(ch, 'intro'), quickMode && loc(QUICK, 'intro')].filter(Boolean).join('\n\n');
   const list = $('chapList'); list.innerHTML = '';
   const groups = [['', levelsOf(ch).filter(L => !L.challenge)], [t('challenge'), levelsOf(ch).filter(L => L.challenge)]];
   // 題目照順序開：一開始開 OPEN 題，每過一題多開 2 題（挑戰題排在最後）；快速體驗全開
