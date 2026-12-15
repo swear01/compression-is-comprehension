@@ -16,7 +16,8 @@ SYM = [chr(0x4E00 + i) for i in range(1024)]   # 座標 0..1023，一個座標�
 # ---- 畫：星璃畫的。她站在左下揮手，火箭剛升空，煙一路散到她腳下。一筆、封閉 ----
 # 外框由 earth_shape.py 用幾何圖形拼出來（要 shapely），存成 earth_path.json；這裡只讀。
 def drawing():
-    return [tuple(p) for p in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'earth_path.json')))]
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'earth_path.json'), encoding='utf-8') as f:
+        return [tuple(p) for p in json.load(f)]
 
 
 def _resample(p, n):

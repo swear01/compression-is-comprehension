@@ -35,5 +35,6 @@ if __name__ == '__main__':
     pts = list(g.simplify(.3).exterior.coords)[:-1]
     i = min(range(len(pts)), key=lambda j: pts[j][1]); pts = pts[i:] + pts[:i]   # 從火箭的頭起筆
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'earth_path.json')
-    json.dump([[round(x, 1), round(y, 1)] for x, y in pts], open(out, 'w'), separators=(',', ':'))
+    with open(out, 'w', encoding='utf-8') as f:
+        json.dump([[round(x, 1), round(y, 1)] for x, y in pts], f, separators=(',', ':'))
     print(len(pts), 'points ->', out)
