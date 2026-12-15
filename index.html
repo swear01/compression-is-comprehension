@@ -517,7 +517,7 @@ addEventListener('storage', e => {   // 別的分頁存了：併進來，畫面�
 });
 function syncedUI({ changed, opts, was }) {
   if (!changed.length && !opts) return;   // 載入時也會走到這裡，那時 lv、current 都還沒宣告：沒變就先走
-  if (opts) { applyOpts(); applyLang(); }
+  if (opts) { applyOpts(); applyLang(); Sound.setVolume(); }   // 別的分頁調了音量，這邊也跟著
   if (!changed.length && !opts) return;
   if (current === 'chapters') renderChapters();
   else if (current === 'chapter' && chap) { const f = document.activeElement?.textContent; openChapter(chap); [...$('chapList').querySelectorAll('button')].find(b => b.textContent === f)?.focus(); }
