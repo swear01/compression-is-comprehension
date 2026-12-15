@@ -253,8 +253,8 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
     <div class="row"><span data-i="lang"></span><span id="langOpts"></span></div>
     <div class="row"><span data-i="fontSize"></span><span id="fsOpts"></span></div>
     <div class="row"><span data-i="anim"></span><span id="animOpts"></span></div>
-    <div class="row"><span data-i="music"></span><label class="vol"><input type="range" id="music" min="0" max="1" step="0.05"><output id="musicVal"></output></label></div>
-    <div class="row"><span data-i="sfx"></span><label class="vol"><input type="range" id="sfx" min="0" max="1" step="0.05"><output id="sfxVal"></output></label></div>
+    <div class="row"><span data-i="music" id="musicLbl"></span><label class="vol"><input type="range" id="music" aria-labelledby="musicLbl" min="0" max="1" step="0.05"><output id="musicVal"></output></label></div>
+    <div class="row"><span data-i="sfx" id="sfxLbl"></span><label class="vol"><input type="range" id="sfx" aria-labelledby="sfxLbl" min="0" max="1" step="0.05"><output id="sfxVal"></output></label></div>
     <div class="row danger"><span data-i="wipeLabel"></span><button class="warn" id="wipe"></button></div>
   </div>
 </div></div>
@@ -321,8 +321,8 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 
 <dialog id="wipeDlg" class="alert">
   <h2 data-i="wipeTitle"></h2>
-  <p data-i="wipeBody"></p>
-  <input id="wipeWord" autocomplete="off" spellcheck="false">
+  <p data-i="wipeBody" id="wipeBodyTxt"></p>
+  <input id="wipeWord" aria-labelledby="wipeBodyTxt" autocomplete="off" spellcheck="false">
   <div class="acts"><button id="wipeCancel" data-i="cancel"></button><button id="wipeYes" class="danger" data-i="wipe" disabled></button></div>
 </dialog>
 
