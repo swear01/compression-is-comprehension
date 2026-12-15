@@ -323,8 +323,8 @@ function easyLevels() {   // 快速體驗的題目借正式題目的資料
 const realLevels = ch => (typeof LEVELS !== 'undefined' && LEVELS[ch.id]) || [];
 const levelsOf = ch => quickMode ? realLevels(ch).map(L => easyLevels().find(E => E.from === L.id)).filter(Boolean) : realLevels(ch);
 const $ = id => document.getElementById(id);
-const save = (() => { try { const o = JSON.parse(localStorage.getItem('cii') || '{}'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } })();   // 存檔讀不到或壞掉就當全新
-if (!save.levels || typeof save.levels !== 'object') {   // 舊版存的是 {關卡: {...}}
+const save = (() => { try { const o = JSON.parse(localStorage.getItem('cii') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } })();   // 存檔讀不到或壞掉就當全新
+if (!save.levels || typeof save.levels !== 'object' || Array.isArray(save.levels)) {   // 舊版存的是 {關卡: {...}}
   for (const k of Object.keys(save)) delete save[k];
   save.levels = {}; save.opts = { fs:13, anim:true };
 }
@@ -415,10 +415,10 @@ function applyLang() {
 const persist = () => { try { localStorage.setItem('cii', JSON.stringify(save)); } catch {} };   // 滿了或被擋也不能害得不能打字
 // 題目資料換過（ver 不同），舊的最佳成績就不算數，寫過的程式留著。
 // 還沒有 ver 的舊存檔：這幾題在改成太空船版時換過資料。
-{
+if (typeof LEVELS !== 'undefined' && typeof EASY !== 'undefined') {   // 題目檔沒載到就別動存檔，不然最佳成績會被當成換版清掉
   const OLD = ['1-1', '1-2', '1-7', '1-11', '2-1', '2-5', '2-9', '2-13', '2-17', '2-20', '2-21'];
-  const all = Object.values(typeof LEVELS === 'undefined' ? {} : LEVELS).flat(), verOf = id => all.find(L => L.id === id)?.ver;
-  const ls = [...all.map(L => [L.id, L.ver]), ...(typeof EASY === 'undefined' ? [] : EASY).map(E => [E.id, verOf(E.from), E.from])];
+  const all = Object.values(LEVELS).flat(), verOf = id => all.find(L => L.id === id)?.ver;
+  const ls = [...all.map(L => [L.id, L.ver]), ...EASY.map(E => [E.id, verOf(E.from), E.from])];
   for (const [id, ver, from] of ls) {
     const s = save.levels[id];
     if (!s) continue;
