@@ -329,12 +329,14 @@ if (!save.levels || typeof save.levels !== 'object' || Array.isArray(save.levels
   save.levels = {}; save.opts = { fs:13, anim:true };
 }
 if (!save.opts || typeof save.opts !== 'object' || Array.isArray(save.opts)) save.opts = { fs:13, anim:true };
-save.opts.fs ??= 13; save.opts.anim ??= true;
+if (![12, 13, 15].includes(save.opts.fs)) save.opts.fs = 13;
+if (typeof save.opts.anim !== 'boolean') save.opts.anim = true;
 if (!['en', 'zh'].includes(save.opts.lang)) save.opts.lang = 'en';
 for (const [k, v] of Object.entries(save.levels)) {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) delete save.levels[k];   // 壞掉的單筆紀錄丟掉
-  else if ('blob' in v) { v.pack ??= v.blob; delete v.blob; }
-}   // 舊版叫 blob
+  if (!v || typeof v !== 'object' || Array.isArray(v)) { delete save.levels[k]; continue; }   // 壞掉的單筆紀錄丟掉
+  if ('blob' in v) { v.pack ??= v.blob; delete v.blob; }   // 舊版叫 blob
+  for (const f of ['encoder', 'decoder', 'pack']) if (typeof v[f] !== 'string') v[f] = '';
+}
 
 // ---------- 語言 ----------
 const STR = {
@@ -961,7 +963,8 @@ let fromGame = false;
 const leave = f => () => { $('pause').close(); f(); };
 $('resume').onclick = () => $('pause').close();
 const setBack = $('settings').querySelector('.back');
-const backToGame = () => { fromGame = false; setBack.textContent = t('backTitle'); $('lname').textContent = levelName(lv); renderSym(); if (lv.blanks) { easyRender(); easyRun(); } else if (last) renderResult(); renderGutter(); go('game'); };
+const backToGame = () => { fromGame = false; setBack.textContent = t('backTitle'); $('lname').textContent = levelName(lv); renderSym(); if (lv.blanks) { easyRender(); easyRun(); } else if (last && !(lv.draw && !$('draw').hidden)) renderResult();   // 畫圖動畫還在跑時別把結尾句露出來
+  renderGutter(); go('game'); };
 $('pSettings').onclick = leave(() => { fromGame = true; setBack.textContent = t('backGame'); go('settings'); });
 $('pChapter').onclick = leave(() => openChapter(chap));
 $('pTitle').onclick = leave(() => go('title'));
