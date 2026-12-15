@@ -100,10 +100,10 @@ ${FIG.screen('en')}
 
   { id:'steps', cleared:3,
     zh:{ title:'步數', body:`
-<p>每執行一行算 1 步，每做一次運算再加 1 步；數字很大時，每 64 bits 再多 1 步。</p>
+<p>每執行一行算 1 步，每做一次運算再加 1 步；數字很大時，每 64 bits 再多 1 步。很長的 list 或字串也一樣：接起來（+）、重複（*）每 64 個元素多 1 步；in、==、max、min 這種要一個一個比的，每 16 個元素多 1 步。</p>
 <p>上限是為了擋掉「把整份資料當成一個超大整數來算」這種萬用解，一般的寫法碰不到。有好幾筆 data 的題目，是所有筆加起來算。</p>` },
     en:{ title:'Steps', body:`
-<p>Each line executed is 1 step and each operation adds 1 more; very large numbers add 1 step per 64 bits.</p>
+<p>Each line executed is 1 step and each operation adds 1 more; very large numbers add 1 step per 64 bits. Long lists and strings too: joining (+) or repeating (*) adds 1 step per 64 elements, and anything that compares them one by one (in, ==, max, min) adds 1 step per 16 elements.</p>
 <p>The limit is there to stop catch-all solutions that treat the whole data as one huge integer. Ordinary programs never get near it. With several data sets, the steps of all of them are added up.</p>` } },
 
   { id:'write', group:{ zh:'寫程式', en:'Programming' },

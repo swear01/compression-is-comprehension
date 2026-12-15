@@ -13,7 +13,7 @@ LIMIT = 10_000_000
 SYM = [chr(0x4E00 + i) for i in range(1024)]   # 座標 0..1023，一個座標一個符號
 
 
-# ---- 畫：小美畫的。背影：媽媽抱著阿哲、牽著小美，看著天上一道煙拉到一個小點。一筆、封閉 ----
+# ---- 畫：星璃畫的。背影：媽媽抱著子睿、牽著星璃，看著天上一道煙拉到一個小點。一筆、封閉 ----
 # 從天上的小點起筆，最後一筆沿著煙爬回小點收尾：那個點就是船。
 def _ring(cx, cy, r, a0, a1, n=16):
     return [(cx + r * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
@@ -31,11 +31,11 @@ def _figure(cx, base, h, left, right, head_r, top):   # 小孩畫的人（背影
     return ([P(-40, 0), P(-40, -90), P(-110, -90)] + arm(-48, left) + top(P(0, -255 - head_r), head_r * s)
             + arm(48, right) + [P(110, -90), P(40, -90), P(40, 0), P(14, 0), P(14, -90), P(-14, -90), P(-14, 0), P(40, 0)])
 
-def _mei(c, r):   # 小美：大大的圓頭
+def _mei(c, r):   # 星璃：大大的圓頭
     return _ring(*c, r, 115, 425, 24)
 
-def _mom(c, r):   # 媽媽：長頭髮披到肩下；右手抱著阿哲，阿哲一隻手指著天上
-    x, y = c; zx, zy, zr = x + r * 2.15, y + r * .35, r * .72     # 阿哲的頭
+def _mom(c, r):   # 媽媽：長頭髮披到肩下；右手抱著子睿，子睿一隻手指著天上
+    x, y = c; zx, zy, zr = x + r * 2.15, y + r * .35, r * .72     # 子睿的頭
     return ([(x - r * 1.1, y + r * 1.5), (x - r * 1.1, y)] + _ring(x, y, r * 1.1, 180, 345, 12) + [(x + r * 1.2, y + r * .9)]
             + _ring(zx, zy, zr, 165, 400, 14)
             + _limb((zx + zr * .75, zy + zr * 1.3), (zx + zr * 2.4, zy - zr * 1.9), zr * .55, zr * .36)
@@ -132,10 +132,10 @@ def build():   # 給 make_levels.py：轉成 levels.js 的格式
     return {'id': '1-12', 'name': '地球的回信', 'en': 'A Reply from Earth', 'sym': SYM, 'data': ''.join(SYM[i] for i in out),
             'stars': [None, None, None], 'challenge': False, 'free': True, **({'limit': LIMIT} if LIMIT != 5_000_000 else {}),
             'draw': {'o': o, 'k': [(k, r / R, a * N / P) for k, r, a in circles],   # 畫面上的圓：半徑用像素、角度用 0..N 的單位
-                     'zh': '小美畫的一筆畫：媽媽抱著阿哲、牽著小美，三個人的背影望著天上一道煙，煙的盡頭是一個小點',
-                     'en': 'A one-line drawing by Xiaomei: from behind, Mom holds Azhe and Xiaomei\'s hand; they look up at a trail of smoke that ends in a small dot'},
+                     'zh': '星璃畫的一筆畫：媽媽抱著子睿、牽著星璃，三個人的背影望著天上一道煙，煙的盡頭是一個小點',
+                     'en': 'A one-line drawing by Stella: from behind, Mom holds Jerry and Stella\'s hand; they look up at a trail of smoke that ends in a small dot'},
             'dec': DECODER, 'blob': '\n'.join(''.join(map(str, bits[i:i + 64])) for i in range(0, len(bits), 64)),
-            'outro': '小美畫的。她說天上那個點是你們。', 'outroEn': 'Xiaomei drew it. She says the dot in the sky is all of you.'}
+            'outro': '星璃畫的。她說天上那個點是你們。', 'outroEn': 'Stella drew it. She says the dot in the sky is all of you.'}
 
 
 if __name__ == '__main__':
