@@ -1609,7 +1609,8 @@ function finish({ L, s, rev, code, loud:noisy = 0 }, out, err) {
     last = null; renderResult(); $('msg').className = 'bad'; $('msg').textContent = err.trim().split('\n').pop(); return;
   }
   const r = JSON.parse(out);
-  if (r.ok) { const size = r.program + r.pack; if (s.best == null || size < s.best) { s.best = size; if (!L.holes) s.bestCode = code; persist(); } }
+  // 劇情題的程式是寫好的（還分語言），最佳解的程式不存
+  if (r.ok) { const size = r.program + r.pack; if (s.best == null || size < s.best) { s.best = size; if (!L.holes && !L.draw) s.bestCode = code; persist(); } }
   if (current === 'chapter' && chap) refreshChapter();   // 跑完時已經回到選關：勾勾跟著更新
   if (!here) return;   // 跑的時候換了題目或改了程式：紀錄照存（那份程式真的做到了），畫面不動
   last = r;
@@ -1632,7 +1633,7 @@ document.querySelectorAll('.backLevel').forEach(b => b.onclick = () => openChapt
 const CODE = ['encoder', 'decoder', 'pack'], isCode = (s, c) => !!c && CODE.every(k => c[k] === s[k]);
 function showLoadBest() {   // 現在寫的不是最佳解：給 best 載回；剛載回最佳解：給 draft 換回原本寫到一半的
   const s = save.levels[lv?.id], b = $('loadBest'), zh = save.opts.lang === 'zh';
-  const mode = !s?.bestCode ? null : !isCode(s, s.bestCode) ? 'best' : s.draftCode && !isCode(s, s.draftCode) ? 'draft' : null;
+  const mode = !s?.bestCode || lv.draw ? null : !isCode(s, s.bestCode) ? 'best' : s.draftCode && !isCode(s, s.draftCode) ? 'draft' : null;
   b.style.visibility = mode ? '' : 'hidden'; b.disabled = !mode; b.dataset.mode = mode ?? '';   // 位置一直留著，出現消失時旁邊的星星不會跳
   b.textContent = mode ?? 'draft'; b.title = mode === 'best' ? (zh ? '載入最佳解（現在的程式會留著，按 draft 換回來）' : 'Load your best solution (your current code is kept: press draft to go back)') : mode === 'draft' ? (zh ? '換回剛才寫到一半的程式' : 'Go back to the code you were writing') : '';
 }
