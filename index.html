@@ -1032,7 +1032,7 @@ const matching = (() => {
   let noise, bits, letters, codes, u = 1, raf, t0;
   const show = c => c === ' ' ? '␣' : c === '\n' ? '↵' : c;
   function paint() {
-    const w = cv.clientWidth, h = cv.clientHeight, d = devicePixelRatio;
+    const w = cv.clientWidth, h = cv.clientHeight, d = devicePixelRatio || 1;
     if (!noise || !w) return;
     if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
     const k = Math.min(w / W, h / H), css = getComputedStyle(document.documentElement), color = v => css.getPropertyValue(v);
