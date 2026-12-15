@@ -8,7 +8,7 @@
 :root { --bg:#0b0b0a; --fg:#f0eee6; --gold:#e4cfa0; --dim:#a4a096; --line:#39372e; --bad:#d98c7a; --fs:13px; --k:1; --u:calc(var(--k) * 1px); }
 * { box-sizing:border-box; }
 html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
-  font:calc(var(--fs) * var(--k))/1.5 ui-monospace, "SF Mono", Menlo, "Noto Sans Mono CJK TC", monospace; }
+  font:calc(var(--fs) * var(--k))/1.5 ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK TC", monospace; }   /* Windows、Linux 沒有前面幾個；最後的 monospace 在 Windows 是有襯線的 Courier New */
 [hidden] { display:none !important; }
 button { background:none; color:var(--fg); border:0; padding:calc(10 * var(--u)) calc(14 * var(--u)); font:inherit; letter-spacing:.08em; cursor:pointer; }
 button:hover:not(:disabled) { background:#1a1916; }
@@ -22,7 +22,7 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 #bg { position:absolute; inset:0; width:100%; height:100%; }
 #title .center { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:calc(56 * var(--u));
   background:radial-gradient(ellipse 50% 46% at 50% 50%, rgba(11,11,10,.95) 0%, rgba(11,11,10,.9) 60%, rgba(11,11,10,.6) 85%, rgba(11,11,10,0) 100%); }
-#title h1 { margin:0; font-family:"Iowan Old Style", Georgia, "Songti TC", "Noto Serif CJK TC", "Noto Serif TC", PMingLiU, serif; font-size:calc(56 * var(--u)); font-weight:600; letter-spacing:.2em; text-indent:.2em; text-align:center; }   /* text-indent 補回字距在字尾多出的空白，才會真的置中 */
+#title h1 { margin:0; font-size:calc(56 * var(--u)); font-weight:600; letter-spacing:.2em; text-indent:.2em; text-align:center; }   /* text-indent 補回字距在字尾多出的空白，才會真的置中 */
 :lang(en) #title h1 { font-size:min(calc(42 * var(--u)), 4vw); letter-spacing:.08em; text-indent:.08em; }   /* 英文標題 28 字，寬度壓在 1280 的七成左右 */
 #title nav { display:grid; gap:calc(6 * var(--u)); min-width:calc(280 * var(--u)); }
 #title nav button { border:1px solid transparent; font-size:calc(var(--fs) * var(--k) * 1.5); font-weight:600; letter-spacing:.24em; text-indent:.24em; padding:calc(14 * var(--u)) calc(24 * var(--u)); }
@@ -120,6 +120,9 @@ textarea[readonly] { color:var(--dim); }
 /* 手冊蓋住標題列以下全部（分數、run 都收起來）；切換第幾筆在手冊裡沒有意義，藏起來 */
 #manual { grid-row:2 / 4; grid-column:1 / -1; position:relative; z-index:3; display:grid; grid-template-columns:calc(220 * var(--u)) 1fr; min-height:0; background:var(--bg); }
 #manual[hidden] { display:none; }
+/* 從標題進來時，同一份手冊搬到這一頁 */
+#guide .page { height:100%; display:flex; flex-direction:column; padding-bottom:calc(24 * var(--u)); }
+#guide #manual { flex:1; border:1px solid var(--line); }
 #toc, #page, #target { scrollbar-color:var(--line) transparent; }
 #target.grid { white-space:pre; word-break:normal; }
 #toc { overflow:auto; border-right:1px solid var(--line); padding:calc(8 * var(--u)) 0; display:flex; flex-direction:column; }
@@ -183,6 +186,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
       <button id="start" data-i="start"></button>
       <button id="quick" data-i="quick"></button>
       <button id="god" data-i="god"></button>
+      <button data-go="guide" data-i="guide"></button>
       <button data-go="settings" data-i="settings"></button>
       <button data-go="about" data-i="about"></button>
     </nav>
@@ -215,6 +219,10 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 <div id="about" class="screen" hidden><div class="page">
   <div class="top"><button class="back" data-go="title" data-i="backTitle"></button><h2 data-i="about"></h2></div>
   <div class="prose" data-h="aboutText"></div>
+</div></div>
+
+<div id="guide" class="screen" hidden><div class="page">
+  <div class="top"><button class="back" data-go="title" data-i="backTitle"></button><h2 data-i="guide"></h2></div>
 </div></div>
 
 <div id="game" class="screen app" hidden>
@@ -326,7 +334,7 @@ for (const v of Object.values(save.levels)) if ('blob' in v) { v.pack ??= v.blob
 
 // ---------- 語言 ----------
 const STR = {
-  en: { gameTitle:'COMPRESSION IS COMPREHENSION', start:'Start', quick:'Quick play', god:'God mode', settings:'Settings', about:'About', chapters:'Chapters', backTitle:'← Title', backChapters:'← Chapters',
+  en: { gameTitle:'COMPRESSION IS COMPREHENSION', start:'Start', quick:'Quick play', guide:'Guide', god:'God mode', settings:'Settings', about:'About', chapters:'Chapters', backTitle:'← Title', backChapters:'← Chapters',
     backGame:'← Level', backChapter:'Back to chapter', backToTitle:'Back to title', resume:'Resume',
     lang:'Language', fontSize:'Text size', anim:'Title animation', wipeLabel:'Erase all progress and code',
     wipe:'Erase', wiped:'Erased', cancel:'Cancel', wipeTitle:'Erase everything?',
@@ -343,7 +351,7 @@ All other text and data were made for this game.
 Python runs in the browser with Pyodide.
 
 Created by swear` },
-  zh: { gameTitle:'小即是曉', start:'開始', quick:'快速體驗', god:'上帝模式', settings:'設定', about:'關於', chapters:'章節', backTitle:'← 標題', backChapters:'← 章節',
+  zh: { gameTitle:'小即是曉', start:'開始', quick:'快速體驗', guide:'說明書', god:'上帝模式', settings:'設定', about:'關於', chapters:'章節', backTitle:'← 標題', backChapters:'← 章節',
     backGame:'← 題目', backChapter:'回到章節', backToTitle:'回到標題', resume:'繼續',
     lang:'語言', fontSize:'文字大小', anim:'標題動畫', wipeLabel:'清除所有進度與程式',
     wipe:'清除', wiped:'已清除', cancel:'取消', wipeTitle:'全部清除？',
@@ -424,13 +432,14 @@ const starHTML = k => `<span class="stars">${'★'.repeat(k)}<i>${'☆'.repeat(3
 const starCount = (L, n) => n == null ? 0 : L.stars.reduce((k, t, i) => t != null && n <= t ? i + 1 : k, 0);   // 沒定的門檻跳過
 const bestOf = L => save.levels[L.id]?.best ?? null;
 const focusCode = () => lv?.blanks ? $('easyCode').querySelector('input, select') ?? $('run') : $('code');
-const SCREENS = ['title', 'chapters', 'chapter', 'settings', 'about', 'game'];
+const SCREENS = ['title', 'chapters', 'chapter', 'settings', 'about', 'guide', 'game'];
 let current = 'title';
 function go(id) {
   current = id; SCREENS.forEach(k => $(k).hidden = k !== id);
   if (id === 'title') anim.start(); else anim.stop();
   if (id === 'chapters') renderChapters();
   if (id === 'settings') renderSettings();
+  if (id === 'guide') { $('guide').querySelector('.page').append($('manual')); $('manual').hidden = false; renderGuide(); }
   (id === 'game' ? focusCode() : $(id).querySelector('.block:not(:disabled)') || $(id).querySelector('.back') || $('start')).focus();
 }
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
@@ -474,7 +483,7 @@ const anim = (() => {
     cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const fs = Math.round(13 * K); LH = Math.round(18 * K);   // 跟整個介面用同一個倍率
-    g.font = `${fs}px ui-monospace, Menlo, monospace`; g.textBaseline = 'top';
+    g.font = `${fs}px ${getComputedStyle(document.body).fontFamily}`; g.textBaseline = 'top';
     cw = g.measureText('M').width; cols = Math.floor(innerWidth / cw) - 2; ox = (innerWidth - cols * cw) / 2; rows = Math.floor(innerHeight / LH) - 1;
     g.fillStyle = '#0b0b0a'; g.fillRect(0, 0, innerWidth, innerHeight); x = 0; y = 0;
   }
@@ -529,7 +538,7 @@ const gateHTML = ([n, have]) => `${LOCK}<span class="pips" role="img" aria-label
   + Array.from({ length: n }, (_, i) => `<i${i < have ? ' class="on"' : ''}></i>`).join('') + '</span>';
 function renderChapters() {
   const grid = $('chapterGrid'); grid.innerHTML = ''; let got = 0, all = 0;
-  const h = $('chapters').querySelector('h2'); h.dataset.i = quickMode ? 'quick' : 'chapters'; h.textContent = t(h.dataset.i);
+  const h = $('chapters').querySelector('h2'); h.dataset.i = quickMode ? 'quick' : godMode ? 'god' : 'chapters'; h.textContent = t(h.dataset.i);
   for (const ch of CHAPTERS) {
     if (quickMode && ch.free) continue;   // 第零章是程式教學，快速體驗不放
     const [s, n] = chapterStars(ch), gate = gateOf(ch); if (!ch.free) { got += s; all += n; }
@@ -627,8 +636,8 @@ function openLevel(L) {
   $('easy').hidden = !easy; document.querySelector('.mid .tabs').hidden = easy; document.querySelector('.mid .editor').hidden = easy;
   if (easy) { showGuide(false); easyRender(); easyRun(); $('easyCode').querySelector('input, select')?.focus(); return; }
   if (L.guide && !slot().seen) { save.opts.guidePage = L.guide; slot().seen = true; showGuide(true); }   // 第零章第一次進來，翻到這題教的那一頁
-  else showGuide(!save.opts.guideSeen);
-  save.opts.guideSeen = true; persist();
+  else showGuide(false);
+  persist();
   if ($('manual').hidden) $('code').focus(); else $('toc').querySelector('[aria-current=true]')?.focus();   // 手冊蓋住編輯器時，焦點放在目錄
 }
 // 快速體驗：程式寫好一大半，空格是輸入框；填完就判定
@@ -714,6 +723,7 @@ function renderGuide() {   // 每一頁都列在目錄；還沒解鎖的點進�
   if (lock) $('page').querySelector('.lock').textContent = t(lock[0]).replace('{n}', lock[1]).replace('{have}', lock[2]);
 }
 function showGuide(on) {
+  if ($('manual').parentNode !== $('game')) $('game').querySelector('.head').after($('manual'));   // 標題那邊借走了，搬回來
   $('manual').hidden = !on; $('game').classList.toggle('reading', on); $('guideBtn').setAttribute('aria-pressed', on);
   if (on) renderGuide(); else focusCode().focus();
 }
