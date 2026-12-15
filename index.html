@@ -999,8 +999,7 @@ function renderResult() {
 const drawing = (() => {
   // 兩段：先「對焦」，圓一個一個加上去（2 → 全部），整張圖從一個橢圓慢慢變清楚；再用全部的圓讓筆尖描一遍
   const cv = $('draw'), g = cv.getContext('2d'), FOCUS = 9, TRACE = 16;
-  let pts, circles, byFreq, o, u = 1, raf, t0, ax, ay, added, m;
-  const box = () => { const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]); return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]; };
+  let pts, circles, byFreq, o, u = 1, raf, t0, ax, ay, added, m, bbox;
   function addUpTo(want) {   // 每個點累加前 want 個圓（依頻率由低到高），只加還沒加過的，整段對焦總共只算一次
     const n = pts.length;
     for (; added < want; added++) {
@@ -1012,7 +1011,7 @@ const drawing = (() => {
     const w = cv.clientWidth, h = cv.clientHeight, d = devicePixelRatio;
     if (!pts || !w) return;
     if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
-    const [x0, x1, y0, y1] = box();
+    const [x0, x1, y0, y1] = bbox;
     const k = Math.min(w / (x1 - x0), h / (y1 - y0)) * .9, css = getComputedStyle(document.documentElement), color = v => css.getPropertyValue(v);
     g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
     const n = pts.length, ux = (u * (FOCUS + TRACE) - FOCUS) / TRACE;   // ux < 0：還在對焦；0..1：描線
@@ -1058,6 +1057,8 @@ const drawing = (() => {
     start(L, out) {
       const at = new Map(L.sym.map((c, i) => [c, i])), v = [...out].map(c => at.get(c));
       pts = Array.from({ length: v.length / 2 }, (_, i) => [v[2 * i], v[2 * i + 1]]);
+      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);   // 圖的範圍：每一格都用，先算好
+      bbox = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
       o = L.draw.o; byFreq = L.draw.k; circles = [...L.draw.k].sort((a, b) => b[1] - a[1]);   // 描線時大圓疊在下面
       ax = new Float64Array(pts.length).fill(o[0]); ay = new Float64Array(pts.length).fill(o[1]); added = 0; m = 0;
       cv.setAttribute('aria-label', L.draw[save.opts.lang]);
