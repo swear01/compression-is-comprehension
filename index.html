@@ -547,14 +547,14 @@ const anim = (() => {
     }
   }
   function step() {
-    let c;
-    if (stray) { c = stray[0]; stray = stray.slice(1); }
+    let c, isStray = false;
+    if (stray) { c = stray[0]; stray = stray.slice(1); isStray = true; }
     else {
       c = CORPUS[pos]; pos = (pos + 1) % CORPUS.length;
       if (pos === 0 && ++passes >= 4) reset();
       if (c === '\n' && Math.random() < 0.03) stray = STRAYS[Math.random() * STRAYS.length | 0] + '\n';   // 平均三十多行出現一次
     }
-    const bits = -Math.log2(prob(c)); learn(c);
+    const bits = -Math.log2(prob(c)); if (!isStray) learn(c);   // 彩蛋行不學：不讓它變暗，也不打斷正常字流的上下文
     if (x >= cols) newline();
     if (c === '\n') { x += 3; return; }   // 不換行，讓字鋪滿整面
     const a = Math.min(1, Math.max(0.07, bits / 7));
