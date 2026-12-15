@@ -129,10 +129,10 @@ def planet(w, R, light, bands, seed, noise=0.0, stars=6, freq=7):
     return [max(0, min(255, int(round(v)))) for v in img]
 def lv_3_7():
     return dict(id='3-7', name='行星的明暗', en='Light and Shade', image=dict(w=64, h=64, fmt='gray'), tol=0,
-                data=planet(64, 29.5, (-0.55, -0.6, 0.6), 0.18, 37))
+                data=planet(64, 29.5, (-0.55, -0.6, 0.6), 0.18, 37), limit=10_000_000)
 def lv_3_8():
     return dict(id='3-8', name='有雜訊的行星', en='A Noisy Planet', image=dict(w=64, h=64, fmt='gray'), tol='maxerr:1',
-                data=planet(64, 45, (0.7, -0.5, 0.5), 0.3, 38, noise=4.0, stars=0, freq=11))   # 近看，整張都是地表
+                data=planet(64, 45, (0.7, -0.5, 0.5), 0.3, 38, noise=4.0, stars=0, freq=11), limit=10_000_000)   # 近看，整張都是地表
 
 
 # ---------------- 3-9 三張濾鏡照 ----------------
@@ -146,7 +146,7 @@ def lv_3_9():
             L = base[y * w + x]; t = tex[y][x] if L else 0
             for gain, off in ((1.0, 6), (0.86, 0), (0.62, 3)):
                 img.append(max(0, min(255, int(round(gain * L + t + (off if L else 0) + r.gauss(0, 0.6))))))
-    return dict(id='3-9', name='三張濾鏡照', en='Three Filters', image=dict(w=64, h=64, fmt='rgb24'), tol=0, data=img)
+    return dict(id='3-9', name='三張濾鏡照', en='Three Filters', image=dict(w=64, h=64, fmt='rgb24'), tol=0, data=img, limit=10_000_000)
 
 
 # ---------------- 3-10 報紙上的照片 ----------------
@@ -157,7 +157,7 @@ def halftone_levels():   # 32×32 的底圖，每一格是 0–48 的灰階（4�
 def lv_3_10():
     E = halftone_levels()
     img = [85 * ((E[y // 4][x // 4] + BAYER[y % 4][x % 4]) // 16) for y in range(128) for x in range(128)]
-    return dict(id='3-10', name='報紙上的照片', en='Newspaper Photo', image=dict(w=128, h=128, fmt='gray'), tol=0, data=img)
+    return dict(id='3-10', name='報紙上的照片', en='Newspaper Photo', image=dict(w=128, h=128, fmt='gray'), tol=0, data=img, limit=10_000_000)
 
 
 # ---------------- 3-11 儀表板 ----------------
@@ -168,7 +168,7 @@ def lv_3_11():
         for y in range(y0, y1):
             for x in range(x0, x1): P[y][x] = a + (b - a) * (y - y0) / (y1 - y0)
     img = [max(0, min(255, int(round(P[y][x] + r.gauss(0, 2))))) for y in range(W) for x in range(W)]   # 感測器雜訊
-    return dict(id='3-11', name='儀表板', en='The Dashboard', image=dict(w=128, h=128, fmt='gray'), tol=36, data=img, limit=10_000_000)
+    return dict(id='3-11', name='儀表板', en='The Dashboard', image=dict(w=128, h=128, fmt='gray'), tol=36, data=img, limit=20_000_000)
 
 
 # ---------------- 3-12 沒訊號的電視 ----------------
@@ -184,7 +184,7 @@ def tv_clean(x, y):
 def lv_3_12():
     r = random.Random(312)
     img = [max(0, min(255, tv_clean(x, y) + int(round(r.gauss(0, 2))))) for y in range(128) for x in range(128)]
-    return dict(id='3-12', name='沒訊號的電視', en='No Signal', image=dict(w=128, h=128, fmt='gray'), tol=35, data=img, limit=10_000_000)
+    return dict(id='3-12', name='沒訊號的電視', en='No Signal', image=dict(w=128, h=128, fmt='gray'), tol=35, data=img, limit=20_000_000)
 
 
 # ---------------- 3-13 彩色圖表 ----------------
@@ -200,7 +200,7 @@ def lv_3_13():
                 if bx <= x < bx + 6 and 110 - hgt <= y < 110: c = CHART[k + 1]
             if y in (110, 111) and 74 <= x < 126: c = CHART[7]
             img += [max(0, min(255, int(round(v + r.gauss(0, 3))))) for v in c]   # 掃描的雜訊
-    return dict(id='3-13', name='彩色圖表', en='The Chart', image=dict(w=128, h=128, fmt='rgb24'), tol=32, data=img, limit=10_000_000)
+    return dict(id='3-13', name='彩色圖表', en='The Chart', image=dict(w=128, h=128, fmt='rgb24'), tol=32, data=img, limit=20_000_000)
 
 
 # ---------------- 3-14 地表的照片 ----------------
@@ -262,7 +262,7 @@ def lv_3_15():
     for i in range(W * W):
         c = SLIDE_FG[lab[i] - 1] if lab[i] else slide_bg(i % W, i // W)
         img += [max(0, min(255, int(round(v + r.gauss(0, 2))))) for v in c]
-    return dict(id='3-15', name='掃描的簡報', en='A Scanned Slide', image=dict(w=128, h=128, fmt='rgb24'), tol=32, data=img, mask=lab, limit=10_000_000)
+    return dict(id='3-15', name='掃描的簡報', en='A Scanned Slide', image=dict(w=128, h=128, fmt='rgb24'), tol=32, data=img, mask=lab, limit=20_000_000)
 
 
 # ================= 挑戰題 =================
@@ -323,7 +323,31 @@ def lv_3_17():
                 data=[v for row in img for c in row for v in c], challenge=True, limit=50_000_000, elimit=100_000_000)
 
 
-LEVELS = [lv_3_1, lv_3_2, lv_3_3, lv_3_4, lv_3_5, lv_3_6, lv_3_7, lv_3_8, lv_3_9, lv_3_10, lv_3_11, lv_3_12, lv_3_13, lv_3_14, lv_3_15, lv_3_16, lv_3_17]
+# ---------------- 3-18 空拍的地面（有損，24-bit） ----------------
+def lv_3_18():
+    n = 256; H, r = terrain(n, 318, octaves=((32, .6), (16, .4), (8, .25), (4, .12), (2, .05)))
+    img = []
+    bld = []   # 斜放的建築：中心、半寬、半高、角度、顏色
+    for _ in range(14):
+        bld.append((r.uniform(20, 236), r.uniform(110, 236), r.uniform(8, 22), r.uniform(5, 14), r.choice((0.785, 0.0)),
+                    (r.randint(150, 230), r.randint(140, 220), r.randint(130, 210))))
+    for y in range(n):
+        for x in range(n):
+            if y < 96 + 10 * math.sin(x / 40):   # 天空：平滑的漸層加一團雲
+                t = y / 96; cl = math.exp(-((x - 170) ** 2 / 2000 + (y - 40) ** 2 / 300))
+                c = (90 + 80 * t + 120 * cl, 140 + 60 * t + 90 * cl, 220 + 20 * t + 30 * cl)
+            else:
+                h = H[y][x]; gx = H[y][min(n - 1, x + 1)] - H[y][max(0, x - 1)]; sh = max(.4, min(1.4, 1 + 1.25 * (-gx)))
+                c = ((110 + 40 * h) * sh, (120 + 35 * h) * sh, (70 + 25 * h) * sh)
+                for cx, cy, hw, hh, a, col in bld:
+                    dx, dy = x - cx, y - cy; u = dx * math.cos(a) + dy * math.sin(a); v = -dx * math.sin(a) + dy * math.cos(a)
+                    if abs(u) < hw and abs(v) < hh: c = tuple(k * (0.8 if u > 0 else 1.0) for k in col)   # 屋頂兩面，一面暗一點
+            img += [max(0, min(255, int(round(k)))) for k in c]
+    return dict(id='3-18', name='空拍的地面', en='From Above', image=dict(w=256, h=256, fmt='rgb24'), tol=34, data=img,
+                challenge=True, limit=50_000_000, elimit=100_000_000)
+
+
+LEVELS = [lv_3_1, lv_3_2, lv_3_3, lv_3_4, lv_3_5, lv_3_6, lv_3_7, lv_3_8, lv_3_9, lv_3_10, lv_3_11, lv_3_12, lv_3_13, lv_3_14, lv_3_15, lv_3_16, lv_3_17, lv_3_18]
 def build(ids=None):
     out = []
     for f in LEVELS:
