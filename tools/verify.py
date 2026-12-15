@@ -1,12 +1,13 @@
 # 用目前的 engine.py 重判 stars/ 下每一題的三份作者解，和 stars/ch*.json 記的大小比對。只讀不寫。
 # 用法：python3 -I tools/verify.py [ch1 ch2a ch2b]
 import sys, os, re, json
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import levelgen   # 第三、四章的圖片影片由產生器即時算
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT); from engine import judge, LIBCOST
 
 js = open(os.path.join(ROOT, 'levels.js'), encoding='utf-8').read()
 js = re.sub(r"^  '(\d)':", r'  "\1":', js[js.index('{'):js.rindex('}') + 1], flags=re.M).replace('],\n}', ']\n}')
-LV = {L['id']: L for ch in json.loads(js).values() for L in ch}
+LV = {L['id']: L for ch in levelgen.levels_json(js).values() for L in ch}
 
 def solve(level, sol):   # 作者解的 pack 是 0/1 文字時，包成 encoder 交給 judge；多筆時一行一份，第一行共用
     if sol.get('encoder', '').strip(): return json.loads(judge(json.dumps(level), sol['encoder'], sol['decoder'], '', 'en'))
