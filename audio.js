@@ -117,6 +117,8 @@ const Sound = (() => {
   }
   function tick(s) {
     const p = s.p, ahead = now() + .6;
+    if (s.next < now()) s.next = now() + .1;   // 分頁在背景時計時器會被放慢：錯過的就跳過，不要回來時一次全響
+    if (s.noteT < now()) s.noteT = now() + .1;
     while (s.next < ahead) {   // 和弦：一個 12 秒
       const dur = 12;
       if (p.gaps && Math.random() < .35) burst(s.next + 1, { f: 2200, q: 2, d: .006, v: .15, to: s.out });   // 限電：這個和弦沒來，只聽到繼電器
