@@ -5,7 +5,7 @@
 <title>小即是曉 Compression is Comprehension</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-:root { --bg:#0b0b0a; --fg:#f0eee6; --gold:#e4cfa0; --dim:#a4a096; --line:#39372e; --bad:#d98c7a; --fs:13px; --k:1; --u:calc(var(--k) * 1px); }
+:root { --bg:#0b0b0a; --fg:#f0eee6; --gold:#e4cfa0; --dim:#a4a096; --line:#39372e; --bad:#d98c7a; --fs:13px; --fr:1; --k:1; --u:calc(var(--k) * 1px); }
 * { box-sizing:border-box; }
 html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
   font:calc(var(--fs) * var(--k))/1.5 ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK TC", monospace; }   /* Windows、Linux 沒有前面幾個；最後的 monospace 在 Windows 是有襯線的 Courier New */
@@ -77,8 +77,15 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 .rows { border-top:1px solid var(--line); max-width:calc(560 * var(--u)); }
 .row { display:flex; align-items:center; gap:calc(12 * var(--u)); border-bottom:1px solid var(--line); padding:calc(8 * var(--u)) calc(12 * var(--u)); }
 .row > span:first-child { flex:1; }
+.row { min-height:calc(var(--fs) * var(--k) * 1.5 + 36 * var(--u) + 1px); }   /* 滑桿那兩列和按鈕列一樣高 */
 .row button[aria-pressed=true] { color:var(--bg); background:var(--fg); }
 .row button.warn { color:var(--bad); }
+.row.danger { margin-top:calc(48 * var(--u)); border-top:1px solid var(--line); }   /* 清除和其他設定隔開，不會順手點到 */
+.vol { display:flex; align-items:center; gap:calc(12 * var(--u)); }
+.vol input { width:calc(180 * var(--u)); margin:0; accent-color:var(--gold); cursor:pointer; }
+.vol output { width:4ch; text-align:right; color:var(--dim); font-variant-numeric:tabular-nums; }
+.alert input { display:block; width:100%; box-sizing:border-box; margin:calc(-12 * var(--u)) 0 calc(28 * var(--u)); padding:calc(8 * var(--u)) calc(10 * var(--u)); font:inherit; color:var(--fg); background:#1a1916; border:1px solid var(--line); outline:none; }
+.alert input:focus { border-color:var(--bad); }
 #settings .page { height:100%; display:grid; align-content:center; justify-items:center; padding-bottom:12vh; }
 #settings .top, #settings .rows { width:min(calc(560 * var(--u)), 100%); }
 .alert { background:var(--bg); color:var(--fg); border:1px solid var(--bad); padding:calc(28 * var(--u)); max-width:calc(420 * var(--u)); }
@@ -88,12 +95,13 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 .alert .acts { display:flex; justify-content:flex-end; gap:calc(8 * var(--u)); }
 .alert .acts button { border:1px solid var(--line); }
 .alert .danger { background:var(--bad); color:var(--bg); border-color:var(--bad); }
-.alert .danger:hover { background:#e7a594; }
+.alert .danger:hover:not(:disabled) { background:#e7a594; }
+.alert .danger:disabled { background:none; color:var(--line); border-color:var(--line); }
 .prose { max-width:calc(560 * var(--u)); color:var(--dim); white-space:pre-line; }
 .prose b { color:var(--fg); font-weight:normal; }
 
 /* 關卡 */
-.app { display:grid; grid-template:"head head head" auto "left mid right" 1fr "bar bar bar" auto / calc(280 * var(--u)) minmax(0, 1fr) calc(230 * var(--u)); overflow:hidden; }   /* 中欄 minmax(0, …)：裡面的長行不能把整個畫面撐寬 */
+.app { display:grid; grid-template:"head head head" auto "left mid right" 1fr "bar bar bar" auto / calc(280 * var(--u) * var(--fr)) minmax(0, 1fr) calc(230 * var(--u)); overflow:hidden; }   /* 中欄 minmax(0, …)：裡面的長行不能把整個畫面撐寬 */
 section { border:1px solid var(--line); margin:-1px 0 0 -1px; min-height:0; display:flex; flex-direction:column; }
 section > h2 { margin:0; padding:calc(14 * var(--u)) calc(14 * var(--u)) calc(10 * var(--u)); font-size:calc(11 * var(--u)); font-weight:normal; letter-spacing:.12em; color:var(--dim); border-bottom:1px solid var(--line); }
 pre { margin:0; padding:calc(10 * var(--u)) calc(14 * var(--u)) calc(16 * var(--u)); white-space:pre-wrap; word-break:break-all; overflow:auto; flex:1; min-height:0; font:inherit; }
@@ -245,9 +253,9 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
     <div class="row"><span data-i="lang"></span><span id="langOpts"></span></div>
     <div class="row"><span data-i="fontSize"></span><span id="fsOpts"></span></div>
     <div class="row"><span data-i="anim"></span><span id="animOpts"></span></div>
-    <div class="row"><span data-i="music"></span><span id="musicOpts"></span></div>
-    <div class="row"><span data-i="sfx"></span><span id="sfxOpts"></span></div>
-    <div class="row"><span data-i="wipeLabel"></span><button class="warn" id="wipe"></button></div>
+    <div class="row"><span data-i="music"></span><label class="vol"><input type="range" id="music" min="0" max="1" step="0.05"><output id="musicVal"></output></label></div>
+    <div class="row"><span data-i="sfx"></span><label class="vol"><input type="range" id="sfx" min="0" max="1" step="0.05"><output id="sfxVal"></output></label></div>
+    <div class="row danger"><span data-i="wipeLabel"></span><button class="warn" id="wipe"></button></div>
   </div>
 </div></div>
 
@@ -314,7 +322,8 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 <dialog id="wipeDlg" class="alert">
   <h2 data-i="wipeTitle"></h2>
   <p data-i="wipeBody"></p>
-  <div class="acts"><button id="wipeCancel" data-i="cancel" autofocus></button><button id="wipeYes" class="danger" data-i="wipe"></button></div>
+  <input id="wipeWord" autocomplete="off" spellcheck="false">
+  <div class="acts"><button id="wipeCancel" data-i="cancel"></button><button id="wipeYes" class="danger" data-i="wipe" disabled></button></div>
 </dialog>
 
 <dialog id="pause"><nav>
@@ -381,7 +390,7 @@ if (!save.levels || typeof save.levels !== 'object' || Array.isArray(save.levels
 if (!save.opts || typeof save.opts !== 'object' || Array.isArray(save.opts)) save.opts = { fs:13, anim:true };
 if (![12, 13, 15].includes(save.opts.fs)) save.opts.fs = 13;
 if (typeof save.opts.anim !== 'boolean') save.opts.anim = true;
-for (const k of ['music', 'sfx']) if (![0, .4, .7, 1].includes(save.opts[k])) save.opts[k] = .7;   // 音量：關、小、中、大
+for (const k of ['music', 'sfx']) if (typeof save.opts[k] !== 'number' || !(save.opts[k] >= 0 && save.opts[k] <= 1)) save.opts[k] = .7;   // 音量：0 到 1 的滑桿
 if (!['en', 'zh'].includes(save.opts.lang))   // 沒選過語言：照瀏覽器的第一個偏好語言，中文（zh-TW、zh-CN…）就中文，其他英文
   save.opts.lang = /^zh\b/i.test((navigator.languages && navigator.languages[0]) || navigator.language || '') ? 'zh' : 'en';
 for (const [k, v] of Object.entries(save.levels)) {
@@ -396,7 +405,7 @@ const STR = {
     backGame:'← Level', backChapter:'Back to chapter', backToTitle:'Back to title', resume:'Resume',
     lang:'Language', fontSize:'Text size', anim:'Title animation', music:'Music', sfx:'Sound effects', wipeLabel:'Erase all progress and code',
     wipe:'Erase', wiped:'Erased', cancel:'Cancel', wipeTitle:'Erase everything?',
-    wipeBody:'Every star, every best score, and every encoder, decoder and pack you have written will be deleted. This cannot be undone.', small:'S', medium:'M', large:'L', on:'On', off:'Off',
+    wipeBody:'Every star, every best score, and every encoder, decoder and pack you have written will be deleted. This cannot be undone. Type ERASE to confirm.', wipeWord:'ERASE', small:'S', medium:'M', large:'L', on:'On', off:'Off',
     code:'Program', running:'Running', loadingPy:'Loading Python', stopped:'Stopped', soon:'Coming soon', challenge:'Challenge',
     correct:'Output correct', shared:'S', symbols:'symbols', needStars:'Unlocks at {n} ★. You have {have}.', needChapter:'Unlocks when every level of chapter {n} is cleared.', needLevel:'Unlocks when you clear “{n}”.', needClear:'Unlocks at ✓ {n}. You have ✓ {have}.', needCh:'Opens at ✓ {n} (✓ {have} so far)',
     aboutText:`Each level gives you some data. Write a decoder that rebuilds it. Your score is the decoder's size plus the pack it reads; smaller is better.
@@ -416,7 +425,7 @@ Created by swear` },
     backGame:'← 題目', backChapter:'回到章節', backToTitle:'回到標題', resume:'繼續',
     lang:'語言', fontSize:'文字大小', anim:'標題動畫', music:'音樂', sfx:'音效', wipeLabel:'清除所有進度與程式',
     wipe:'清除', wiped:'已清除', cancel:'取消', wipeTitle:'全部清除？',
-    wipeBody:'所有星星、最佳紀錄，還有你寫過的每一份 encoder、decoder、pack 都會刪掉，無法復原。', small:'小', medium:'中', large:'大', on:'開', off:'關',
+    wipeBody:'所有星星、最佳紀錄，還有你寫過的每一份 encoder、decoder、pack 都會刪掉，無法復原。輸入「清除」確認。', wipeWord:'清除', small:'小', medium:'中', large:'大', on:'開', off:'關',
     code:'程式', running:'執行中', loadingPy:'載入 Python 中', stopped:'已停止', soon:'製作中', challenge:'挑戰',
     correct:'輸出正確', shared:'共', symbols:'個符號', needStars:'要 {n} 顆星才會打開，你現在有 {have} 顆。', needChapter:'第 {n} 章的題目全部過關就會打開。', needLevel:'過了「{n}」就會打開。', needClear:'累積 ✓ {n} 才會打開，你現在有 ✓ {have}。', needCh:'累積 ✓ {n} 後打開（現在 ✓ {have}）',
     aboutText:`每一題給一份資料。寫一支 decoder 把它還原出來；decoder 的大小加上它讀的 pack，越小越好。
@@ -770,19 +779,24 @@ function choice(el, opts, val, set) {
     b.onclick = () => { set(v); persist(); renderSettings(); }; el.append(b);
   }
 }
-function applyOpts() { document.documentElement.style.setProperty('--fs', save.opts.fs + 'px'); }
+function applyOpts() { const st = document.documentElement.style; st.setProperty('--fs', save.opts.fs + 'px'); st.setProperty('--fr', save.opts.fs / 13); }   // 左欄跟著字放大，資料一行能放的字數不變
 function renderSettings() {
   choice($('langOpts'), [['en', 'English'], ['zh', '中文']], save.opts.lang, v => { save.opts.lang = v; applyLang(); if (fromGame) setBack.textContent = t('backGame'); });
   choice($('fsOpts'), [[12, t('small')], [13, t('medium')], [15, t('large')]], save.opts.fs, v => { save.opts.fs = v; applyOpts(); });
   choice($('animOpts'), [[true, t('on')], [false, t('off')]], save.opts.anim, v => save.opts.anim = v);
-  const vols = [[0, t('off')], [.4, t('small')], [.7, t('medium')], [1, t('large')]];
-  choice($('musicOpts'), vols, save.opts.music, v => { save.opts.music = v; Sound.setVolume(); });
-  choice($('sfxOpts'), vols, save.opts.sfx, v => { save.opts.sfx = v; Sound.setVolume(); Sound.sfx('pass'); });
+  for (const k of ['music', 'sfx']) { $(k).value = save.opts[k]; $(k + 'Val').textContent = Math.round(save.opts[k] * 100); }
   $('wipe').textContent = t('wipe');
 }
-$('wipe').onclick = () => $('wipeDlg').showModal();
+for (const k of ['music', 'sfx']) {
+  $(k).oninput = () => { save.opts[k] = +$(k).value; $(k + 'Val').textContent = Math.round(save.opts[k] * 100); Sound.setVolume(); };
+  $(k).onchange = () => { persist(); if (k === 'sfx') Sound.sfx('pass'); };   // 放開才存檔、試聽音效
+}
+$('wipe').onclick = () => { $('wipeWord').value = ''; $('wipeWord').placeholder = t('wipeWord'); $('wipeYes').disabled = true; $('wipeDlg').showModal(); $('wipeWord').focus(); };
+$('wipeWord').oninput = () => $('wipeYes').disabled = $('wipeWord').value.trim().toUpperCase() !== t('wipeWord');   // 要打字確認，不會手滑
+$('wipeWord').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (!$('wipeYes').disabled) $('wipeYes').click(); } };   // 擋掉預設，不然焦點回到「清除」鈕又被這個 Enter 按一次
 $('wipeCancel').onclick = () => $('wipeDlg').close();
 $('wipeYes').onclick = () => {
+  if ($('wipeYes').disabled) return;
   save.levels = {}; $('wipeDlg').close();
   if (lv && fromGame) { const was = current, gp = save.opts.guidePage; openLevel(lv); delete slot().seen; save.opts.guidePage = gp; showGuide(false); go(was); }   // 開著的題目也要清掉，不然打一個字就把舊程式寫回去；openLevel 會標成看過教學，要還原；人在設定頁就留在設定頁
   persist(); $('wipe').textContent = t('wiped');
