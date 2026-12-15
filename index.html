@@ -155,7 +155,8 @@ textarea[readonly] { color:var(--dim); }
 #toc { overflow:auto; border-right:1px solid var(--line); padding:calc(8 * var(--u)) 0; display:flex; flex-direction:column; }
 #toc button { text-align:left; letter-spacing:0; color:var(--dim); padding:calc(7 * var(--u)) calc(14 * var(--u)); }
 #toc button[aria-current=true] { color:var(--fg); }
-#toc button[aria-current=true]::before { content:'▸ '; color:var(--gold); }
+#toc button { position:relative; }
+#toc button[aria-current=true]::before { content:'▸'; color:var(--gold); position:absolute; left:calc(3 * var(--u)); }   /* 箭頭放在左邊留白裡：選到哪一頁都不會變寬、換行 */
 #toc button.locked { color:var(--line); }
 #page .lock { color:var(--line); }
 #page { overflow:auto; padding:calc(22 * var(--u)) calc(36 * var(--u)) calc(48 * var(--u)); }
