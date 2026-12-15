@@ -6,26 +6,29 @@
 # 用法：python3 -I tools/twinkle.py 用目前的 engine 跑一遍，確認解得出來並印出大小。
 import os, sys, json
 
-TEXT = ('星璃 練習\n'
-        '1 1 5 5 | 6 6 5 - | 4 4 3 3 | 2 2 1 - |\n'
+SCORE = ('1 1 5 5 | 6 6 5 - | 4 4 3 3 | 2 2 1 - |\n'
         '5 5 4 4 | 3 3 2 - | 5 5 4 4 | 3 3 2 - |\n'
         '1 1 5 5 | 6 6 5 - | 4 4 3 4 |\n'
-        '4 4 3 3 | 2 2 1 - |\n')
-SYM = sorted(set(TEXT), key=lambda c: (not c.isdigit(), c))   # 數字排前面，編號就是音高（1 到 6）往前移一格
-K = (len(SYM) - 1).bit_length()   # 一個新字幾 bits
+         '4 4 3 3 | 2 2 1 - |\n')
+TEXTS = {'zh': '星璃 練習\n' + SCORE, 'en': 'Stella Practice\n' + SCORE}   # 英文版第一行換成英文名字，其他一樣
 MIN = 3   # 複製至少 3 個字才划算
 
-DECODER = f'''data = []
-while len(data) < {len(TEXT)}:
+def variant(text):   # 一個語言的符號表、decoder、bits、複製清單
+    sym = sorted(set(text), key=lambda c: (not c.isdigit(), c))   # 數字排前面，編號就是音高（1 到 6）往前移一格
+    k = (len(sym) - 1).bit_length()   # 一個新字幾 bits
+    dec = f'''data = []
+while len(data) < {len(text)}:
     if read(1):
         copy(data, gamma(), gamma() + {MIN - 1})
     else:
-        data.append(read({K}))
+        data.append(read({k}))
 '''
+    bits, copies = encode(text, sym, k)
+    return sym, dec, bits, copies
 
 def gamma_bits(n): b = bin(n)[2:]; return '0' * (len(b) - 1) + '1' + b[1:]
 
-def encode(text):   # 貪心：每一格找最長的往前複製，找不到就送新的字。回傳 bits 和複製的清單（給畫面畫弧線）
+def encode(text, SYM, K):   # 貪心：每一格找最長的往前複製，找不到就送新的字。回傳 bits 和複製的清單（給畫面畫弧線）
     bits, copies, i = '', [], 0
     while i < len(text):
         best = (0, 0)
@@ -43,15 +46,20 @@ def encode(text):   # 貪心：每一格找最長的往前複製，找不到就�
 def build():   # 給 make_levels.py：轉成 levels.js 的格式
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     from engine import run_program
-    bits, copies = encode(TEXT)
-    out, _ = run_program(DECODER, [int(c) for c in bits], SYM)
-    assert ''.join(SYM[i] for i in out) == TEXT
-    return {'id': '2-23', 'name': '練習', 'en': 'Practice', 'sym': SYM, 'data': TEXT,
+    V = {}
+    for lang, text in TEXTS.items():
+        sym, dec, bits, copies = V[lang] = variant(text)
+        out, _ = run_program(dec, [int(c) for c in bits], sym)
+        assert ''.join(sym[i] for i in out) == text
+    SYM, DECODER, bits, copies = V['zh']; sE, dE, bE, cE = V['en']
+    blob = lambda b: '\n'.join(b[i:i + 64] for i in range(0, len(b), 64))
+    return {'id': '2-23', 'name': '練習', 'en': 'Practice', 'sym': SYM, 'data': TEXTS['zh'],
             'stars': [None, None, None], 'challenge': False, 'free': True, 'after': 8,
             'draw': {'kind': 'song', 'copies': copies,
                      'zh': '星璃彈的〈小星星〉：簡譜一個字一個字解出來，每個音在夜空亮起一顆星；第三段彈錯一個音，那一小節重來',
                      'en': 'Stella playing Twinkle Twinkle Little Star: the notation decodes letter by letter and each note lights a star in the night sky; in the third part she hits a wrong note and plays the bar again'},
-            'dec': DECODER, 'blob': '\n'.join(bits[i:i + 64] for i in range(0, len(bits), 64)),
+            'dec': DECODER, 'blob': blob(bits),
+            'lang': {'en': {'sym': sE, 'data': TEXTS['en'], 'dec': dE, 'blob': blob(bE), 'copies': cE}},   # 英文介面換這一份
             'outro': '', 'outroEn': ''}   # 結尾不說話
 
 
@@ -61,4 +69,8 @@ if __name__ == '__main__':
     from engine import judge
     r = json.loads(judge(json.dumps(L, ensure_ascii=False), 'pack = [' + ','.join(L['blob'].replace('\n', '')) + ']', L['dec']))
     assert r['ok'], r.get('error')
-    print(f"program {r['program']} + pack {r['pack']} = {r['program'] + r['pack']} bits（原始 {len(TEXT) * K}）  steps {r['steps']}  copies {len(L['draw']['copies'])}")
+    print(f"program {r['program']} + pack {r['pack']} = {r['program'] + r['pack']} bits  steps {r['steps']}  copies {len(L['draw']['copies'])}")
+    E = dict(L, **L['lang']['en'])
+    r = json.loads(judge(json.dumps(E, ensure_ascii=False), 'pack = [' + ','.join(E['blob'].replace('\n', '')) + ']', E['dec']))
+    assert r['ok'], r.get('error')
+    print(f"en: program {r['program']} + pack {r['pack']} = {r['program'] + r['pack']} bits  copies {len(E['copies'])}")

@@ -71,7 +71,7 @@ ${FIG.screen('zh')}
 <p><b>symbols</b>：這一題用到的符號。符號表是免費的。</p>
 <p><b>encoder</b>：把 data 變成 pack 的程式。不算錢，可以不寫。</p>
 <p><b>decoder</b>：把 pack 還原成 data 的程式。要算錢，右邊的數字是每一行花了幾 bits。</p>
-<p><b>pack</b>：壓縮後的資料。可以手寫（每個字 8 bits），也可以讓 encoder 產生 0 和 1（每個 1 bit）。</p>
+<p><b>pack</b>：壓縮後的資料。可以手寫（照 UTF-8 算，每個 byte 8 bits：英文字母 8，多數中文字 24），也可以讓 encoder 產生 0 和 1（每個 1 bit）。</p>
 <p><b>size</b> 是 decoder 加 pack，也就是你的分數。<b>targets</b> 是一到三星的門檻，<b>raw</b> 是完全不壓的大小。</p>
 <p><b>steps</b> 是 decoder 跑了幾步，不能超過 <b>limit</b>。</p>
 <p>有好幾筆 data 的題目，data 上面那排數字切換第幾筆。decoder 只有一支，每一筆各跑一次；每一筆的 pack 不同。</p>` },
@@ -81,21 +81,21 @@ ${FIG.screen('en')}
 <p><b>symbols</b>: the symbols this level uses. The symbol table is free.</p>
 <p><b>encoder</b>: a program that turns data into a pack. It costs nothing and is optional.</p>
 <p><b>decoder</b>: a program that turns the pack back into data. It is paid for; the numbers on the right are the bits each line costs.</p>
-<p><b>pack</b>: the compressed data. Type it by hand (8 bits per character) or have the encoder produce 0s and 1s (1 bit each).</p>
+<p><b>pack</b>: the compressed data. Type it by hand (counted in UTF-8, 8 bits per byte: 8 for a letter, 24 for most Chinese characters) or have the encoder produce 0s and 1s (1 bit each).</p>
 <p><b>size</b> is decoder plus pack: your score. <b>targets</b> are the one- to three-star marks; <b>raw</b> is the size with no compression at all.</p>
 <p><b>steps</b> counts how long the decoder ran; it must stay under <b>limit</b>.</p>
 <p>When a level has several data sets, the numbers above data switch between them. There is one decoder, run once per set; each set has its own pack.</p>` } },
 
-  { id:'size', cleared:1,
+  { id:'size',
     zh:{ title:'大小怎麼算', body:`
 <p>decoder 不是照字數算，而是照程式的結構算：每個敘述、運算、名字、數字都有自己的價錢。空白、縮排、名字取多長都不影響。</p>
 <p>常用的東西便宜：一個 for 3 bits，一個 + 2 bits。名字第一次出現比較貴，之後用越多次越划算。數字大約是位數的兩倍：7 是 7 bits，1000 是 19 bits。字串裡每個字的價錢和 data 的一個字一樣。</p>
-<p>手寫的 pack 每個字 8 bits（中文 24）。encoder 產生的 pack 見 encoder 那一頁。</p>
+<p>手寫的 pack 照 UTF-8 算，每個 byte 8 bits：英文字母 8，多數中文字 24。encoder 產生的 pack 見 encoder 那一頁。</p>
 <p>一星：用上一個基本的壓縮方法。二星：用對方法。三星：作者找到的最好的解，容許多一點點（約 5%，最少 32 bits）。</p>` },
     en:{ title:'How size is counted', body:`
 <p>The decoder isn't priced by its characters but by its structure: every statement, operator, name and number has a price. Spaces, indentation and name length don't matter.</p>
 <p>Common things are cheap: a for is 3 bits, a + is 2. A name costs more the first time and gets cheaper the more you reuse it. A number costs about twice its bit length: 7 is 7 bits, 1000 is 19. Each character in a string costs the same as one character of data.</p>
-<p>A hand-typed pack costs 8 bits per character (24 for a Chinese one). For an encoder's pack, see the encoder page.</p>
+<p>A hand-typed pack is counted in UTF-8, 8 bits per byte: 8 for a letter, 24 for most Chinese characters. For an encoder's pack, see the encoder page.</p>
 <p>One star: a basic compression method. Two stars: the right method. Three stars: the best solution the author found, with a little room to spare (about 5%, at least 32 bits).</p>` } },
 
   { id:'steps', cleared:3,
@@ -138,6 +138,7 @@ s = 'AB'</pre>
 <p>字串用引號包起來。<b>+</b> 接起來，<b>*</b> 重複：</p>
 <pre>'AB' + 'C'   # 'ABC'
 'AB' * 3     # 'ABABAB'</pre>
+<p>'\\n' 是換行：'A\\nB' 是兩行。</p>
 <p>n += 1 是 n = n + 1 的簡寫，其他運算也一樣。# 後面是註解，不算錢。</p>` },
     en:{ title:'Numbers, strings, variables', body:`
 <p><b>=</b> stores the value on the right under the name on the left:</p>
@@ -150,6 +151,7 @@ s = 'AB'</pre>
 <p>Strings go in quotes. <b>+</b> joins them and <b>*</b> repeats them:</p>
 <pre>'AB' + 'C'   # 'ABC'
 'AB' * 3     # 'ABABAB'</pre>
+<p>'\\n' is a line break: 'A\\nB' is two lines.</p>
 <p>n += 1 is short for n = n + 1, and the same works for the other operators. Anything after # is a comment and costs nothing.</p>` } },
 
   { id:'lists',
@@ -184,6 +186,10 @@ x[1] = 0      # replace the second item</pre>
 for i in range(3):
     data.append('AB'[i % 2])
 # data 是 ['A', 'B', 'A']</pre>
+<p>for 也能走過字串，每圈拿到一個字。沒有 str()，要把數字寫成字就這樣：</p>
+<pre>data = ''
+for c in '123':
+    data += 'BAY ' + c + '\\n'</pre>
 <p><b>while</b> 在條件成立時一直做：</p>
 <pre>while n > 0:
     n -= 1</pre>
@@ -202,6 +208,10 @@ else:
 for i in range(3):
     data.append('AB'[i % 2])
 # data is ['A', 'B', 'A']</pre>
+<p>for also walks through a string, one character per round. There is no str(), so to write digits as text:</p>
+<pre>data = ''
+for c in '123':
+    data += 'BAY ' + c + '\\n'</pre>
 <p><b>while</b> repeats as long as a condition holds:</p>
 <pre>while n > 0:
     n -= 1</pre>
@@ -240,7 +250,7 @@ def next():
 
   { id:'encoder',
     zh:{ title:'encoder', body:`
-<p>手寫的 pack 一個字 8 bits，要真的壓小，就讓 encoder 產生 0 和 1。</p>
+<p>手寫的 pack 一個字 8 bits（中文 24），要真的壓小，就讓 encoder 產生 0 和 1。</p>
 <p>encoder 一開始有 <b>data</b>：每個字已經換成 symbols 裡的編號。結束時留下 <b>pack</b>：</p>
 <pre>pack = []
 for c in data:
@@ -248,7 +258,7 @@ for c in data:
 <p>pack 是數字的 list 時，每個數字都用「最大那個數要幾個 bits」來存：只有 0 和 1 就是每個 1 bit，最大是 3 就是每個 2 bits。decoder 拿到的也是同一個 list。</p>
 <p>有好幾筆 data 時，encoder 的 data 是每一筆的 list，pack 也要給每一筆一份。</p>` },
     en:{ title:'The encoder', body:`
-<p>A hand-typed pack costs 8 bits per character. To really compress, let the encoder produce 0s and 1s.</p>
+<p>A hand-typed pack costs 8 bits per character (24 for a Chinese one). To really compress, let the encoder produce 0s and 1s.</p>
 <p>The encoder starts with <b>data</b>, each character already turned into its position in symbols. It must leave <b>pack</b>:</p>
 <pre>pack = []
 for c in data:
@@ -318,7 +328,8 @@ ${FIG.tree()}
         if v &lt; c[L]:
             return s[k + v]
         v -= c[L]
-        k += c[L]</pre>` },
+        k += c[L]</pre>
+<p>常用的給短碼，不是新想法：1830 年代設計電碼時，據說 Alfred Vail 去數印刷廠裡每個字母的鉛字有幾個，所以 E 是一個點，Q 是「— — · —」。一百多年後 Huffman 證明了怎麼分配才會最短。</p>` },
     en:{ title:'Function: huffman', body:`
 <p><b>huffman(c, s)</b> reads one Huffman code and returns the symbol's index. The table is written the JPEG way: c[L] is how many symbols have code length L (c[0] is unused), and s lists the symbols in code-length order; codes of the same length go up in the order of s.</p>
 <pre>c = [0, 1, 1, 2]      # one of length 1, one of length 2, two of length 3
@@ -336,7 +347,8 @@ ${FIG.tree()}
         if v &lt; c[L]:
             return s[k + v]
         v -= c[L]
-        k += c[L]</pre>` } },
+        k += c[L]</pre>
+<p>Short codes for common symbols is an old idea: designing the telegraph code in the 1830s, Alfred Vail is said to have counted the pieces of type for each letter in a print shop, which is why E is one dot and Q is dash dash dot dash. Over a century later, Huffman proved how to assign codes so the total is as short as possible.</p>` } },
 
   { id:'lib-rice', cleared:8,
     zh:{ title:'函式：rice', body:`
@@ -391,7 +403,8 @@ ${FIG.copy()}
 <p>價錢 <b>107 bits</b>。實作：</p>
 <pre>def copy(data, back, n):
     for i in range(n):
-        data.append(data[-back])</pre>` },
+        data.append(data[-back])</pre>
+<p>這是 1977 年 Abraham Lempel 和 Jacob Ziv 發表的想法，今天的 zip、gzip、PNG 用的還是它的後代。</p>` },
     en:{ title:'Function: copy', body:`
 <p><b>copy(data, back, n)</b> goes back back items and copies n of them onto the end of data. n may be larger than back: what was just copied gets copied again. data must be a list.</p>
 <pre>data = [0, 1]
@@ -400,7 +413,8 @@ ${FIG.copy()}
 <p>Costs <b>107 bits</b>. Implementation:</p>
 <pre>def copy(data, back, n):
     for i in range(n):
-        data.append(data[-back])</pre>` } },
+        data.append(data[-back])</pre>
+<p>This is the idea Abraham Lempel and Jacob Ziv published in 1977. zip, gzip and PNG still use its descendants.</p>` } },
 
   { id:'image', cleared:20, group:{ zh:'圖片和影片', en:'Pictures and video' },
     zh:{ title:'圖片題', body:`
@@ -435,32 +449,4 @@ RGB      3 values per pixel, R,G,B,R,G,B…</pre>
 <p>The decoder's img is all frames joined: one frame after another, each top to bottom, left to right. One list per frame is fine too.</p>
 <p>The encoder's img has one list per frame: <b>img[t]</b> is frame t.</p>
 <p>PSNR and max error are taken over the whole video.</p>` } },
-
-  { id:'morse', group:{ zh:'小故事', en:'Stories' }, stars:10,
-    zh:{ title:'為什麼 E 只有一個點', body:`
-<p>1830 年代設計電碼的時候，據說 Alfred Vail 跑去報社的印刷廠，數鉛字盤裡每個字母各有幾個。鉛字越多的字母越常用，就給越短的碼：E 是一個點，Q 是「— — · —」。</p>
-<p>一百多年後，Huffman 證明了怎麼分配才會最短。</p>` },
-    en:{ title:'Why E is a single dot', body:`
-<p>When the telegraph code was designed in the 1830s, Alfred Vail is said to have visited a newspaper's print shop and counted how many pieces of type it kept for each letter. The more type, the more common the letter, and the shorter its code: E is one dot, Q is dash dash dot dash.</p>
-<p>More than a century later, Huffman proved how to assign codes so the total is as short as possible.</p>` } },
-
-  { id:'lz', stars:20,
-    zh:{ title:'往回抄', body:`
-<p>1977 年，Abraham Lempel 和 Jacob Ziv 發表了一個想法：遇到前面出現過的東西，就只寫「往回幾個字、抄幾個字」。今天的 zip、gzip、PNG 用的都還是它的後代。</p>` },
-    en:{ title:'Copy from before', body:`
-<p>In 1977 Abraham Lempel and Jacob Ziv published an idea: when something has appeared before, just write "go back this far, copy this many". zip, gzip and PNG still use its descendants today.</p>` } },
-
-  { id:'shannon', stars:35,
-    zh:{ title:'猜下一個字', body:`
-<p>1951 年，Claude Shannon 讓人一個字一個字地猜一段英文，記下每次要猜幾次才猜中。他由此估計：英文每個字母大約只帶 1 bit 的資訊，遠少於存一個字母用的 8 bits。</p>
-<p>猜得越準，要說的就越少。</p>` },
-    en:{ title:'Guess the next letter', body:`
-<p>In 1951 Claude Shannon had people guess a passage of English one letter at a time and recorded how many guesses each letter took. From that he estimated that each letter of English carries only about 1 bit of information, far less than the 8 bits used to store it.</p>
-<p>The better you guess, the less you have to say.</p>` } },
-
-  { id:'hutter', stars:50,
-    zh:{ title:'壓縮就是智慧', body:`
-<p>2006 年，Marcus Hutter 設了一個獎：把一段 100 MB 的維基百科壓得越小，獎金越多。他的理由是：要把文字壓到非常小，就得真的懂它在說什麼。「壓縮就是智慧」常被用來概括這個想法。</p>` },
-    en:{ title:'Compression is intelligence', body:`
-<p>In 2006 Marcus Hutter set up a prize: the smaller you compress a 100 MB slice of Wikipedia, the more you win. His reasoning: to compress text that far, you have to actually understand what it says. "Compression is intelligence" is the usual short form of that idea.</p>` } },
 ];
