@@ -309,6 +309,9 @@ for G in ch4gen.build():
         if k in G: L[k] = G[k]
     L['data'] = _engine.pack_target(G['data'])
     LV4.append(L)
+from occult import build as occult_build
+OC = occult_build(); OC['gzip'] = gz(OC['data'])
+LV4.append(OC)   # 4-10：第四章結尾的劇情題，主線全過才開
 # 資料的指紋：資料換了，舊的最佳成績就不算數（index.html 比對 ver）
 import hashlib
 for L in LV1 + LV2 + LV3 + LV4:   # 圖片、影片題的 data／cases 是壓縮過的像素；容許值也算進去（換了就不是同一題）。文字題的雜湊維持原樣，不然舊存檔的最佳成績會被清掉

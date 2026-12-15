@@ -226,6 +226,8 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 #game.story .mid { grid-column:1 / 3; }
 #draw { flex:1; min-height:0; width:100%; }
 #draw[hidden] { display:none; }
+#occ { flex:1; min-height:0; width:100%; }
+#occ[hidden] { display:none; }
 #pause { background:var(--bg); color:var(--fg); border:1px solid var(--line); padding:calc(24 * var(--u)); }
 #pause::backdrop { background:rgba(11,11,10,.75); }
 #pause nav { display:grid; gap:calc(2 * var(--u)); min-width:calc(200 * var(--u)); }
@@ -319,6 +321,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
       <div id="codeMirror" aria-hidden="true"></div>
     </div>
     <canvas id="draw" role="img" hidden></canvas>
+    <canvas id="occ" role="img" hidden></canvas>
   </section>
   <section class="right">
     <h2>size</h2>
@@ -1540,13 +1543,196 @@ const reveal = (() => {
     stop() { cancelAnimationFrame(raf); $('msg').style.visibility = ''; },
   };
 })();
-let drawer = null;   // 正在用中間畫布的那個動畫（1-12 畫圖、2-23 小星星、2-24 任務清單、3-19 照片）
+// 4-10 劇情題：把整段影片側過來看。每一幀往後疊，星成了貫穿時間的光柱；鏡頭轉到圓移動的方向，光柱上的缺口對成一個圓洞。
+// Astra 的 v5（tools/ch4_ending/ending.mjs，逐像素算）改成 WebGL 即時畫：星點是高斯點、光柱是高斯線，加法混色到浮點畫布，最後一次調成 8-bit。
+// 星、缺段、雜點都用同一個種子產生；decoder 解出來的掩星紀錄（每行 x y 熄滅 復亮前最後一幀）是最亮的那一百顆，缺口就照它開。
+const occult = (() => {
+  const cv = $('occ'), END = 22.5;   // 22.5 秒以後畫面不再變
+  let gl, P, Lp, Q, fbo, tex, vbP, vbL, nP = 0, nL = 0, raf, t0, now = END, built = null;
+  const S = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * u * (10 + u * (-15 + 6 * u)); };
+  const mix = (a, b, f) => a + (b - a) * f;
+  const PROJ = `uniform float cy,sy,cp,sp,cr,sr,spread,pivot,dist,lock,scale,fit,back,front,tm,g[17];uniform vec2 res;
+vec3 proj(vec3 q){float z=(192.*q.z-pivot)*spread,a=q.x*cy-z*sy,b=q.x*sy+z*cy,h=q.y*cp-b*sp,d=q.y*sp+b*cp,p=1./(1.-(1.-lock)*d/dist);
+return vec3(vec2(mix(a*cr-h*sr,q.x-200.*q.z,lock),mix(h*cr+a*sr,q.y-32.*q.z,lock))*scale*p,exp(d*.009)*p);}
+vec4 clip(vec2 s){return vec4(s*fit*2./res*vec2(1,-1),0,1);}
+bool hid(vec2 q){return length(q-vec2(200,32)*tm)<14.;}
+float sm(float a,float b,float x){float u=clamp((x-a)/(b-a),0.,1.);return u*u*u*(10.+u*(-15.+6.*u));}`;
+  // 點：a=(x,y,u) b=(大小 s, 亮度, 組別, 第二個 u) c=顏色。組別決定這一幀亮多少、畫在哪個 u
+  const VP = `#version 300 es
+in vec3 a;in vec4 b;in vec3 c;out vec3 col;out float e;${PROJ}
+void main(){int k=int(b.z);float u=a.z,w=g[k]*b.y;
+if(k==0||k==2){u=front;if(hid(a.xy))w=0.;}else if(k==1||k==3)u=front;
+else if(k==4)w*=sm(0.,.021,min(u-back,front-u))*step(back,u)*step(u,front);
+else if(k==5||k==6){float lo=max(a.z,back),hi=min(b.w,front);u=c.x<0.?lo:hi;if(lo>=hi)w=0.;}
+vec3 s=proj(vec3(a.xy,u));if(k!=1&&k!=3)w*=s.z;
+gl_Position=w>1e-4?clip(s.xy):vec4(2,2,2,1);gl_PointSize=6.5*b.x*fit;col=abs(c);e=w;}`;
+  const FP = `#version 300 es
+precision mediump float;in vec3 col;in float e;out vec4 o;void main(){vec2 q=(gl_PointCoord-.5)*6.5;o=vec4(col*e*exp(-.5*dot(q,q)),1);}`;
+  // 線：p=(x0,y0,u0) q=(x1,y1,u1) w=(粗細, 起點亮度, 終點亮度, 組別) c=顏色 k=(沿線 0/1, 左右 ±1)
+  const VL = `#version 300 es
+in vec3 p,q,c;in vec4 w;in vec2 k;out vec3 col;out float e,v;${PROJ}
+void main(){int G=int(w.w);vec3 A=p,B=q;float f=g[G];
+if(G==10||G==11){A.z=max(p.z,back);B.z=min(q.z,front);if(A.z>=B.z)f=0.;}
+else if(G==12||G==16){A.z=B.z=front;}
+else if(G==13){A.z=B.z=front;}
+else if(G==14){float u=p.z;A.z=B.z=max(back,min(u,front));f*=sm(0.,.04,min(u-back,front-u));}
+else if(G==15){f=(abs(p.z-tm)<1./240.?g[2]*.52:0.)+(p.z>=back&&p.z<=front?g[15]:0.);}
+vec3 a=proj(A),b=proj(B);if(G==12||G==16)b=vec3(a.xy+q.xy,a.z);
+vec2 d=b.xy-a.xy;d=length(d)>1e-3?normalize(d):vec2(1,0);vec2 n=vec2(-d.y,d.x);
+float r=3.19*w.x;vec2 s=mix(a.xy,b.xy,k.x)+n*k.y*r;
+float ee=f*mix(w.y*a.z,w.z*b.z,k.x);
+gl_Position=f*max(w.y,w.z)>1e-5?clip(s):vec4(2,2,2,1);col=c;e=ee;v=k.y*3.19;}`;
+  const FL = `#version 300 es
+precision mediump float;in vec3 col;in float e,v;out vec4 o;void main(){o=vec4(col*e*exp(-.5*v*v),1);}`;
+  const VQ = `#version 300 es
+in vec2 a;out vec2 z;void main(){z=a*.5+.5;gl_Position=vec4(a,0,1);}`;
+  const FQ = `#version 300 es
+precision highp float;uniform sampler2D t;uniform float lift;uniform vec2 res;in vec2 z;out vec4 o;
+void main(){vec2 x=(z-.5)*res;float r=pow(x.x/res.x*1.778,2.)+pow(x.y/res.y*1.385,2.);vec3 v=texture(t,z).rgb;
+float n=(fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453)-.5)*1.7;
+vec3 l=vec3(11,11,10)*(.5+.5*(1.-.65*r)*lift)+n;o=vec4((l+248.*(1.-exp(-v*1.107*(1.-.31*r))))/255.,1);}`;
+  function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(s); return s; }
+  function prog(v, f) { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, v)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f)); gl.linkProgram(p); return p; }
+  function scene(events) {   // 和 ending.mjs 同一個種子、同一個順序
+    let seed = 132675;
+    const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const normal = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd());
+    const pal = (h, k = 1.15) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255 * k);   // 只用遊戲的顏色（--fg、--gold、--dim）和它們的深淺
+    const pearl = pal('#f0eee6'), amber = pal('#e4cfa0', 1.3), ice = pal('#cac7be'), blue = pal('#a4a096', .9);
+    const color = () => { const c = rnd(); return c < .12 ? amber : c < .45 ? pearl : c < .86 ? ice : blue; };
+    const pts = [], lines = [];
+    const dot = (x, y, u, s, e, g, c, u2 = 0, end = 1) => pts.push(x, y, u, s, e, g, u2, c[0] * end, c[1], c[2]);
+    const line = (a, b, s, e0, e1, g, c) => { for (const [kx, ky] of [[0, -1], [1, -1], [1, 1], [0, -1], [1, 1], [0, 1]]) lines.push(...a, ...b, s, e0, e1, g, ...c, kx, ky); };
+    function star(x, y, b, c, g, sg) {   // 一顆星：核心、兩層光暈，很亮的再加十字芒
+      const s = .73 + .58 * Math.sqrt(b);
+      dot(x, y, 0, s, b * 2.5, g, c); dot(x, y, 0, 2.2 * s, b * .138, g, c);
+      if (b > .14) dot(x, y, 0, 6 * s, b * .023, g, c);
+      if (b > 1.3) {
+        dot(x, y, 0, 12 * s, (b - 1.3) * .008, g, c);
+        for (let i = 0; i < 4; i++) { const l = (b - 1.3) * 6 + 4; line([x, y, 0], [Math.cos(i * Math.PI / 2 + .13) * l, Math.sin(i * Math.PI / 2 + .13) * l, 0], .52, .32 * (b - 1.3), 0, sg, c); }
+      }
+    }
+    const L2 = 200 * 200 + 32 * 32;
+    function add(x, y, b, c, hot, gap) {   // 一根光柱：圓掃過的那段挖掉，兩頭隨機截短，中間再開幾個小缺口（觀測不齊）
+      let ranges = [[-.5, .5]];
+      const remove = (l, r) => { ranges = ranges.flatMap(([a, z]) => [[a, Math.min(z, l)], [Math.max(a, r), z]]).filter(([a, z]) => z - a > 1e-5); };
+      if (!hot) {
+        if (gap) remove(...gap);
+        else { const mid = (200 * x + 32 * y) / L2, d = (200 * y - 32 * x) / Math.sqrt(L2); if (Math.abs(d) < 14) { const h = Math.sqrt((196 - d * d) / L2); remove(mid - h, mid + h); } }
+        if (rnd() < .71) remove(-.5, -.5 + rnd() ** 2 * .58);
+        if (rnd() < .69) remove(.5 - rnd() ** 2 * .59, .5);
+        for (let j = 0, n = Math.floor(4 * rnd()); j < n; j++) { const a = rnd() - .5; remove(a, a + .009 + .127 * rnd() ** 2); }
+      }
+      if (hot) dot(x, y, 0, .61, b, 3, c); else star(x, y, b, c, 2, 12);
+      for (const [l, r] of ranges) {
+        if (!hot) for (let j = Math.ceil((l + .5) * 120); j <= (r + .5) * 120; j++) dot(x, y, j / 120 - .5, .77 + .28 * Math.sqrt(b), b * .32, 4, c);
+        const e = .013 + .19 * b ** .88, w = .59 + .19 * Math.sqrt(b), G = hot ? 11 : 10;
+        line([x, y, l], [x, y, r], w, e, e, G, c);
+        if (b > .42) line([x, y, l], [x, y, r], w * 3.5, e * .061, e * .061, G, c);
+        dot(x, y, l, w * 1.23, e * 1.16, hot ? 6 : 5, c, r, -1); dot(x, y, l, w * 1.23, e * 1.16, hot ? 6 : 5, c, r, 1);
+      }
+    }
+    for (let i = 0; i < 1890; i++) { const x = rnd() * 160 - 80, y = rnd() * 90 - 45; let b = .028 + 1.75 * rnd() ** 6; if (i < 38) b = 2 + 2.8 * rnd(); add(x, y, b, color(), false); }
+    for (let i = 0; i < 26; i++) add(rnd() * 160 - 80, rnd() * 90 - 45, .08 + .17 * rnd(), i % 2 ? amber : blue, true);
+    for (let i = 0; i < 18500; i++) {
+      const x = rnd() * 320 - 160; let y = rnd() * 194 - 97;
+      if (i < 7000) y = -x * .39 + Math.sin(x * .055) * 8 + normal() * (5 + 15 * rnd());
+      const ext = Math.abs(x) > 80 || Math.abs(y) > 45, b = ext && rnd() < .21 ? .08 + 2.2 * rnd() ** 5 : .006 + .165 * rnd() ** 5, c = color(); rnd();
+      if (ext) star(x, y, b, c, 1, 16); else dot(x, y, 0, .78, 1.75 * b, 0, c);
+    }
+    const box = [[-80, -45], [80, -45], [80, 45], [-80, 45]];   // 畫框：最前面那一幀，和往後疊的 24 層
+    for (let j = -1; j < 24; j++) for (let i = 0; i < 4; i++) { const u = j < 0 ? 0 : j / 24 - .5; line([...box[i], u], [...box[(i + 1) % 4], u], .69, 1, 1, j < 0 ? 13 : 14, ice); }
+    for (let i = 0; i < 94; i++) { const x = rnd() * 156 - 78, y = rnd() * 86 - 43, u = rnd() - .5, dx = normal() * .47, dy = normal() * .47; line([x, y, u], [x + dx, y + dy, u], .61, 1, .15, 15, pearl); }
+    for (const [x, y, a, b] of events) add(x + .5 - 80, y + .5 - 45, .5 + rnd(), color(), false, [a / 120 - .5, (b + 1) / 120 - .5]);   // decoder 解出來的掩星紀錄
+    return { pts: new Float32Array(pts), lines: new Float32Array(lines) };
+  }
+  function setup(events) {
+    gl = cv.getContext('webgl2', { antialias: false, premultipliedAlpha: false });
+    if (!gl) return false;
+    const float = gl.getExtension('EXT_color_buffer_float');
+    P = prog(VP, FP); Lp = prog(VL, FL); Q = prog(VQ, FQ);
+    const { pts, lines } = scene(events);
+    vbP = gl.createVertexArray(); gl.bindVertexArray(vbP); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, pts, gl.STATIC_DRAW);
+    [['a', 3, 0], ['b', 4, 3], ['c', 3, 7]].forEach(([n, k, o]) => { const l = gl.getAttribLocation(P, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, k, gl.FLOAT, false, 40, o * 4); });
+    nP = pts.length / 10;
+    vbL = gl.createVertexArray(); gl.bindVertexArray(vbL); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, lines, gl.STATIC_DRAW);
+    [['p', 3, 0], ['q', 3, 3], ['w', 4, 6], ['c', 3, 10], ['k', 2, 13]].forEach(([n, k, o]) => { const l = gl.getAttribLocation(Lp, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, k, gl.FLOAT, false, 60, o * 4); });
+    nL = lines.length / 15;
+    // 屬性 b 的第四格放第二個 u；顏色第一格的正負號分前端、後端（只有光柱端點用得到）
+    const qv = gl.createVertexArray(); gl.bindVertexArray(qv); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const ql = gl.getAttribLocation(Q, 'a'); gl.enableVertexAttribArray(ql); gl.vertexAttribPointer(ql, 2, gl.FLOAT, false, 0, 0); Q.vao = qv;
+    if (float) { tex = gl.createTexture(); fbo = gl.createFramebuffer(); }
+    return true;
+  }
+  function uniforms(p, t, W, H) {
+    const u = n => gl.getUniformLocation(p, n), retreat = S(4, 9.6, t), orbit = S(4.2, 13.6, t), turn = S(14.6, 22.5, t), lock = S(17.1, 22.5, t);
+    let yaw = 1.04 * orbit + .24 * S(9, 17, t), pitch = -.414 * S(5.9, 12.2, t) + .13 * S(11, 17, t);
+    yaw = mix(yaw, Math.atan2(200, 192), turn); pitch = mix(pitch, Math.atan2(32, Math.hypot(200, 192)), turn);
+    const roll = -.165 * S(5, 12, t) + .25 * S(11.2, 20, t), spread = S(4, 8.6, t), front = -.2 + .7 * S(4, 9.25, t), back = mix(-.2, -.5, S(4, 6.8, t));
+    const faces = 1 - S(7, 11.8, t), slices = S(4.35, 8.4, t) * (1 - S(9, 13.1, t)), rays = S(6.5, 11.9, t), skyFade = 1 - S(12, 19.6, t);
+    const V = { cy: Math.cos(yaw), sy: Math.sin(yaw), cp: Math.cos(pitch), sp: Math.sin(pitch), cr: Math.cos(roll), sr: Math.sin(roll), spread, lock,
+      pivot: (front + back) * .5 * 192, dist: 1100 - 675 * S(5, 10, t) + 130 * S(11, 19, t), scale: 11.18 - 4.98 * retreat + 1.6 * S(10, 17, t) + 12.6 * S(16, 22.5, t),
+      fit: Math.max(W / 1920, H / 1080), back, front, tm: t < 4 ? -.4 + Math.floor(t * 6) / 120 : front };
+    for (const k in V) gl.uniform1f(u(k), V[k]);
+    gl.uniform2f(u('res'), W, H);
+    const R = rays * (.79 + .47 * turn), g = new Float32Array(17);
+    g[0] = t < 10.8 ? 1 - S(4, 10.8, t) : 0; g[1] = skyFade * (1 - .56 * S(4, 10, t)); g[2] = faces; g[3] = faces; g[4] = slices;
+    g[5] = R; g[6] = R * (1 - S(14, 19, t)); g[10] = R; g[11] = R * (1 - S(14, 19, t)); g[12] = faces; g[13] = .28 * faces; g[14] = .132 * slices;
+    g[15] = .24 * slices + .14 * rays * (1 - S(14, 19, t)); g[16] = g[1];
+    gl.uniform1fv(u('g'), g);
+  }
+  function paint() {
+    if (!gl) return;
+    const d = devicePixelRatio || 1, W = Math.round(cv.clientWidth * d), H = Math.round(cv.clientHeight * d);
+    if (!W || !H) return;
+    if (cv.width !== W || cv.height !== H) {
+      cv.width = W; cv.height = H;
+      if (fbo) { gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, W, H, 0, gl.RGBA, gl.HALF_FLOAT, null); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); }
+    }
+    const t = Math.min(now, END);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo || null); gl.viewport(0, 0, W, H);
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(Lp); uniforms(Lp, t, W, H); gl.bindVertexArray(vbL); gl.drawArrays(gl.TRIANGLES, 0, nL);
+    gl.useProgram(P); uniforms(P, t, W, H); gl.bindVertexArray(vbP); gl.drawArrays(gl.POINTS, 0, nP);
+    gl.disable(gl.BLEND);
+    if (fbo) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(Q); gl.bindVertexArray(Q.vao);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.uniform1i(gl.getUniformLocation(Q, 't'), 0); gl.uniform1f(gl.getUniformLocation(Q, 'lift'), 1 - .92 * S(16, 22.5, t)); gl.uniform2f(gl.getUniformLocation(Q, 'res'), W, H);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  }
+  function frame(ms) {
+    t0 ??= ms; now = (ms - t0) / 1000; paint();
+    if (now < END) raf = requestAnimationFrame(frame); else $('msg').style.visibility = '';
+  }
+  new ResizeObserver(() => { if (!cv.hidden) paint(); }).observe(cv);
+  return {
+    paint,
+    start(L, out) {
+      cancelAnimationFrame(raf); $('draw').hidden = true; cv.hidden = false;
+      cv.setAttribute('aria-label', L.draw[save.opts.lang]);
+      const text = String(out), key = text;
+      if (built !== key) {
+        const ev = text.split('\n').slice(1).filter(Boolean).map(l => l.split(' ').map(Number));
+        try { if (!setup(ev)) { cv.hidden = true; $('draw').hidden = false; return; } } catch (e) { console.error(e); cv.hidden = true; $('draw').hidden = false; return; }
+        built = key;
+      }
+      t0 = undefined;
+      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { now = 0; $('msg').style.visibility = 'hidden'; raf = requestAnimationFrame(frame); }
+      else { now = END; paint(); }   // 關掉動畫就直接停在圓洞那一幕
+    },
+    stop() { cancelAnimationFrame(raf); cv.hidden = true; $('msg').style.visibility = ''; },
+  };
+})();
+let drawer = null;   // 正在用中間畫布的那個動畫（1-12 畫圖、2-23 小星星、2-24 任務清單、3-19 照片、4-10 光柱）
 new ResizeObserver(() => drawer?.paint()).observe($('draw'));
 function showDraw(on) {
   $('draw').hidden = !on; document.querySelector('.mid .editor').hidden = on;
   if (!on) { drawer?.stop(); drawer = null; return; }
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', false));
-  drawer = lv.draw.kind === 'song' ? song : lv.draw.kind === 'targets' ? targets : lv.draw.kind === 'reveal' ? reveal : drawing;
+  drawer = lv.draw.kind === 'song' ? song : lv.draw.kind === 'targets' ? targets : lv.draw.kind === 'reveal' ? reveal : lv.draw.kind === 'occult' ? occult : drawing;
   drawer.start(lv, last.outputs[0]);
 }
 // 判定在 Web Worker 裡跑（judge-worker.js 載自己的 Pyodide），跑久了畫面不會凍住，也停得下來：停止 = 把 worker 收掉、重開一個。
