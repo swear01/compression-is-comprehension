@@ -13,7 +13,7 @@ STARS = os.path.join(ROOT, 'tools', 'stars')
 
 
 def level_json(L):
-    J = {k: L[k] for k in ('image', 'tol', 'limit', 'elimit') if k in L}
+    J = {k: L[k] for k in ('id', 'image', 'tol', 'limit', 'elimit') if k in L}
     J.setdefault('limit', engine.STEP_LIMIT)
     if 'cases' in L: J['cases'] = [engine.pack_target(c) for c in L['cases']]
     else: J['data'] = engine.pack_target(L['data'])

@@ -194,6 +194,25 @@ def lv_4_8():
 LEVELS.append(lv_4_8)
 
 
+# ---------------- 4-9 交錯的波紋（挑戰：推論卡） ----------------
+# 水面上不同方向的波互相干涉，水流讓每道波的波峰彎曲。
+def lv_4_9():
+    n = 64; T = 12; r = random.Random(49); out = []
+    waves = [(u, v, r.uniform(-1, 1), r.uniform(0, math.tau), r.uniform(11, 22))
+             for u, v in r.sample([(u, v) for u in range(1, 9) for v in range(-8, 9)], 12)]
+    for t in range(T):
+        for y in range(n):
+            for x in range(n):
+                X, Y = math.tau * x / n, math.tau * y / n
+                drift = 1.1 * math.sin(X + 2 * Y + .3 * t)
+                out.append(clip(128 + sum(a * math.sin(u * X + v * Y + w * t + b + drift) for u, v, w, b, a in waves)))
+    return dict(id='4-9', name='交錯的波紋', en='Crossing Ripples', image=dict(w=n, h=n, fmt='gray', frames=T),
+                tol=32, data=out, challenge=True)
+
+
+LEVELS.append(lv_4_9)
+
+
 LIMIT = {}   # 沒寫的是 10M（影片一幀幀解，比圖片題重）
 def build(ids=None):
     out = []

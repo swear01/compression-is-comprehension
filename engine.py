@@ -213,7 +213,7 @@ def scan(v):
     return n // SCAN + w
 
 
-def _exec(src, env, limit, start=0, libs=False):
+def _exec(src, env, limit, start=0, libs=False, card=None):
     tree = ast.fix_missing_locations(_Instrument().visit(parse(src)))
     steps = [start]; line = [None]   # start：多筆時接著前面幾筆的步數算
 
@@ -274,13 +274,28 @@ def _exec(src, env, limit, start=0, libs=False):
     def _aug(c, i, v, o):
         c[i] = _op(c[i], v, o)
 
-    def _tl(L):
-        steps[0] += 1
+    def _tl(L, cost=1):
+        steps[0] += cost
         if steps[0] > limit: raise GameError(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), line[0])
 
     env = {k: _one(v) if v is str else v for k, v in env.items()}
     g = {'__builtins__': {}, 'range': range, 'len': len, 'abs': _one(abs), 'int': _one(int), 'min': _many(min), 'max': _many(max),
          **env, '_t': _t, '_tl': _tl, '_op': _op, '_aug': _aug, '_cmp': _cmp, '_un': _un}
+    if card:
+        spec, gpu = card
+        def infer(weights):
+            nonlocal gpu
+            if not (isinstance(weights, list) and 6 <= len(weights) <= 321 and len(weights) % 5 == 1
+                    and all(type(v) is int and 0 <= v <= 255 for v in weights)):
+                raise GameError(tr('infer 要一個 0–255 的 list：偏置後接 1–64 組五個權重',
+                                   'infer expects a list of bytes: bias then 1–64 groups of five weights'))
+            _tl(line[0], img_size(spec) * (len(weights) // 5 + 1))
+            if gpu == 'request': raise _NeedGPU(weights)
+            if gpu:
+                pixels, gpu = gpu, None
+                return list(base64.b64decode(pixels))
+            return infer_cpu(weights, spec)
+        g['infer'] = infer
     try:
         if libs: exec(_LIBCODE, g)   # 先放進函式庫；玩家自己 def 的同名函式會蓋掉它
         code = compile(tree, '<program>', 'exec'); check_bytecode(code)
@@ -382,18 +397,21 @@ _LIBCODE = compile(ast.fix_missing_locations(_LibLines().visit(_Instrument().vis
 check_bytecode(_LIBCODE)
 
 
-def lib_charge(src):
+def lib_charge(src, level_id=None):
     tree = parse(src)
     mine = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
-    used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in LIBCOST} - mine   # f = read 也算
+    names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)} - mine
+    used = names.intersection(LIBCOST)   # f = read 也算
     used |= {d for u in used for d in LIBDEPS.get(u, ()) if d not in mine}
-    return {k: LIBCOST[k] for k in sorted(used)}
+    fees = {k: LIBCOST[k] for k in sorted(used)}
+    if level_id == '4-9' and 'infer' in names: fees['infer'] = 4096
+    return fees
 
 
-def run_program(src, pack, sym, limit=STEP_LIMIT, start=0, image=False):
+def run_program(src, pack, sym, limit=STEP_LIMIT, start=0, image=False, card=None):
     """decoder 拿到 pack，結束時留下 data（圖片題是 img，原樣回傳，由 judge 攤平檢查）。"""
     pack = list(pack) if isinstance(pack, list) else pack
-    g, steps = _exec(src, {'pack': pack}, limit, start, libs=True)
+    g, steps = _exec(src, {'pack': pack}, limit, start, libs=True, card=card)
     if image:
         if 'img' not in g: raise GameError(tr('decoder 結束時要有 img', 'The decoder must leave a variable named img'))
         return g['img'], steps
@@ -441,6 +459,21 @@ def split_frames(c, spec):   # 影片題給 encoder 的 img 是每一幀一個 l
     n = frame_size(spec); return [list(c[k:k + n]) for k in range(0, len(c), n)]
 def pack_target(raw): return base64.b64encode(zlib.compress(bytes(raw), 9)).decode('ascii')
 def load_target(s): return zlib.decompress(base64.b64decode(s))
+
+
+# 4-9：座標 → 正弦隱藏層 → 灰階。GPU 共用這張表，全程整數。
+SINE = [round(128 * math.sin(math.tau * i / 256)) for i in range(256)]
+class _NeedGPU(GameError): pass
+
+def infer_cpu(weights, spec):
+    units = [weights[i:i + 5] for i in range(1, len(weights), 5)]
+    out = []
+    for t in range(spec['frames']):
+        for y in range(spec['h']):
+            for x in range(spec['w']):
+                s = sum((a - 128) * SINE[(wx*x + wy*y + wt*t + b) % 256] for wx, wy, wt, b, a in units)
+                out.append(min(255, max(0, weights[0] + ((s + 64) >> 7))))
+    return out
 
 
 def flatten(v, cap):
@@ -514,23 +547,24 @@ def _diff(out, data):
     return i, msg
 
 
-def measure(program_src, pack_src, multi, nsym):
+def measure(program_src, pack_src, multi, nsym, level_id=None):
     """編輯中即時算大小，不執行：decoder 的 bits（含每一行）和手寫 pack 的 bits。decoder 寫到一半算不出來時 program 是 None。"""
     r = {'pack': sum(pack_size(x) for x in (pack_src.rstrip('\n').split('\n') if multi else [pack_src]))}
     try:
         r['program'], r['per'] = price(program_src, max(1, lg(nsym)))
-        r['libs'] = lib_charge(program_src); r['program'] += sum(r['libs'].values())
+        r['libs'] = lib_charge(program_src, level_id); r['program'] += sum(r['libs'].values())
     except Exception: r['program'] = None
     return json.dumps(r)
 
 
-def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''):
+def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given='', gpu=None):
     """畫面呼叫的唯一入口。回傳 JSON 字串。
     多筆（level 有 cases）：program 只算一次；每一筆各跑一次，讀「共用的 pack」接上「這一筆的 pack」。
     手寫的 pack 在多筆時一行一份：第一行共用，接著每筆一行。
     圖片題（level 有 image）：目標是 bytes，decoder 留下 img，照 tol 判定；outputs 是每一筆輸出的 base64（0–255，給畫面畫圖），
     psnr／maxerr 是每一筆的參考值（psnr 是 None 代表完全一樣）。encoder 的步數上限是 elimit（預設 20M，不低於 limit）。
-    given：題目給好的 pack（JSON，非負整數的 list；多筆時是共用加每筆一份），沒有 encoder 時用它，不看 pack_src（快速體驗的第三章）。"""
+    given：題目給好的 pack（JSON，非負整數的 list；多筆時是共用加每筆一份），沒有 encoder 時用它，不看 pack_src（快速體驗的第三章）。
+    4-9 的 gpu='request' 會在首次 infer 時回傳權重和正弦表；瀏覽器以 gpu=像素的 base64 重跑。預設走 CPU。"""
     LANG[0] = lang
     L = json.loads(level_json); multi = 'cases' in L; spec = L.get('image')
     limit = L.get('limit', STEP_LIMIT)   # 所有筆 decode 的合計上限
@@ -562,12 +596,13 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
             if multi and len(lines) - 1 > len(cases): raise GameError(tr(f'只有 {len(cases)} 筆', f'There are only {len(cases)} cases'))
             shared, per = lines[0], ((lines[1:] + [''] * len(cases))[:len(cases)] if multi else None)
         stage = 'program'
-        total, perline = price(program_src, w); r['libs'] = lib_charge(program_src); total += sum(r['libs'].values())
+        total, perline = price(program_src, w); r['libs'] = lib_charge(program_src, L.get('id')); total += sum(r['libs'].values())
+        card = (spec, gpu) if 'infer' in r['libs'] and spec and spec['fmt'] == 'gray' and 'frames' in spec else None
         packs = [join_pack(shared, b) for b in per] if multi else [shared]
         r.update(program=total, pack=packs_size([shared] + (per or [])), per=perline, outputs=[], steps=0)
         for k, (pack, data) in enumerate(zip(packs, cases)):
             try:
-                out, steps = run_program(program_src, pack, sym, limit, r['steps'], image=bool(spec))
+                out, steps = run_program(program_src, pack, sym, limit, r['steps'], image=bool(spec), card=card)
                 if spec:   # 攤平、檢查、照 tol 判定
                     flat = flatten(out, len(data))
                     show = bytes(min(255, max(0, x)) for x in flat[:len(data)]).ljust(len(data), b'\0')
@@ -594,6 +629,8 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
                 if out != data:
                     r['diff'], r['error'] = _diff(out, data); r['case'] = k; break
         else: r['ok'] = True
+    except _NeedGPU as e:
+        return json.dumps({'weights': e.args[0], 'sine': SINE})
     except GameError as e:
         r.update(error=e.args[0], line=e.line, stage=stage)
     except RecursionError:   # 運算式或遞迴太深
