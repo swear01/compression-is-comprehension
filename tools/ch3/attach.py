@@ -106,8 +106,8 @@ def build():   # 給 make_levels.py：轉成 levels.js 的格式（data 是 deco
     return {'id': '3-19', 'name': '附件', 'en': 'Attachment', 'image': {'w': W, 'h': W, 'fmt': 'gray'}, 'tol': 0, 'data': rec,
             'limit': 10_000_000, 'free': True,
             'draw': {'kind': 'reveal',
-                     'zh': '一張照片從一片黑裡一層層變清楚：圓形艙門裡三個人擠在一起，上面那個倒著，在左邊那人頭上比了兔耳朵',
-                     'en': 'A photo sharpens out of the dark, layer by layer: three people squeezed into a round hatch, the one on top upside down, giving the man on the left bunny ears'},
+                     'zh': '一張照片從一片黑裡一層層變清楚：圓形艙門裡三個人擠在一起，上面那個倒著抓扶手，右邊那個偷瞄著，在左邊那人頭上比了兔耳朵',
+                     'en': 'A photo sharpens out of the dark, layer by layer: three people squeezed into a round hatch, the one on top upside down on a handrail, the woman on the right sneaking bunny ears behind the man on the left'},
             'dec': DECODER.replace('QQ', repr(Q)), 'blob': '\n'.join(''.join(map(str, bits[i:i + 64])) for i in range(0, len(bits), 64)),
             'outro': '他每次都說這樣才擠得下。', 'outroEn': 'He always said it was the only way we\'d all fit.'}
 
