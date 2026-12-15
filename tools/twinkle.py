@@ -15,8 +15,7 @@ SYM = sorted(set(TEXT), key=lambda c: (not c.isdigit(), c))   # 數字排前面�
 K = (len(SYM) - 1).bit_length()   # 一個新字幾 bits
 MIN = 3   # 複製至少 3 個字才划算
 
-DECODER = f'''# 地球寫好的：0 是一個新的字，1 是從前面複製一段
-data = []
+DECODER = f'''data = []
 while len(data) < {len(TEXT)}:
     if read(1):
         copy(data, gamma(), gamma() + {MIN - 1})
