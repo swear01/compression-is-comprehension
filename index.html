@@ -10,6 +10,13 @@
 html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
   font:calc(var(--fs) * var(--k))/1.5 ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK TC", monospace; }   /* Windows、Linux 沒有前面幾個；最後的 monospace 在 Windows 是有襯線的 Courier New */
 [hidden] { display:none !important; }
+/* 捲動條：像 VS Code 那樣細、軌道透明，平常是淡金色，滑過去或拖的時候亮起來 */
+@supports (-moz-appearance:none) { * { scrollbar-width:thin; scrollbar-color:rgba(228,207,160,.35) transparent; } }   /* Firefox；Chrome 設了這兩個就不理下面那組，所以只給 Firefox */
+::-webkit-scrollbar { width:8px; height:8px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background:transparent; }
+::-webkit-scrollbar-thumb { background:rgba(228,207,160,.28); border-radius:4px; border:2px solid transparent; background-clip:padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color:rgba(228,207,160,.6); }
+::-webkit-scrollbar-thumb:active { background-color:var(--gold); }
 button { background:none; color:var(--fg); border:0; padding:calc(10 * var(--u)) calc(14 * var(--u)); font:inherit; letter-spacing:.08em; cursor:pointer; }
 button:hover:not(:disabled) { background:#1a1916; }
 button:disabled { color:var(--line); cursor:default; }
@@ -108,11 +115,12 @@ pre { margin:0; padding:calc(10 * var(--u)) calc(14 * var(--u)) calc(16 * var(--
 .tabs { display:flex; border-bottom:1px solid var(--line); }
 .tabs button { flex:1; border-right:1px solid var(--line); } .tabs button:last-child { border-right:0; }
 .tabs button[aria-selected=true] { color:var(--bg); background:var(--fg); }
-.editor { flex:1; display:flex; min-height:0; overflow:hidden; }
+.editor { flex:1; display:flex; min-height:0; overflow:hidden; position:relative; }
 .gutter, textarea { font:inherit; line-height:1.55; padding:calc(12 * var(--u)) 0; margin:0; }
 .gutter { width:calc(44 * var(--u)); text-align:right; color:var(--line); overflow:hidden; user-select:none; padding-right:calc(8 * var(--u)); white-space:pre; }
 textarea { flex:1; background:none; color:var(--fg); border:0; outline:none; resize:none; padding-left:calc(12 * var(--u));
-  white-space:pre; overflow:auto; tab-size:4; caret-color:var(--gold); }
+  white-space:pre-wrap; overflow-wrap:anywhere; overflow-x:hidden; overflow-y:auto; tab-size:4; caret-color:var(--gold); }   /* 長行折到下一行，底下不會出現橫向捲動條 */
+#codeMirror { position:absolute; visibility:hidden; pointer-events:none; left:0; top:0; font:inherit; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; tab-size:4; }   /* 量每一行折成幾行高，行號跟著對齊 */
 textarea[readonly] { color:var(--dim); }
 .gutter.bits { width:calc(56 * var(--u)); color:var(--dim); padding-right:calc(10 * var(--u)); border-left:1px solid var(--line); }
 .gutter .err { color:var(--bad); }
@@ -295,6 +303,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
       <div class="gutter" id="gutter"></div>
       <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" data-ia="code"></textarea>
       <div class="gutter bits" id="bits"></div>
+      <div id="codeMirror" aria-hidden="true"></div>
     </div>
     <canvas id="draw" role="img" hidden></canvas>
   </section>
@@ -987,15 +996,28 @@ function renderEditor() {
 }
 function renderGutter() {
   const n = $('code').value.split('\n').length, per = tab === 'decoder' && (live?.per ?? last?.per), caseLabels = tab === 'pack' && isMulti();
+  const h = lineHeights();
   let g = '', b = '';
   for (let i = 1; i <= n; i++) {
-    const label = caseLabels ? (i === 1 ? t('shared') : i - 1) : i;
-    g += (last?.line === i && last.stage === tab ? `<span class="err">${label}</span>` : label) + '\n';
-    b += (per && per[i] ? per[i] : '') + '\n';
+    const label = caseLabels ? (i === 1 ? t('shared') : i - 1) : i, st = h ? ` style="height:${h[i - 1]}px"` : '';
+    g += `<div${st}>${last?.line === i && last.stage === tab ? `<span class="err">${label}</span>` : label}</div>`;
+    b += `<div${st}>${per && per[i] ? per[i] : ''}</div>`;
   }
-  $('gutter').innerHTML = g; $('bits').textContent = b; $('bits').hidden = !per;
+  $('gutter').innerHTML = g; $('bits').innerHTML = b; $('bits').hidden = !per;
   syncScroll();
 }
+// 程式碼會自動換行：用一個看不見、一樣寬的 div 量出每一行實際折成多高，行號和 bits 用同樣的高度
+function lineHeights() {
+  const ta = $('code'), m = $('codeMirror'), cs = getComputedStyle(ta);
+  const w = ta.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  if (!(w > 0)) return null;   // 還沒顯示出來，量不到
+  m.style.width = w + 'px';
+  m.replaceChildren(...ta.value.split('\n').map(l => { const d = document.createElement('div'); d.textContent = l || ' '; return d; }));
+  const h = [...m.children].map(d => d.getBoundingClientRect().height);
+  m.replaceChildren();
+  return h;
+}
+new ResizeObserver(() => { if (lv && !lv.holes) renderGutter(); }).observe($('code'));   // 視窗、字級、捲動條出現，折行的位置跟著變
 function syncScroll() { $('gutter').scrollTop = $('bits').scrollTop = $('code').scrollTop; }
 // 輸出和 data 做 diff（Myers）：一樣的亮金色；data 有輸出沒有的紅字劃線，輸出多出來的紅底
 function myers(A, B, maxD) {
