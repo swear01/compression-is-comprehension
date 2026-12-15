@@ -4,63 +4,20 @@
 import os, sys, json, math, cmath
 
 N = 1024          # 輸出幾個點
-K = 200           # 正反各 K 個頻率，共 2K 個圓
+K = 100           # 正反各 K 個頻率，共 2K 個圓：一個剪影 200 個就清楚
 P = 8 * N        # cos 表的大小：起始角度用 0..P-1 表示（比 N 細，圓多了角度誤差才不會疊起來）；N 是 2 的次方
 R = 16           # 半徑以 1/R 像素為單位：四捨五入到整數像素的話，兩百個圓各差半格，加起來線會抖好幾格
 S = 1 << 30      # 定點數的 1
 RICE = 7
-LIMIT = 10_000_000
+LIMIT = 5_000_000
 SYM = [chr(0x4E00 + i) for i in range(1024)]   # 座標 0..1023，一個座標一個符號
 
 
-# ---- 畫：星璃畫的。背影：媽媽抱著子睿、牽著星璃，看著天上一道煙拉到一個小點。一筆、封閉 ----
-# 從天上的小點起筆，最後一筆沿著煙爬回小點收尾：那個點就是船。
-def _ring(cx, cy, r, a0, a1, n=16):
-    return [(cx + r * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
-
-def _limb(a, b, w, hand):   # 手或腳：從 a 伸到 b，粗 w，末端一個圓（手掌、腳掌）；順時針繞一圈回到 a 的另一側
-    (ax, ay), (bx, by) = a, b
-    d = math.dist(a, b); ux, uy = (bx - ax) / d, (by - ay) / d; nx, ny = uy * w / 2, -ux * w / 2
-    t = math.degrees(math.atan2(uy, ux))
-    return [(ax + nx, ay + ny)] + _ring(bx, by, hand, t - 140, t + 140, 12) + [(ax - nx, ay - ny)]
-
-def _figure(cx, base, h, left, right, head_r, top):   # 小孩畫的人（背影）：三角形裙子、棒子腳、圓頭。left/right 是兩手的位置（None：沒有那隻手），top 畫頭（從左肩走到右肩）
-    s = h / 400
-    P = lambda x, y: (cx + x * s, base + y * s)
-    arm = lambda x, hand: _limb(P(x, -228), hand, 30 * s, 20 * s) if hand else []
-    return ([P(-40, 0), P(-40, -90), P(-110, -90)] + arm(-48, left) + top(P(0, -255 - head_r), head_r * s)
-            + arm(48, right) + [P(110, -90), P(40, -90), P(40, 0), P(14, 0), P(14, -90), P(-14, -90), P(-14, 0), P(40, 0)])
-
-def _mei(c, r):   # 星璃：大大的圓頭
-    return _ring(*c, r, 115, 425, 24)
-
-def _mom(c, r):   # 媽媽：長頭髮披到肩下；右手抱著子睿，子睿一隻手指著天上
-    x, y = c; zx, zy, zr = x + r * 2.15, y + r * .35, r * .72     # 子睿的頭
-    return ([(x - r * 1.1, y + r * 1.5), (x - r * 1.1, y)] + _ring(x, y, r * 1.1, 180, 345, 12) + [(x + r * 1.2, y + r * .9)]
-            + _ring(zx, zy, zr, 165, 400, 14)
-            + _limb((zx + zr * .75, zy + zr * 1.3), (zx + zr * 2.4, zy - zr * 1.9), zr * .55, zr * .36)
-            + [(zx + zr * 1.05, zy + zr * 2.9)]
-            + _limb((zx + zr * .5, zy + zr * 2.9), (zx + zr * .8, zy + zr * 4.5), zr * .8, zr * .4)
-            + [(zx - zr * .4, zy + zr * 3.0), (x + r * 1.55, y + r * 2.7)])
-
-def _plume(n=24):   # 煙：從發射台往上彎到小點，越高越細；回傳 (右緣由上往下, 左緣由下往上, 尖端)
-    P0, P1, P2 = (760, 745), (790, 360), (640, 130)
-    B = lambda t: tuple((1 - t) ** 2 * a + 2 * t * (1 - t) * b + t * t * c for a, b, c in zip(P0, P1, P2))
-    L, R = [], []
-    for i in range(n + 1):
-        t = i / n; (x, y), (x1, y1), (x2, y2) = B(t), B(t - .01), B(t + .01)
-        d = math.dist((x1, y1), (x2, y2)); nx, ny = -(y2 - y1) / d, (x2 - x1) / d; w = 3 + 26 * (1 - t) ** 1.6
-        L.append((x + nx * w, y + ny * w)); R.append((x - nx * w, y - ny * w))
-    return L[::-1], R, B(1)
-
+# ---- 畫：星璃畫的。她站在左下揮手，火箭剛升空，煙一路散到她腳下。一筆、封閉 ----
+# 外框由 earth_shape.py 用幾何圖形拼出來（要 shapely），存成 earth_path.json；這裡只讀。
 def drawing():
-    down, up, tip = _plume()
-    mei = _figure(160, 820, 300, (80, 545), (240, 545), 65, _mei)
-    mom = _figure(390, 820, 470, (255, 655), None, 45, _mom)
-    dot = (tip[0] - 12, tip[1] - 12)
-    return ([tip] + down + _ring(825, 765, 42, -125, 0, 6) + _ring(880, 790, 30, -100, 90, 8) + [(980, 820), (980, 852), (40, 852), (40, 820)]
-            + mei + mom + [(650, 820)] + _ring(655, 790, 30, 90, 280, 8) + _ring(700, 765, 42, 180, 305, 6) + up
-            + _ring(*dot, 17, 45, 405, 16))
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'earth_path.json'), encoding='utf-8') as f:
+        return [tuple(p) for p in json.load(f)]
 
 
 def _resample(p, n):
@@ -132,10 +89,10 @@ def build():   # 給 make_levels.py：轉成 levels.js 的格式
     return {'id': '1-12', 'name': '地球的回信', 'en': 'A Reply from Earth', 'sym': SYM, 'data': ''.join(SYM[i] for i in out),
             'stars': [None, None, None], 'challenge': False, 'free': True, **({'limit': LIMIT} if LIMIT != 5_000_000 else {}),
             'draw': {'o': o, 'k': [(k, r / R, a * N / P) for k, r, a in circles],   # 畫面上的圓：半徑用像素、角度用 0..N 的單位
-                     'zh': '星璃畫的一筆畫：媽媽抱著子睿、牽著星璃，三個人的背影望著天上一道煙，煙的盡頭是一個小點',
-                     'en': 'A one-line drawing by Stella: from behind, Mom holds Jerry and Stella\'s hand; they look up at a trail of smoke that ends in a small dot'},
+                     'zh': '星璃畫的一筆畫：她站在左下揮手，一枚火箭剛升空，煙一路散成雲落到她腳邊',
+                     'en': 'A one-line drawing by Stella: she waves from the lower left as a rocket lifts off, its smoke rolling out into clouds at her feet'},
             'dec': DECODER, 'blob': '\n'.join(''.join(map(str, bits[i:i + 64])) for i in range(0, len(bits), 64)),
-            'outro': '星璃畫的。她說天上那個點是你們。', 'outroEn': 'Stella drew it. She says the dot in the sky is all of you.'}
+            'outro': '星璃畫的。揮手的那個是她。', 'outroEn': 'Stella drew it. The one waving is her.'}
 
 
 if __name__ == '__main__':

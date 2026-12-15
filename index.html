@@ -93,7 +93,7 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 .prose b { color:var(--fg); font-weight:normal; }
 
 /* 關卡 */
-.app { display:grid; grid-template:"head head head" auto "left mid right" 1fr "bar bar bar" auto / calc(280 * var(--u)) 1fr calc(230 * var(--u)); overflow:hidden; }
+.app { display:grid; grid-template:"head head head" auto "left mid right" 1fr "bar bar bar" auto / calc(280 * var(--u)) minmax(0, 1fr) calc(230 * var(--u)); overflow:hidden; }   /* 中欄 minmax(0, …)：裡面的長行不能把整個畫面撐寬 */
 section { border:1px solid var(--line); margin:-1px 0 0 -1px; min-height:0; display:flex; flex-direction:column; }
 section > h2 { margin:0; padding:calc(14 * var(--u)) calc(14 * var(--u)) calc(10 * var(--u)); font-size:calc(11 * var(--u)); font-weight:normal; letter-spacing:.12em; color:var(--dim); border-bottom:1px solid var(--line); }
 pre { margin:0; padding:calc(10 * var(--u)) calc(14 * var(--u)) calc(16 * var(--u)); white-space:pre-wrap; word-break:break-all; overflow:auto; flex:1; min-height:0; font:inherit; }
@@ -130,7 +130,7 @@ textarea[readonly] { color:var(--dim); }
 #toc, #page, #target { scrollbar-color:var(--line) transparent; }
 #target.grid { white-space:pre; word-break:normal; }
 /* 圖片題：左欄放目標、輸出、差異熱圖三格，滑鼠移上去看像素值 */
-#game.image { grid-template-columns:calc(340 * var(--u)) 1fr calc(230 * var(--u)); }
+#game.image { grid-template-columns:calc(340 * var(--u)) minmax(0, 1fr) calc(230 * var(--u)); }
 #imgView { flex:1; min-height:0; display:flex; flex-direction:column; }
 #imgView[hidden] { display:none; }
 .imgcell { flex:1 1 0; min-height:0; display:flex; flex-direction:column; border-bottom:1px solid var(--line); }
@@ -191,8 +191,11 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 /* 快速體驗：程式寫好一大半，核心那幾行挖掉，換成可以打多行的框 */
 #easy { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; }
 #easyCode .cm { color:var(--dim); }   /* 洞上方的提示註解 */
-#easyCode { flex:none; padding-top:calc(14 * var(--u)); white-space:pre; overflow:auto; }
-#easyCode textarea { display:inline-block; vertical-align:top; font:inherit; line-height:inherit; color:var(--gold); background:#1a1916; border:0; border-left:2px solid var(--gold); padding:0 calc(6 * var(--u)); outline:none; resize:none; overflow:hidden; white-space:pre; tab-size:4; min-width:40ch; }
+/* 太長的行自動換行，接下去的部分比這行的縮排再多縮四格，看得出是同一行 */
+#easyCode { flex:none; padding-top:calc(14 * var(--u)); white-space:pre-wrap; word-break:normal; overflow-wrap:anywhere; overflow:visible; }
+#easyCode .ln { padding-left:calc((var(--ind) + 4) * 1ch); text-indent:calc((var(--ind) + 4) * -1ch); }
+#easyCode .hole { padding-left:calc(var(--ind) * 1ch); }
+#easyCode textarea { display:block; width:100%; box-sizing:border-box; text-indent:0; font:inherit; line-height:inherit; color:var(--gold); background:#1a1916; border:0; border-left:2px solid var(--gold); padding:0 calc(6 * var(--u)); outline:none; resize:none; overflow:hidden; white-space:pre-wrap; overflow-wrap:anywhere; tab-size:4; }
 #easyCode textarea:focus { background:#26241e; }
 #easyCode textarea::placeholder { color:var(--dim); }
 /* 1-12、2-22 劇情題：不用寫程式也沒有目標，左欄和 encoder 收起來，圖畫在中間 */
@@ -366,7 +369,11 @@ function easyLevels() {   // 快速體驗的題目借正式題目的資料
 const realLevels = ch => (typeof LEVELS !== 'undefined' && LEVELS[ch.id]) || [];
 const levelsOf = ch => quickMode ? realLevels(ch).map(L => easyLevels().find(E => E.from === L.id)).filter(Boolean) : realLevels(ch);
 const $ = id => document.getElementById(id);
-const save = (() => { try { const o = JSON.parse(localStorage.getItem('cii') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } })();   // 存檔讀不到或壞掉就當全新
+const plain = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+const readSave = () => { try { return plain(JSON.parse(localStorage.getItem('cii') || '{}')); } catch { return {}; } };   // 存檔讀不到或壞掉就當全新
+const save = readSave();
+let synced = readSave();   // 上次讀到或寫進 localStorage 的樣子：和它不一樣的就是這個分頁自己改的
+let openId = null;   // 開著的題目（lv 在後面才宣告，persist 一開始就會用到）
 if (!save.levels || typeof save.levels !== 'object' || Array.isArray(save.levels)) {   // 舊版存的是 {關卡: {...}}
   for (const k of Object.keys(save)) delete save[k];
   save.levels = {}; save.opts = { fs:13, anim:true };
@@ -469,7 +476,58 @@ function applyLang() {
   document.querySelectorAll('[data-h]').forEach(e => e.innerHTML = t(e.dataset.h));
   document.querySelectorAll('[data-ia]').forEach(e => e.setAttribute('aria-label', t(e.dataset.ia)));
 }
-const persist = () => { try { localStorage.setItem('cii', JSON.stringify(save)); } catch {} };   // 滿了或被擋也不能害得不能打字
+// 開好幾個分頁時，每個分頁開頭各讀一份存檔；整份寫回去會把別的分頁的進度蓋掉。
+// 所以寫之前先讀最新的存檔，只把這個分頁改過的關卡和設定寫進去，其他的換成存檔裡的。
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function mergeSave(disk) {   // 把 disk（別的分頁寫的）併進 save；回傳有變的關卡
+  const dl = plain(disk.levels), sl = plain(synced.levels), dop = plain(disk.opts), sop = plain(synced.opts), changed = [];
+  for (const id of new Set([...Object.keys(dl), ...Object.keys(sl), ...Object.keys(save.levels)])) {
+    const mine = save.levels[id], theirs = dl[id];
+    if (!same(mine, sl[id])) {   // 這個分頁改過：留自己的，但別的分頁在這之後破了更好的成績（同一版題目）就留那個
+      const b = plain(theirs).best;   // 存檔裡的成績和上次同步時一樣，就不是別的分頁新破的（例如這邊剛清除進度），不拿回來
+      if (mine && b != null && b !== plain(sl[id]).best && plain(theirs).ver === mine.ver && (mine.best == null || b < mine.best)) mine.best = b;
+      continue;
+    }
+    if (same(mine, theirs)) continue;
+    changed.push(id);
+    if (!theirs || typeof theirs !== 'object' || Array.isArray(theirs)) { delete save.levels[id]; continue; }   // 別的分頁清掉了；開著的這題由 syncedUI 重畫，框才會接上新的紀錄
+    if (mine) { for (const k of Object.keys(mine)) delete mine[k]; Object.assign(mine, theirs); }   // 原地換，手上拿著這筆紀錄的地方才不會寫到舊的
+    else save.levels[id] = theirs;
+  }
+  let opts = false;
+  for (const k of Object.keys(dop)) if (same(save.opts[k], sop[k]) && !same(save.opts[k], dop[k])) { save.opts[k] = dop[k]; opts = true; }
+  return { changed, opts };
+}
+const persist = () => {   // 滿了或被擋也不能害得不能打字
+  let got = null;
+  try {
+    const was = JSON.stringify(save.levels[openId]);
+    got = { ...mergeSave(readSave()), was };
+    const text = JSON.stringify(save);
+    localStorage.setItem('cii', text); synced = JSON.parse(text);
+  } catch {}
+  if (got) try { syncedUI(got); } catch {}   // 載入途中畫面還沒準備好就算了   // 寫的時候併進來別的分頁的改動（通知還沒到）：畫面一樣要更新，之後的通知已經不會再算它有變
+};
+addEventListener('storage', e => {   // 別的分頁存了：併進來，畫面跟著更新
+  if (e.key !== 'cii' && e.key !== null) return;
+  const was = JSON.stringify(save.levels[openId]);   // 不用 slot()：它會先建一筆空的，被當成這個分頁改過
+  const got = mergeSave(readSave());
+  synced = readSave();   // 另外讀一份：併進 save 的物件不能和 synced 共用，不然改了 save 會以為沒改
+  syncedUI({ ...got, was });
+});
+function syncedUI({ changed, opts, was }) {
+  if (!changed.length && !opts) return;   // 載入時也會走到這裡，那時 lv、current 都還沒宣告：沒變就先走
+  if (opts) { applyOpts(); applyLang(); }
+  if (!changed.length && !opts) return;
+  if (current === 'chapters') renderChapters();
+  else if (current === 'chapter' && chap) { const f = document.activeElement?.textContent; openChapter(chap); [...$('chapList').querySelectorAll('button')].find(b => b.textContent === f)?.focus(); }
+  else if (current === 'settings') renderSettings();
+  else if (current === 'guide') renderGuide();
+  if (lv && (opts || JSON.stringify(save.levels[lv.id]) !== was)) {   // 開著的這題在別的分頁改過
+    if (JSON.stringify(save.levels[lv.id]) !== was) { editRev++; last = null; live = null; renderResult(); }   // 程式換了：還在跑的舊結果不能蓋上來
+    if (lv.holes) easyRender(); else { renderEditor(); measureSoon(); }
+  }
+}
 // 題目資料換過（ver 不同），舊的最佳成績就不算數，寫過的程式留著。
 // 還沒有 ver 的舊存檔：這幾題在改成太空船版時換過資料。
 if (typeof LEVELS !== 'undefined' && typeof EASY !== 'undefined') {   // 題目檔沒載到就別動存檔，不然最佳成績會被當成換版清掉
@@ -492,8 +550,10 @@ const bestOf = L => save.levels[L.id]?.best ?? null;
 const focusCode = () => lv?.holes ? $('easyCode').querySelector('textarea') ?? $('run') : $('code');
 const SCREENS = ['title', 'chapters', 'chapter', 'settings', 'about', 'guide', 'game'];
 let current = 'title';
+const onLeaveGame = [];   // 離開遊戲畫面時要停的東西（2-23 的琴聲）
 function go(id) {
   current = id; SCREENS.forEach(k => $(k).hidden = k !== id);
+  if (id !== 'game') onLeaveGame.forEach(f => f());
   if (id !== 'game' && playTimer) playFrames(false);   // 影片題的播放不在背景跑
   if (id === 'title') anim.start(); else anim.stop();
   if (drawer && ['title', 'chapters', 'chapter'].includes(id)) showDraw(false);   // 離開題目：1-12、2-22 的動畫和聲音一起停
@@ -677,20 +737,22 @@ function openChapter(ch) {
   const groups = [['', levelsOf(ch).filter(L => !L.challenge)], [t('challenge'), levelsOf(ch).filter(L => L.challenge)]];
   // 題目照順序開：一開始開 OPEN 題，每過一題多開 2 題（挑戰題排在最後）；快速體驗全開
   const order = groups.flatMap(g => g[1]), main = order.filter(L => !L.challenge && (ch.free || !L.free));
-  const open = quickMode || godMode ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12、2-22）是整章的獎勵：主線全過才開
+  const seq = order.filter(L => ch.free || !L.free);   // 開題的順序不算劇情題，章節中間插一題劇情題（2-23）也不會少開一題
+  const open = quickMode || godMode ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12、2-22）是整章的獎勵：主線全過才開；有 after 的（2-23）主線過 after 題就開
   for (const [label, ls] of groups) {
     if (!ls.length) continue;
     if (label) { const h = document.createElement('h3'); h.className = 'label'; h.textContent = label; list.append(h); }
     const ol = document.createElement('ol');
-    ls.forEach((L, i) => {
+    let num = 0;   // 劇情題不佔編號，後面的題號才不會跳號
+    ls.forEach(L => {
       const best = bestOf(L), li = document.createElement('li'), b = document.createElement('button');
       b.innerHTML = '<span class="n"></span><span></span><span class="stars"></span><span class="bits"></span>';
-      b.children[0].textContent = label || (L.free && !ch.free) ? '' : i + 1;   // 劇情題（1-12、2-22）不編號，和 ✓ 的總數對得上
+      b.children[0].textContent = label || (L.free && !ch.free) ? '' : ++num;   // 劇情題（1-12、2-22、2-23）不編號，和 ✓ 的總數對得上
       b.children[1].textContent = levelName(L);
       if (!L.free && !L.holes) b.children[2].innerHTML = starHTML(starCount(L, best));
       else if (best !== null) b.children[2].textContent = '✓';
       b.children[3].textContent = best == null || L.free || L.holes ? '' : fmt(best);
-      if (!quickMode && !godMode && !done(L) && (L.free && !ch.free ? !reward : order.indexOf(L) >= open)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
+      if (!quickMode && !godMode && !done(L) && (L.free && !ch.free ? (L.after ? main.filter(done).length < L.after : !reward) : seq.indexOf(L) >= open)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
       else b.onclick = () => openLevel(L);
       li.append(b); ol.append(li);
     });
@@ -753,7 +815,7 @@ const inflate = async s => new Uint8Array(await new Response(new Blob([b64bytes(
 const loadPixels = async L => Array.isArray(L.px) ? L.px : await (L.pxp ??= Promise.all((L.cases ?? [L.data]).map(inflate)).then(a => L.px = a));   // 解一次就留著；再進同一題、或還在解的時候進來都拿得到
 
 function openLevel(L) {
-  clearTimeout(easyTimer); lv = L; last = null; live = null; tab = 'decoder'; caseIx = 0; frameIx = 0; playFrames(false);
+  clearTimeout(easyTimer); lv = L; openId = L.id; last = null; live = null; tab = 'decoder'; caseIx = 0; frameIx = 0; playFrames(false);
   showDraw(false); $('game').classList.toggle('story', !!L.draw); $('game').classList.toggle('image', !!L.image);
   document.querySelector('[data-ltab=symbols]').textContent = L.id === '4-9' ? 'format + infer' : L.image ? 'format' : 'symbols';
   if (L.image) loadPixels(L).then(() => { if (lv === L) drawImages(); }, e => { $('msg').className = 'bad'; $('msg').textContent = String(e.message ?? e); });
@@ -778,21 +840,29 @@ function easyRender() {
   const s = slot(); s.fill = lv.holes.map((_, k) => typeof s.fill?.[k] === 'string' ? s.fill[k] : '');
   const pre = $('easyCode'); pre.textContent = '';
   const lines = lv.dec.trimEnd().split('\n').filter(l => !/^ *#(zh|en) /.test(l) || l.includes(`#${save.opts.lang} `));   // 提示註解只留目前語言的
-  lines.forEach((line, i) => {
-    const m = line.match(HOLE), nl = i < lines.length - 1 ? '\n' : '', cm = line.match(/^( *)#(?:zh|en) (.*)$/);
-    if (cm) { pre.append(cm[1], Object.assign(document.createElement('span'), { className:'cm', textContent:'# ' + cm[2] }), nl); return; }
-    if (!m) { pre.append(line + nl); return; }
+  const row = (cls, ind) => { const d = document.createElement('div'); d.className = cls; d.style.setProperty('--ind', ind); pre.append(d); return d; };   // 一行一格，換行時接續的部分才縮得進去
+  lines.forEach(line => {
+    const m = line.match(HOLE), cm = line.match(/^( *)#(?:zh|en) (.*)$/), ind = line.match(/^ */)[0].length;
+    if (cm) { row('ln', ind).append(cm[1], Object.assign(document.createElement('span'), { className:'cm', textContent:'# ' + cm[2] })); return; }
+    if (!m) { row('ln', ind).textContent = line || '\u00a0'; return; }
     const k = +m[2], box = document.createElement('textarea');
     box.value = s.fill[k]; box.placeholder = lv.holes.length > 1 ? MARK[k] : '…'; box.spellcheck = false; box.autocomplete = 'off';
     box.setAttribute('autocapitalize', 'off'); box.setAttribute('aria-label', lv.holes.length > 1 ? MARK[k] : t('quick'));
     box.dataset.k = k;
-    const fit = () => { const ls = box.value.split('\n'); box.rows = ls.length + 1; box.cols = Math.max(40, ...ls.map(l => l.length + 2)); };
+    const fit = () => {   // 高度跟著內容（含自動換行），底下多留一行好接著打
+      if (!box.isConnected || !box.offsetParent) { box.rows = box.value.split('\n').length + 1; return; }
+      box.style.height = 'auto'; box.rows = 1;
+      box.style.height = box.scrollHeight + parseFloat(getComputedStyle(box).lineHeight) + 'px';
+    };
+    box.fit = fit;
     fit();
     box.oninput = () => { editRev++; s.fill[k] = box.value; persist(); fit(); clearTimeout(easyTimer); easyTimer = setTimeout(() => { loud = 1; easyRun(); }, 900); };
     box.onkeydown = e => codeKeys(box, e, () => { clearTimeout(easyTimer); loud = 2; Sound.sfx('run'); easyRun(); });
-    pre.append(m[1], box, nl);
+    row('hole', m[1].length).append(box);
   });
+  pre.querySelectorAll('textarea').forEach(b => b.fit());
 }
+new ResizeObserver(() => $('easyCode').querySelectorAll('textarea').forEach(b => b.fit())).observe($('easyCode'));   // 視窗或字級變了、從隱藏變成看得到，換行的位置跟著變
 let easyTimer, easyMap = [];
 function easyRun() {
   if (!lv?.holes) return;
@@ -1070,7 +1140,7 @@ function renderResult() {
   renderOutput();
   const msg = $('msg'); msg.className = ''; msg.textContent = ''; msg.style.visibility = '';   // 畫圖動畫只在 showDraw 時才藏起結尾句
   if (!r) return;
-  if (r.ok && (lv.free || lv.holes)) { msg.className = 'good'; msg.textContent = (save.opts.lang === 'en' ? lv.outroEn : lv.outro) || t('correct'); }
+  if (r.ok && (lv.free || lv.holes)) { msg.className = 'good'; msg.textContent = (save.opts.lang === 'en' ? lv.outroEn : lv.outro) ?? t('correct'); }   // 結尾句是空字串（2-23）就什麼都不說
   else if (r.ok) { const k = starCount(lv, total); msg.className = 'good'; if (k) msg.innerHTML = starHTML(k); else msg.textContent = t('correct'); }
   else { msg.className = 'bad'; msg.textContent = (lv.holes ? r.stage === 'decoder' && r.line ? easyLine(r.line) : '' : r.line ? `${r.line}: ` : '') + r.error; }
 }
@@ -1233,13 +1303,106 @@ const matching = (() => {
     stop() { cancelAnimationFrame(raf); $('msg').style.visibility = ''; Sound.beacon.stop(); },
   };
 })();
-let drawer = null;   // 正在用中間畫布的那個動畫（1-12 畫圖、2-22 對檔頭）
+// 2-23 劇情題：地球傳上來星璃彈〈小星星〉的簡譜。一個字一個字解出來，LZ 複製的那段從前面拉弧線過來；
+// 每個音在夜空亮起一顆星（越高的音越高），同時用 Web Audio 發出簡單的琴聲
+const song = (() => {
+  const cv = $('draw'), g = cv.getContext('2d'), W = 960, H = 600, BEAT = .5, TAIL = 1.5;
+  const HZ = [261.63, 293.66, 329.63, 349.23, 392, 440, 493.88];   // 簡譜 1 到 7，C 大調
+  let text, copies, notes, lines, total, t = Infinity, raf, t0, ac;
+  const ease = (a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
+  function layout(out) {   // 每個字的行、欄；每個音的時間、長度、在第幾個字
+    text = out; lines = text.split('\n'); notes = []; let at = .8, i = 0;
+    lines.forEach((ln, r) => {
+      if (r > 1) at += BEAT;   // 換行喘一口氣
+      for (let c = 0; c < ln.length; c++, i++) {
+        if (!/[1-7]/.test(ln[c])) continue;
+        let d = 1; for (let k = c + 1; k < ln.length && !/[1-7]/.test(ln[k]); k++) if (ln[k] === '-') d++;
+        notes.push({ i, p: +ln[c], at, d }); at += d * BEAT;
+      }
+      i++;   // 換行字元
+    });
+    total = at + TAIL;
+  }
+  function paint() {
+    const w = cv.clientWidth, h = cv.clientHeight, d = devicePixelRatio || 1;
+    if (!text || !w) return;
+    if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+    const k = Math.min(w / W, h / H), css = getComputedStyle(document.documentElement), color = v => css.getPropertyValue(v);
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+    g.translate((w - W * k) / 2, (h - H * k) / 2); g.scale(k, k);
+    g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = '18px ui-monospace, Menlo, Consolas, monospace';
+    // 解到哪個字：正在彈的音（標題一開始就出現）；複製的那段整段一起出現
+    const played = notes.filter(n => n.at <= t), cur = played.length ? played[played.length - 1] : null;
+    let upto = t >= total - TAIL ? text.length : cur ? cur.i + 1 : t > .2 ? lines[0].length + 1 : 0;
+    const live = copies.find(([p, , n]) => cur && cur.i >= p && cur.i < p + n && t < total - TAIL);
+    if (live) upto = Math.max(upto, live[0] + live[2]);
+    const pos = [], cw = g.measureText('0').width, x0 = 60, y0 = 40, lh = 32;
+    { let i = 0; lines.forEach((ln, r) => { let x = x0; for (const c of ln + '\n') { pos[i++] = [x, y0 + r * lh]; x += c === '\n' ? 0 : /[一-鿿]/.test(c) ? 2 * cw : cw; } }); }
+    for (let i = 0; i < Math.min(upto, text.length); i++) {
+      if (text[i] === '\n') continue;
+      const inCopy = live && i >= live[0] && i < live[0] + live[2], isSrc = live && i >= live[0] - live[1] && i < live[0] - live[1] + live[2];
+      g.fillStyle = color(inCopy || isSrc || cur?.i === i ? '--gold' : i < lines[0].length ? '--dim' : '--fg'); g.fillText(text[i], ...pos[i]);
+    }
+    if (live) {   // 弧線：從前面那段拉到現在這段
+      const [p, b, n] = live, mid = (a, m) => [(pos[a][0] + pos[a + m - 1][0] + cw) / 2, pos[a][1]];
+      const [ax, ay] = mid(p - b, n), [bx, by] = mid(p, n);
+      g.strokeStyle = color('--gold'); g.lineWidth = 1.2; g.globalAlpha = .8; g.beginPath();
+      g.moveTo(ax, ay - 12); g.bezierCurveTo(ax, ay - 12 - 30 - Math.abs(by - ay) * .3, bx, by - 12 - 30 - Math.abs(by - ay) * .3, bx, by - 12); g.stroke();
+      g.globalAlpha = 1;
+      for (const a of [p - b, p]) { g.beginPath(); g.moveTo(pos[a][0], pos[a][1] + 13); g.lineTo(pos[a + n - 1][0] + cw, pos[a + n - 1][1] + 13); g.stroke(); }
+    }
+    // 夜空：一個音一顆星，同一行的星用淡淡的線連起來
+    const sx = j => 60 + (W - 120) * (j + .5) / notes.length, sy = p => H - 50 - (p - 1) * 48;
+    g.strokeStyle = color('--line'); g.lineWidth = 1; g.beginPath();
+    played.forEach((n, j) => { if (j && text.slice(played[j - 1].i, n.i).indexOf('\n') < 0) { g.moveTo(sx(j - 1), sy(played[j - 1].p)); g.lineTo(sx(j), sy(n.p)); } });
+    g.stroke();
+    played.forEach((n, j) => {
+      const glow = 1 - ease(n.at, n.at + n.d * BEAT + .4) * (t >= n.at ? 1 : 0), r = 2 + n.d * .8 + glow * 4;
+      g.fillStyle = color(glow > .05 ? '--gold' : '--fg'); g.globalAlpha = .6 + .4 * glow;
+      g.beginPath(); g.moveTo(sx(j), sy(n.p) - r * 2); g.lineTo(sx(j) + r * .45, sy(n.p) - r * .45); g.lineTo(sx(j) + r * 2, sy(n.p)); g.lineTo(sx(j) + r * .45, sy(n.p) + r * .45);
+      g.lineTo(sx(j), sy(n.p) + r * 2); g.lineTo(sx(j) - r * .45, sy(n.p) + r * .45); g.lineTo(sx(j) - r * 2, sy(n.p)); g.lineTo(sx(j) - r * .45, sy(n.p) - r * .45); g.closePath(); g.fill();
+      g.globalAlpha = 1;
+    });
+  }
+  function frame(now) {
+    t0 ??= now; t = (now - t0) / 1000; paint();
+    if (t < total) raf = requestAnimationFrame(frame); else { t = Infinity; $('msg').style.visibility = ''; }
+  }
+  function play() {   // 把整首排進 Web Audio 的時間軸；開不了聲音就只有畫面
+    if (current !== 'game') return;   // 判完時玩家已經離開遊戲畫面：紀錄照存，但不在章節或標題上響起來
+    if (!ac) try { ac = new AudioContext(); } catch { return; }
+    ac.resume?.();
+    const s = ac.currentTime + .05;
+    for (const n of notes) {
+      const o = ac.createOscillator(), v = ac.createGain(), a = s + n.at, e = a + n.d * BEAT + .35;
+      o.type = 'triangle'; o.frequency.value = HZ[n.p - 1];
+      v.gain.setValueAtTime(0, a); v.gain.linearRampToValueAtTime(.18, a + .01); v.gain.exponentialRampToValueAtTime(.001, e);
+      o.connect(v).connect(ac.destination); o.start(a); o.stop(e + .05);
+    }
+  }
+  const silence = () => { ac?.close(); ac = null; };
+  onLeaveGame.push(silence);   // 跑到一半回章節或標題，琴聲也要停
+  return {
+    paint,
+    start(L, out) {
+      layout(out); copies = L.draw.copies;
+      cv.setAttribute('aria-label', L.draw[save.opts.lang]);
+      cancelAnimationFrame(raf); t0 = undefined;
+      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { t = 0; play(); raf = requestAnimationFrame(frame); $('msg').style.visibility = 'hidden'; }
+      else { t = Infinity; paint(); $('msg').style.visibility = ''; silence(); }   // 關掉動畫就直接看整片星空，也不出聲
+    },
+    // 按下執行的那一刻（使用者的手勢）先開好聲音：瀏覽器的自動播放限制不讓判完才開的 AudioContext 出聲
+    prime() { silence(); try { ac = new AudioContext(); ac.resume?.(); } catch { ac = null; } },
+    stop() { cancelAnimationFrame(raf); silence(); $('msg').style.visibility = ''; },
+  };
+})();
+let drawer = null;   // 正在用中間畫布的那個動畫（1-12 畫圖、2-22 對檔頭、2-23 小星星）
 new ResizeObserver(() => drawer?.paint()).observe($('draw'));
 function showDraw(on) {
   $('draw').hidden = !on; document.querySelector('.mid .editor').hidden = on;
   if (!on) { drawer?.stop(); drawer = null; return; }
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', false));
-  drawer = lv.draw.kind === 'header' ? matching : drawing;
+  drawer = lv.draw.kind === 'header' ? matching : lv.draw.kind === 'song' ? song : drawing;
   drawer.start(lv, last.outputs[0]);
 }
 // 判定在 Web Worker 裡跑（judge-worker.js 載自己的 Pyodide），跑久了畫面不會凍住，也停得下來：停止 = 把 worker 收掉、重開一個。
@@ -1282,6 +1445,7 @@ function stopRun() {   // 停止：收掉 worker（Python 停不下來，只能�
 }
 const busy = () => !!job?.shown;   // run 鍵已經變成 stop
 function run() {
+  if (lv?.draw?.kind === 'song') song.prime();
   if (!lv || (!judge && !worker)) return;
   const noisy = loud; loud = 0;   // 這次執行要不要出聲，跟著這次執行走，舊的結果拿不走
   if (job) {   // 已經在跑：剛開始跑的就排在後面；跑超過一秒的是舊程式，直接停掉換新的
