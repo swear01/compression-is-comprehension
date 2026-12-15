@@ -1563,7 +1563,14 @@ setBack.onclick = () => fromGame ? backToGame() : go('title');
 // 聲音：瀏覽器規定玩家點第一下之後才能出聲；每顆按鈕一聲很輕的喀（run 有自己的聲音）
 Sound.init(save.opts);
 for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => Sound.unlock(), true);
-document.addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.id !== 'run' && !b.disabled) Sound.sfx('click'); }, true);
+const clickable = e => { const b = e.target.closest?.('button'); return b && b.id !== 'run' && !b.disabled ? b : null; };
+let pressed = null;   // 剛剛用滑鼠或手指按下去、已經響過的那顆按鈕
+document.addEventListener('pointerdown', e => { const b = e.button === 0 && clickable(e); if (b) { Sound.sfx('click'); pressed = { b, t: performance.now() }; } }, true);   // 按下去就響，不等放開
+document.addEventListener('click', e => {   // 鍵盤、螢幕閱讀器按的沒有 pointerdown，在這裡響；按下去時響過的就不再響
+  const b = clickable(e); if (!b) return;
+  if (pressed?.b === b && performance.now() - pressed.t < 2000) { pressed = null; return; }
+  Sound.sfx('click');
+}, true);
 $('pause').addEventListener('close', () => Sound.muffle(false));
 new MutationObserver(() => Sound.muffle($('pause').open)).observe($('pause'), { attributes:true, attributeFilter:['open'] });
 go('title');
