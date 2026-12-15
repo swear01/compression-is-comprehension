@@ -148,8 +148,9 @@ textarea[readonly] { color:var(--dim); }
 #frameLabel { color:var(--dim); font-variant-numeric:tabular-nums; white-space:pre; }
 /* 第二格：輸出和差異共用一格，點標籤切換 */
 .imgPick { display:flex; gap:calc(12 * var(--u)); }
-.imgPick button { font:inherit; letter-spacing:inherit; color:var(--line); padding:0; }
-.imgPick button[aria-pressed=true] { color:var(--dim); }
+.imgPick button { font:inherit; letter-spacing:inherit; color:var(--dim); opacity:.5; padding:0; }   /* 沒選到的暗一點，但看得出可以點 */
+.imgPick button:hover { opacity:.8; }
+.imgPick button[aria-pressed=true] { opacity:1; }
 .sq canvas[hidden] { display:none; }
 #toc { overflow:auto; border-right:1px solid var(--line); padding:calc(8 * var(--u)) 0; display:flex; flex-direction:column; }
 #toc button { text-align:left; letter-spacing:0; color:var(--dim); padding:calc(7 * var(--u)) calc(14 * var(--u)); }
