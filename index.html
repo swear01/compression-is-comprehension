@@ -1013,8 +1013,9 @@ function showDraw(on) {
 // 畫面上這份 Pyodide 只拿來即時量大小（measure）；瀏覽器開不了 worker 時才退回在這裡判定。
 let worker = null, workerReady = false, job = null, pending = null, jobId = 0;
 const SPIN = '<span class="spin" aria-hidden="true"></span>';
+const WORKER_V = Date.now();   // 重新整理才換新的 worker 檔；按停止重開時用快取
 function startWorker() {
-  try { worker = new Worker('judge-worker.js?' + Date.now()); } catch { worker = null; return; }
+  try { worker = new Worker('judge-worker.js?' + WORKER_V); } catch { worker = null; return; }
   workerReady = false;
   worker.onmessage = e => {
     if (e.data.ready) { workerReady = true; if (job) runningMsg(); return; }
