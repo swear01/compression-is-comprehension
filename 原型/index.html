@@ -185,6 +185,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
     <nav>
       <button id="start" data-i="start"></button>
       <button id="quick" data-i="quick"></button>
+      <button id="god" data-i="god"></button>
       <button data-go="guide" data-i="guide"></button>
       <button data-go="settings" data-i="settings"></button>
       <button data-go="about" data-i="about"></button>
@@ -305,7 +306,7 @@ const CHAPTERS = [
   { id:'5', num:'第五章', name:'船上的聲音', soon:true, en:{ num:'Chapter 5', name:'Sounds of the Ship' } },
 ];
 // 快速體驗：從標題畫面進，章節全部開放，每題開的是填空版（easy.js）；星數和正式的分開算
-let quickMode = false;
+let quickMode = false, godMode = false;   // 上帝模式：正式題目，章節、題目、說明頁全部開放；解鎖狀態不存，但寫的程式和過關紀錄照常存
 const QUICK = { id:'quick', name:'快速體驗',
     intro:'程式已經寫好一大半，\n你只要填進最關鍵的那幾格。\n\n填對了，右邊的 bits 掉下去；\n填錯了，左邊標出哪裡不對。',
     en:{ name:'Quick Play',
@@ -333,7 +334,7 @@ for (const v of Object.values(save.levels)) if ('blob' in v) { v.pack ??= v.blob
 
 // ---------- 語言 ----------
 const STR = {
-  en: { gameTitle:'COMPRESSION IS COMPREHENSION', start:'Start', quick:'Quick play', guide:'Guide', settings:'Settings', about:'About', chapters:'Chapters', backTitle:'← Title', backChapters:'← Chapters',
+  en: { gameTitle:'COMPRESSION IS COMPREHENSION', start:'Start', quick:'Quick play', guide:'Guide', god:'God mode', settings:'Settings', about:'About', chapters:'Chapters', backTitle:'← Title', backChapters:'← Chapters',
     backGame:'← Level', backChapter:'Back to chapter', backToTitle:'Back to title', resume:'Resume',
     lang:'Language', fontSize:'Text size', anim:'Title animation', wipeLabel:'Erase all progress and code',
     wipe:'Erase', wiped:'Erased', cancel:'Cancel', wipeTitle:'Erase everything?',
@@ -350,7 +351,7 @@ All other text and data were made for this game.
 Python runs in the browser with Pyodide.
 
 Created by swear` },
-  zh: { gameTitle:'小即是曉', start:'開始', quick:'快速體驗', guide:'說明書', settings:'設定', about:'關於', chapters:'章節', backTitle:'← 標題', backChapters:'← 章節',
+  zh: { gameTitle:'小即是曉', start:'開始', quick:'快速體驗', guide:'說明書', god:'上帝模式', settings:'設定', about:'關於', chapters:'章節', backTitle:'← 標題', backChapters:'← 章節',
     backGame:'← 題目', backChapter:'回到章節', backToTitle:'回到標題', resume:'繼續',
     lang:'語言', fontSize:'文字大小', anim:'標題動畫', wipeLabel:'清除所有進度與程式',
     wipe:'清除', wiped:'已清除', cancel:'取消', wipeTitle:'全部清除？',
@@ -526,7 +527,7 @@ const doneText = ch => { const ls = levelsOf(ch).filter(L => !L.challenge && (ch
 // 計分章節同時列 ✓（過了幾題）和 ★；第零章是練習，只在章節裡面列 ✓
 const progHTML = (ch, sep = '　　') => { const [s, n] = chapterStars(ch); return ch.free ? doneText(ch) : `${doneText(ch)}${sep}<span class="stars">★</span> ${s} / ${n}`; };
 function gateOf(ch) {   // 還沒開放時回傳 [要幾個 ✓, 現在有幾個]；✓ 是所有計分題累積過關的題數
-  const g = ch.need; if (!g || quickMode) return null;   // 章節門檻只用 cleared（累積幾個 ✓）
+  const g = ch.need; if (!g || quickMode || godMode) return null;   // 章節門檻只用 cleared（累積幾個 ✓）
   const have = progress().cleared;
   return have >= g.cleared ? null : [g.cleared, have];
 }
@@ -537,7 +538,7 @@ const gateHTML = ([n, have]) => `${LOCK}<span class="pips" role="img" aria-label
   + Array.from({ length: n }, (_, i) => `<i${i < have ? ' class="on"' : ''}></i>`).join('') + '</span>';
 function renderChapters() {
   const grid = $('chapterGrid'); grid.innerHTML = ''; let got = 0, all = 0;
-  const h = $('chapters').querySelector('h2'); h.dataset.i = quickMode ? 'quick' : 'chapters'; h.textContent = t(h.dataset.i);
+  const h = $('chapters').querySelector('h2'); h.dataset.i = quickMode ? 'quick' : godMode ? 'god' : 'chapters'; h.textContent = t(h.dataset.i);
   for (const ch of CHAPTERS) {
     if (quickMode && ch.free) continue;   // 第零章是程式教學，快速體驗不放
     const [s, n] = chapterStars(ch), gate = gateOf(ch); if (!ch.free) { got += s; all += n; }
@@ -563,7 +564,7 @@ function openChapter(ch) {
   const groups = [['', levelsOf(ch).filter(L => !L.challenge)], [t('challenge'), levelsOf(ch).filter(L => L.challenge)]];
   // 題目照順序開：一開始開 OPEN 題，每過一題多開 2 題（挑戰題排在最後）；快速體驗全開
   const order = groups.flatMap(g => g[1]), main = order.filter(L => !L.challenge && (ch.free || !L.free));
-  const open = quickMode ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12）是整章的獎勵：主線全過才開
+  const open = quickMode || godMode ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12）是整章的獎勵：主線全過才開
   for (const [label, ls] of groups) {
     if (!ls.length) continue;
     if (label) { const h = document.createElement('h3'); h.className = 'label'; h.textContent = label; list.append(h); }
@@ -576,7 +577,7 @@ function openChapter(ch) {
       if (!L.free) b.children[2].innerHTML = starHTML(starCount(L, best));
       else if (best !== null) b.children[2].textContent = '✓';
       b.children[3].textContent = best == null || L.free ? '' : fmt(best);
-      if (!quickMode && !done(L) && (L.free && !ch.free ? !reward : order.indexOf(L) >= open)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
+      if (!quickMode && !godMode && !done(L) && (L.free && !ch.free ? !reward : order.indexOf(L) >= open)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
       else b.onclick = () => openLevel(L);
       li.append(b); ol.append(li);
     });
@@ -699,7 +700,7 @@ function progress() {
 }
 function cleared(L) { return starCount(L, bestOf(L)) > 0; }
 function lockOf(g, p = progress()) {   // 還沒解鎖時回傳 [訊息, 替換值...]
-  if (quickMode) return null;   // 快速體驗全部開放，跟章節一樣
+  if (quickMode || godMode) return null;   // 快速體驗、上帝模式全部開放，跟章節一樣
   if ((g.stars ?? 0) > p.stars) return ['needStars', g.stars, p.stars];
   if ((g.cleared ?? 0) > p.cleared) return ['needClear', g.cleared, p.cleared];
   if (g.chapter && !LEVELS[g.chapter].every(L => L.challenge || cleared(L))) return ['needChapter', g.chapter];
@@ -917,8 +918,9 @@ function run() {
 }
 
 document.querySelectorAll('.backLevel').forEach(b => b.onclick = () => openChapter(chap));
-$('start').onclick = () => { quickMode = false; go('chapters'); };
-$('quick').onclick = () => { quickMode = true; go('chapters'); };
+$('start').onclick = () => { quickMode = godMode = false; go('chapters'); };
+$('quick').onclick = () => { quickMode = true; godMode = false; go('chapters'); };
+$('god').onclick = () => { quickMode = false; godMode = true; go('chapters'); };
 $('code').addEventListener('input', () => { if (!$('code').readOnly) { slot()[tab] = $('code').value; persist(); renderGutter(); measureSoon(); } });
 $('code').addEventListener('scroll', syncScroll);
 $('code').addEventListener('keydown', e => {
