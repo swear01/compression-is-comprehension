@@ -15,7 +15,7 @@ fn main(@builtin(global_invocation_id) id: vec3u, @builtin(num_workgroups) group
     pixels[index] = clamp(p[256] + ((s + 64) >> 7u), 0, 255);
 }`;
 
-export async function inferGPU({ weights, sine }, { w, h, frames }) {
+self.inferGPU = async function ({ weights, sine }, { w, h, frames }) {
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter) return;
   const device = await adapter.requestDevice();
@@ -38,6 +38,8 @@ export async function inferGPU({ weights, sine }, { w, h, frames }) {
     encoder.copyBufferToBuffer(output, 0, readback, 0, size);
     device.queue.submit([encoder.finish()]);
     await readback.mapAsync(GPUMapMode.READ);
-    return btoa(String.fromCharCode(...new Int32Array(readback.getMappedRange())));
+    let bin = '';
+    for (const v of new Int32Array(readback.getMappedRange())) bin += String.fromCharCode(v);
+    return btoa(bin);
   } finally { device.destroy(); }
-}
+};

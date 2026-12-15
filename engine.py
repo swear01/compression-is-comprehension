@@ -7,7 +7,6 @@ STMTS = (ast.Expr, ast.Assign, ast.AugAssign, ast.For, ast.While, ast.If, ast.Br
 ALLOWED = STMTS + (ast.Module, ast.arguments, ast.arg, ast.Call, ast.Name, ast.Constant, ast.BinOp, ast.UnaryOp,
                    ast.BoolOp, ast.Compare, ast.IfExp, ast.Subscript, ast.List, ast.Tuple, ast.Load, ast.Store, ast.Attribute,
                    ast.unaryop, ast.boolop, ast.cmpop) + tuple(getattr(ast, k) for k in T['binop'])
-BUILTINS = {'range': range, 'len': len, 'abs': abs, 'min': min, 'max': max, 'int': int}
 STEP_LIMIT = 5_000_000
 
 
@@ -136,11 +135,82 @@ class _Instrument(ast.NodeTransformer):
             return ast.copy_location(ast.Expr(ast.Call(ast.Name('_aug', ast.Load()), [t.value, t.slice, n.value, op], [])), n)
         return ast.copy_location(ast.Assign([t], ast.Call(ast.Name('_op', ast.Load()), [ast.Name(t.id, ast.Load()), n.value, op], [])), n)
 
+    def visit_Compare(self, n):   # a < b → _cmp(a, b, 'Lt')；連著比 a < b < c → _cmp(a, (_c1 := b), 'Lt') and _cmp(_c1, c, 'Lt')，b 只算一次、照樣短路
+        self.generic_visit(n)
+        cmp = lambda a, b, o: ast.Call(ast.Name('_cmp', ast.Load()), [a, b, ast.Constant(type(o).__name__)], [])
+        left, parts = n.left, []
+        for k, (o, c) in enumerate(zip(n.ops, n.comparators)):
+            if k < len(n.ops) - 1:
+                self.temps += 1; tmp = f'_c{self.temps}'
+                parts.append(cmp(left, ast.NamedExpr(ast.Name(tmp, ast.Store()), c), o)); left = ast.Name(tmp, ast.Load())
+            else: parts.append(cmp(left, c, o))
+        return ast.copy_location(parts[0] if len(parts) == 1 else ast.BoolOp(ast.And(), parts), n)
+    temps = 0
+
+    def visit_UnaryOp(self, n):   # -x、~x：大整數照 bits 計價（-1 這種常數留給 Python 直接算好）
+        self.generic_visit(n)
+        if isinstance(n.op, ast.Not) or isinstance(n.operand, ast.Constant): return n
+        return ast.copy_location(ast.Call(ast.Name('_un', ast.Load()), [n.operand, ast.Constant(type(n.op).__name__)], []), n)
+
+
+# 計步的保險：插樁之後，玩家的程式和函式庫編成的 bytecode 裡不能再有「大小不定、卻沒經過計價」的運算。
+# 以後放寬語法（例如 comprehension、切片）時，要是新的寫法編出這些 opcode 卻沒有接上計價，判定會直接報錯，不會悄悄漏算。
+UNCHARGED = {'BINARY_OP', 'COMPARE_OP', 'CONTAINS_OP', 'IS_OP', 'UNARY_NEGATIVE', 'UNARY_INVERT', 'BINARY_SLICE', 'STORE_SLICE',
+             'BUILD_SLICE', 'LIST_EXTEND', 'BUILD_STRING', 'FORMAT_VALUE', 'CALL_INTRINSIC_1', 'DICT_MERGE', 'SET_UPDATE'}
+
+
+def check_bytecode(code):
+    import dis
+    for ins in dis.get_instructions(code):
+        if ins.opname in UNCHARGED and not (ins.opname == 'LIST_EXTEND' and ins.argval == 1   # [1, 2, 3] 由常數 tuple 展開，大小寫死在程式裡
+                                            or ins.opname == 'BINARY_OP' and ins.argrepr == '[]'):   # 3.14 起 x[i] 也編成 BINARY_OP
+            raise AssertionError(f'uncharged opcode {ins.opname} in {code.co_name} line {ins.positions.lineno}')
+    for c in code.co_consts:
+        if hasattr(c, 'co_code'): check_bytecode(c)
+
 
 import operator as O
 BIG = 1 << 22   # 單一個值最多約 4M bits／4M 個元素，免得一行就把瀏覽器記憶體吃光
 OPS = {'Add': O.add, 'Sub': O.sub, 'Mult': O.mul, 'FloorDiv': O.floordiv, 'Mod': O.mod, 'Pow': O.pow,
        'LShift': O.lshift, 'RShift': O.rshift, 'BitAnd': O.and_, 'BitOr': O.or_, 'BitXor': O.xor}
+
+
+CMP = {'Eq': O.eq, 'NotEq': O.ne, 'Lt': O.lt, 'LtE': O.le, 'Gt': O.gt, 'GtE': O.ge, 'Is': O.is_, 'IsNot': O.is_not,
+       'In': lambda a, b: a in b, 'NotIn': lambda a, b: a not in b}
+UNOPS = {'USub': O.neg, 'UAdd': O.pos, 'Invert': O.invert}
+SCAN = 16   # 要一個一個比較的（in、==、max、min）：每 16 個元素多 1 步
+
+
+def size(v):
+    """C 層做一次要處理多少：整數每 64 bits、字串或 list 每 64 個元素算 1 步。"""
+    if type(v) is int: return v.bit_length() // 64
+    if isinstance(v, (str, list, tuple)): return len(v) // 64
+    return 0
+
+
+def scan(v):
+    """一個一個比較時要看幾步：字串、list、range 每 SCAN 個元素 1 步，整數每 64 bits 1 步。
+    list 裡的東西也要比：裡面的 list 一路算進去，裡面的字串照長度、大整數照 bits。"""
+    t = type(v)
+    if t is int: return v.bit_length() // 64
+    if t is str or t is range: return len(v) // SCAN
+    if t is not list and t is not tuple: return 0
+    kinds = set(map(type, v))
+    if kinds <= {int}:   # 最常見：整數的 list
+        if max(map(int.bit_length, v), default=0) < 128: return len(v) // SCAN
+        return len(v) // SCAN + sum(map(int.bit_length, v)) // 64
+    if kinds <= {str}: return (len(v) + sum(map(len, v))) // SCAN
+    n = w = 0; stack = [v]; seen = set()   # 混在一起或有巢狀：一個一個看（照樣是收了錢才做的量）
+    while stack:
+        x = stack.pop()
+        if id(x) in seen: continue
+        seen.add(id(x)); n += len(x)
+        for y in x:
+            ty = type(y)
+            if ty is list or ty is tuple: stack.append(y)
+            elif ty is str: n += len(y)
+            elif ty is int: w += y.bit_length() // 64
+    return n // SCAN + w
 
 
 def _exec(src, env, limit, start=0, libs=False, card=None):
@@ -155,13 +225,51 @@ def _exec(src, env, limit, start=0, libs=False, card=None):
         if isinstance(a, int) and isinstance(b, int):
             if o == 'Pow' and (b > 4096 or a.bit_length() * b > BIG): raise GameError(tr('次方太大', 'Exponent too large'), line[0])
             if o == 'LShift' and b > 1 << 16: raise GameError(tr('左移太多', 'Shift too large'), line[0])
-            steps[0] += max(a.bit_length(), b.bit_length()) // 64
+            r = OPS[o](a, b)   # 1 << n、a * b：結果比運算元大很多時照結果算
+            if type(r) is int and r.bit_length() > BIG: raise GameError(tr('數字太大', 'Number too large'), line[0])
+            steps[0] += max(a.bit_length(), b.bit_length(), r.bit_length() if type(r) is int else 0) // 64 + 1   # 2 ** -1 是小數
+            return r
         elif o == 'Mult' and isinstance(a, (int, str, list)) and isinstance(b, (int, str, list)):   # 'A' * n、[0] * n
             n = len(a) * b if isinstance(b, int) and not isinstance(a, int) else len(b) * a if isinstance(a, int) and not isinstance(b, int) else 0
             if n > BIG: raise GameError(tr('重複太多次', 'Repeated too many times'), line[0])
             steps[0] += max(n, 0) // 64
+        elif o == 'Add' and isinstance(a, (str, list)) and type(a) is type(b):   # 接起來是複製：每 64 個元素多 1 步
+            n = len(a) + len(b)
+            if n > BIG: raise GameError(tr('接得太長', 'Too long'), line[0])
+            steps[0] += n // 64
         steps[0] += 1
         return OPS[o](a, b)
+
+    def _charge(n):   # 先收錢再做，免得一個很大的運算還沒停就先跑完
+        steps[0] += n
+        if steps[0] > limit: raise GameError(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), line[0])
+
+    def _cmp(a, b, o):
+        if type(a) is int and type(b) is int:
+            n = max(a.bit_length(), b.bit_length())
+            if n >= 128: _charge(n // 64)
+        elif o in ('In', 'NotIn'):
+            if type(b) is not range: _charge(scan(b) + scan(a))   # 一個一個找（range 的 in 是直接算的）
+        elif o in ('Is', 'IsNot') or type(a) is not type(b): pass   # 種類不同：直接有答案（或出錯），不用比
+        elif o in ('Eq', 'NotEq') and isinstance(a, (str, list, tuple)) and len(a) != len(b): pass   # 長度不同的 ==：直接有答案
+        else: _charge(min(scan(a), scan(b)))   # 一個一個比
+        return CMP[o](a, b)
+
+    def _un(x, o):
+        if type(x) is int: steps[0] += x.bit_length() // 64
+        return UNOPS[o](x)
+
+    def _many(f):   # max(L)、min(a, b, …)：每個參與比較的元素都要看一次
+        def g(*a):
+            _charge(scan(a[0]) if len(a) == 1 else sum(map(scan, a)))
+            return f(*a)
+        return g
+
+    def _one(f):   # abs、int、str：照參數大小
+        def g(*a):
+            if a: _charge(size(a[0]))
+            return f(*a)
+        return g
 
     def _aug(c, i, v, o):
         c[i] = _op(c[i], v, o)
@@ -170,7 +278,9 @@ def _exec(src, env, limit, start=0, libs=False, card=None):
         steps[0] += cost
         if steps[0] > limit: raise GameError(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), line[0])
 
-    g = {'__builtins__': {}, **BUILTINS, **env, '_t': _t, '_tl': _tl, '_op': _op, '_aug': _aug}
+    env = {k: _one(v) if v is str else v for k, v in env.items()}
+    g = {'__builtins__': {}, 'range': range, 'len': len, 'abs': _one(abs), 'int': _one(int), 'min': _many(min), 'max': _many(max),
+         **env, '_t': _t, '_tl': _tl, '_op': _op, '_aug': _aug, '_cmp': _cmp, '_un': _un}
     if card:
         spec, gpu = card
         def infer(weights):
@@ -188,7 +298,8 @@ def _exec(src, env, limit, start=0, libs=False, card=None):
         g['infer'] = infer
     try:
         if libs: exec(_LIBCODE, g)   # 先放進函式庫；玩家自己 def 的同名函式會蓋掉它
-        exec(compile(tree, '<program>', 'exec'), g)
+        code = compile(tree, '<program>', 'exec'); check_bytecode(code)
+        exec(code, g)
     except GameError as e:
         if e.line is None: e.line = line[0]
         raise
@@ -283,6 +394,7 @@ class _LibLines(ast.NodeTransformer):   # 函式庫裡的計步不改「目前�
         return n
 _LIBCODE = compile(ast.fix_missing_locations(_LibLines().visit(_Instrument().visit(
     ast.parse(''.join(LIBSRC.values()).replace('p = [0]', '_p = [0]').replace('p[0]', '_p[0]'))))), '<library>', 'exec')
+check_bytecode(_LIBCODE)
 
 
 def lib_charge(src, level_id=None):

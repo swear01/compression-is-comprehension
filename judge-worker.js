@@ -14,11 +14,12 @@ onmessage = async e => {
   try { judge = await ready; } catch { return; }   // 載不起來已經回報 fail，畫面會改在自己那邊判定
   try {
     // 4-9：第一次 infer 先回權重，WebGPU 算完帶像素重跑；沒有 GPU 或失敗就傳 null 走 CPU
-    if (JSON.parse(args[0]).id !== '4-9' || !self.navigator?.gpu) return postMessage({ id, out:judge(...args) });
+    const level = JSON.parse(args[0]);
+    if (level.id !== '4-9' || !self.navigator?.gpu) return postMessage({ id, out:judge(...args) });
     const first = judge(...args, 'request'), req = JSON.parse(first);
     if (!req.weights) return postMessage({ id, out:first });
     let pixels = null;
-    try { pixels = await (await import('./infer.js')).inferGPU(req, JSON.parse(args[0]).image) ?? null; } catch {}
+    try { if (!self.inferGPU) importScripts('infer.js'); pixels = await self.inferGPU(req, level.image) ?? null; } catch {}
     postMessage({ id, out:judge(...args, pixels) });
   }
   catch (err) { postMessage({ id, err:String(err?.message ?? err) }); }
