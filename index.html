@@ -245,6 +245,8 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
     <div class="row"><span data-i="lang"></span><span id="langOpts"></span></div>
     <div class="row"><span data-i="fontSize"></span><span id="fsOpts"></span></div>
     <div class="row"><span data-i="anim"></span><span id="animOpts"></span></div>
+    <div class="row"><span data-i="music"></span><span id="musicOpts"></span></div>
+    <div class="row"><span data-i="sfx"></span><span id="sfxOpts"></span></div>
     <div class="row"><span data-i="wipeLabel"></span><button class="warn" id="wipe"></button></div>
   </div>
 </div></div>
@@ -322,7 +324,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
   <button id="pTitle" data-i="backToTitle"></button>
 </nav></dialog>
 
-<script>for (const f of ["levels.js", "guide.js", "easy.js"]) document.write(`<script src="${f}?${Date.now()}"><\/script>`)</script>   <!-- 不吃快取，改題目後重新整理就是新的 -->
+<script>for (const f of ["levels.js", "guide.js", "easy.js", "audio.js"]) document.write(`<script src="${f}?${Date.now()}"><\/script>`)</script>   <!-- 不吃快取，改題目後重新整理就是新的 -->
 <script src="https://cdn.jsdelivr.net/pyodide/v0.27.2/full/pyodide.js"></script>
 <script>
 // ---------- 章節與設定 ----------
@@ -379,6 +381,7 @@ if (!save.levels || typeof save.levels !== 'object' || Array.isArray(save.levels
 if (!save.opts || typeof save.opts !== 'object' || Array.isArray(save.opts)) save.opts = { fs:13, anim:true };
 if (![12, 13, 15].includes(save.opts.fs)) save.opts.fs = 13;
 if (typeof save.opts.anim !== 'boolean') save.opts.anim = true;
+for (const k of ['music', 'sfx']) if (![0, .4, .7, 1].includes(save.opts[k])) save.opts[k] = .7;   // 音量：關、小、中、大
 if (!['en', 'zh'].includes(save.opts.lang))   // 沒選過語言：照瀏覽器的第一個偏好語言，中文（zh-TW、zh-CN…）就中文，其他英文
   save.opts.lang = /^zh\b/i.test((navigator.languages && navigator.languages[0]) || navigator.language || '') ? 'zh' : 'en';
 for (const [k, v] of Object.entries(save.levels)) {
@@ -391,7 +394,7 @@ for (const [k, v] of Object.entries(save.levels)) {
 const STR = {
   en: { gameTitle:'COMPRESSION IS COMPREHENSION', start:'Start', quick:'Quick play', guide:'Guide', god:'God mode', settings:'Settings', about:'About', chapters:'Chapters', backTitle:'← Title', backChapters:'← Chapters',
     backGame:'← Level', backChapter:'Back to chapter', backToTitle:'Back to title', resume:'Resume',
-    lang:'Language', fontSize:'Text size', anim:'Title animation', wipeLabel:'Erase all progress and code',
+    lang:'Language', fontSize:'Text size', anim:'Title animation', music:'Music', sfx:'Sound effects', wipeLabel:'Erase all progress and code',
     wipe:'Erase', wiped:'Erased', cancel:'Cancel', wipeTitle:'Erase everything?',
     wipeBody:'Every star, every best score, and every encoder, decoder and pack you have written will be deleted. This cannot be undone.', small:'S', medium:'M', large:'L', on:'On', off:'Off',
     code:'Program', running:'Running', loadingPy:'Loading Python', stopped:'Stopped', soon:'Coming soon', challenge:'Challenge',
@@ -402,13 +405,16 @@ const STR = {
 English word list: Webster's Second International (1934, public domain)
 All other text and data were made for this game.
 
+<b>Sound</b>
+All music and sound effects are synthesized live in the browser; the game has no audio files.
+
 <b>Prototype</b>
 Python runs in the browser with Pyodide.
 
 Created by swear` },
   zh: { gameTitle:'小即是曉', start:'開始', quick:'快速體驗', guide:'說明書', god:'上帝模式', settings:'設定', about:'關於', chapters:'章節', backTitle:'← 標題', backChapters:'← 章節',
     backGame:'← 題目', backChapter:'回到章節', backToTitle:'回到標題', resume:'繼續',
-    lang:'語言', fontSize:'文字大小', anim:'標題動畫', wipeLabel:'清除所有進度與程式',
+    lang:'語言', fontSize:'文字大小', anim:'標題動畫', music:'音樂', sfx:'音效', wipeLabel:'清除所有進度與程式',
     wipe:'清除', wiped:'已清除', cancel:'取消', wipeTitle:'全部清除？',
     wipeBody:'所有星星、最佳紀錄，還有你寫過的每一份 encoder、decoder、pack 都會刪掉，無法復原。', small:'小', medium:'中', large:'大', on:'開', off:'關',
     code:'程式', running:'執行中', loadingPy:'載入 Python 中', stopped:'已停止', soon:'製作中', challenge:'挑戰',
@@ -418,6 +424,9 @@ Created by swear` },
 <b>資料來源</b>
 英文單字表：Webster's Second International（1934，版權已過期）
 其餘文字與資料為本遊戲自製。
+
+<b>聲音</b>
+所有音樂與音效都由程式在瀏覽器裡即時合成，遊戲裡沒有任何音檔。
 
 <b>原型</b>
 Python 由 Pyodide 在瀏覽器裡執行。
@@ -508,7 +517,7 @@ addEventListener('storage', e => {   // 別的分頁存了：併進來，畫面�
 });
 function syncedUI({ changed, opts, was }) {
   if (!changed.length && !opts) return;   // 載入時也會走到這裡，那時 lv、current 都還沒宣告：沒變就先走
-  if (opts) { applyOpts(); applyLang(); }
+  if (opts) { applyOpts(); applyLang(); Sound.setVolume(); }   // 別的分頁調了音量，這邊也跟著
   if (!changed.length && !opts) return;
   if (current === 'chapters') renderChapters();
   else if (current === 'chapter' && chap) { const f = document.activeElement?.textContent; openChapter(chap); [...$('chapList').querySelectorAll('button')].find(b => b.textContent === f)?.focus(); }
@@ -547,6 +556,9 @@ function go(id) {
   if (id !== 'game') onLeaveGame.forEach(f => f());
   if (id !== 'game' && playTimer) playFrames(false);   // 影片題的播放不在背景跑
   if (id === 'title') anim.start(); else anim.stop();
+  if (drawer && ['title', 'chapters', 'chapter'].includes(id)) showDraw(false);   // 離開題目：1-12、2-22 的動畫和聲音一起停
+  if (id === 'title' || id === 'chapters') Sound.music('title'); else if ((id === 'chapter' || id === 'game') && chap) Sound.music(chap.id);   // 設定、說明書、關於：音樂照舊
+  Sound.duck(id === 'game');
   if (id === 'chapters') renderChapters();
   if (id === 'settings') renderSettings();
   if (id === 'guide') { $('guide').querySelector('.page').append($('manual')); $('manual').hidden = false; renderGuide(); }
@@ -763,6 +775,9 @@ function renderSettings() {
   choice($('langOpts'), [['en', 'English'], ['zh', '中文']], save.opts.lang, v => { save.opts.lang = v; applyLang(); if (fromGame) setBack.textContent = t('backGame'); });
   choice($('fsOpts'), [[12, t('small')], [13, t('medium')], [15, t('large')]], save.opts.fs, v => { save.opts.fs = v; applyOpts(); });
   choice($('animOpts'), [[true, t('on')], [false, t('off')]], save.opts.anim, v => save.opts.anim = v);
+  const vols = [[0, t('off')], [.4, t('small')], [.7, t('medium')], [1, t('large')]];
+  choice($('musicOpts'), vols, save.opts.music, v => { save.opts.music = v; Sound.setVolume(); });
+  choice($('sfxOpts'), vols, save.opts.sfx, v => { save.opts.sfx = v; Sound.setVolume(); Sound.sfx('pass'); });
   $('wipe').textContent = t('wipe');
 }
 $('wipe').onclick = () => $('wipeDlg').showModal();
@@ -841,8 +856,8 @@ function easyRender() {
     };
     box.fit = fit;
     fit();
-    box.oninput = () => { editRev++; s.fill[k] = box.value; persist(); fit(); clearTimeout(easyTimer); easyTimer = setTimeout(easyRun, 900); };
-    box.onkeydown = e => codeKeys(box, e, () => { clearTimeout(easyTimer); easyRun(); });
+    box.oninput = () => { editRev++; s.fill[k] = box.value; persist(); fit(); clearTimeout(easyTimer); easyTimer = setTimeout(() => { loud = 1; easyRun(); }, 900); };
+    box.onkeydown = e => codeKeys(box, e, () => { clearTimeout(easyTimer); loud = 2; Sound.sfx('run'); easyRun(); });
     row('hole', m[1].length).append(box);
   });
   pre.querySelectorAll('textarea').forEach(b => b.fit());
@@ -1181,9 +1196,9 @@ const drawing = (() => {
   function frame(now) {
     t0 ??= now; u = Math.min(1, (now - t0) / ((FOCUS + TRACE) * 1000));
     const v = u * (FOCUS + TRACE) / FOCUS;
-    if (v < 1) { m = Math.min(byFreq.length, Math.round(2 * (byFreq.length / 2) ** (v * v))); addUpTo(m); }   // 圓的數目指數成長，開頭慢一點，看得到橢圓長成人形
+    if (v < 1) { m = Math.min(byFreq.length, Math.round(2 * (byFreq.length / 2) ** (v * v))); addUpTo(m); Sound.fourier.set(m); } else Sound.fourier.set(byFreq.length);   // 圓的數目指數成長，開頭慢一點，看得到橢圓長成人形
     paint();
-    if (u < 1) raf = requestAnimationFrame(frame); else $('msg').style.visibility = '';   // 畫完才說結尾那句
+    if (u < 1) raf = requestAnimationFrame(frame); else { $('msg').style.visibility = ''; Sound.fourier.end(); Sound.sfx('quindar'); }   // 畫完才說結尾那句
   }
   return {
     paint,
@@ -1196,10 +1211,10 @@ const drawing = (() => {
       ax = new Float64Array(pts.length).fill(o[0]); ay = new Float64Array(pts.length).fill(o[1]); added = 0; m = 0;
       cv.setAttribute('aria-label', L.draw[save.opts.lang]);
       cancelAnimationFrame(raf); t0 = undefined;
-      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { u = 0; raf = requestAnimationFrame(frame); $('msg').style.visibility = 'hidden'; }
+      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { u = 0; raf = requestAnimationFrame(frame); $('msg').style.visibility = 'hidden'; Sound.fourier.start(byFreq); }
       else { u = 1; paint(); $('msg').style.visibility = ''; }   // 關掉動畫就直接看畫好的圖
     },
-    stop() { cancelAnimationFrame(raf); $('msg').style.visibility = ''; },
+    stop() { cancelAnimationFrame(raf); $('msg').style.visibility = ''; Sound.fourier.stop(); },
   };
 })();
 // 2-23 劇情題：地球傳上來星璃彈〈小星星〉的簡譜。一個字一個字解出來，LZ 複製的那段從前面拉弧線過來；
@@ -1268,14 +1283,14 @@ const song = (() => {
     if (t < total) raf = requestAnimationFrame(frame); else { t = Infinity; $('msg').style.visibility = ''; }
   }
   function play() {   // 把整首排進 Web Audio 的時間軸；開不了聲音就只有畫面
-    if (current !== 'game') return;   // 判完時玩家已經離開遊戲畫面：紀錄照存，但不在章節或標題上響起來
+    if (current !== 'game' || !save.opts.music) return;   // 判完時玩家已經離開遊戲畫面：紀錄照存，但不在章節或標題上響起來；音樂關掉也不響
     if (!ac) try { ac = new AudioContext(); } catch { return; }
     ac.resume?.();
     const s = ac.currentTime + .05;
     for (const n of notes) {
       const o = ac.createOscillator(), v = ac.createGain(), a = s + n.at, e = a + n.d * BEAT + .35;
       o.type = 'triangle'; o.frequency.value = HZ[n.p - 1];
-      v.gain.setValueAtTime(0, a); v.gain.linearRampToValueAtTime(.18, a + .01); v.gain.exponentialRampToValueAtTime(.001, e);
+      v.gain.setValueAtTime(0, a); v.gain.linearRampToValueAtTime(.18 * save.opts.music ** 2, a + .01); v.gain.exponentialRampToValueAtTime(.001, e);   // 音量跟著設定頁的音樂
       o.connect(v).connect(ac.destination); o.start(a); o.stop(e + .05);
     }
   }
@@ -1306,7 +1321,7 @@ function showDraw(on) {
 }
 // 判定在 Web Worker 裡跑（judge-worker.js 載自己的 Pyodide），跑久了畫面不會凍住，也停得下來：停止 = 把 worker 收掉、重開一個。
 // 畫面上這份 Pyodide 只拿來即時量大小（measure）；瀏覽器開不了 worker 時才退回在這裡判定。
-let worker = null, workerReady = false, job = null, pending = null, jobId = 0, editRev = 0;   // editRev：每改一次程式加一，跑完時對不上就不顯示舊結果
+let worker = null, workerReady = false, job = null, pending = null, pendingLoud = 0, jobId = 0, editRev = 0, loud = 0;   // loud：這次執行要不要出聲（2 玩家按的、1 快速體驗打字時自動跑的）   // editRev：每改一次程式加一，跑完時對不上就不顯示舊結果
 const SPIN = '<span class="spin" aria-hidden="true"></span>';
 const WORKER_V = Date.now();   // 重新整理才換新的 worker 檔；按停止重開時用快取
 function startWorker() {
@@ -1318,15 +1333,15 @@ function startWorker() {
     if (!job || e.data.id !== job.id) return;
     const j = job; job = null; clearInterval(j.tick); runIdle();
     finish(j, e.data.out, e.data.err);
-    if (pending) { const p = pending; pending = null; if (p === lv) run(); }
+    if (pending) { const p = pending; pending = null; loud = pendingLoud; pendingLoud = 0; if (p === lv) run(); else loud = 0; }
   };
   worker.onerror = e => { e.preventDefault?.(); workerFailed(); };   // worker 檔或 importScripts 載不到：不會走到 fail 訊息
 }
 function workerFailed() {   // worker 載不起來：之後都在畫面上判定，跑到一半的那次改在畫面上重跑
   worker?.terminate(); worker = null;
   if (!job) return;
-  const j = job; job = null; pending = null; clearInterval(j.tick); runIdle();
-  if (j.L === lv) { if ($('msg').className === 'run') $('msg').textContent = ''; run(); }
+  const j = job; job = null; pending = null; pendingLoud = 0; clearInterval(j.tick); runIdle();
+  if (j.L === lv) { if ($('msg').className === 'run') $('msg').textContent = ''; loud = j.loud; run(); }
 }
 const SHOW_AFTER = 500;   // 跑超過 0.5 秒才出現轉圈和 stop，短的題目畫面不閃
 function runningMsg() {   // 執行中：轉圈加秒數；worker 還在載 Python 時說在載入
@@ -1339,15 +1354,16 @@ function runningMsg() {   // 執行中：轉圈加秒數；worker 還在載 Pyth
 function runIdle() { $('run').textContent = 'run'; $('run').classList.remove('stop'); }
 function stopRun() {   // 停止：收掉 worker（Python 停不下來，只能整個關掉），馬上開一個新的
   if (!job) return;
-  clearInterval(job.tick); job = null; pending = null; worker?.terminate(); startWorker(); runIdle();
+  clearInterval(job.tick); job = null; pending = null; pendingLoud = 0; worker?.terminate(); startWorker(); runIdle();
   $('msg').className = 'bad'; $('msg').textContent = t('stopped');
 }
 const busy = () => !!job?.shown;   // run 鍵已經變成 stop
 function run() {
   if (lv?.draw?.kind === 'song') song.prime();
   if (!lv || (!judge && !worker)) return;
+  const noisy = loud; loud = 0;   // 這次執行要不要出聲，跟著這次執行走，舊的結果拿不走
   if (job) {   // 已經在跑：剛開始跑的就排在後面；跑超過一秒的是舊程式，直接停掉換新的
-    if (performance.now() - job.t0 < 1000) { pending = lv; return; }
+    if (performance.now() - job.t0 < 1000) { pending = lv; pendingLoud = Math.max(pendingLoud, noisy); return; }
     clearInterval(job.tick); job = null; worker?.terminate(); startWorker();
   }
   const s = slot(), L = lv, level = { id:lv.id, sym:lv.sym, limit:lv.limit ?? STEP_LIMIT, elimit:lv.elimit, image:lv.image, tol:lv.tol, ...(isMulti() ? { cases:lv.cases } : { data:lv.data }) };
@@ -1355,14 +1371,14 @@ function run() {
   const args = [JSON.stringify(level), s.encoder, s.decoder, s.pack, save.opts.lang, given];
   if (!worker) {   // 沒有 worker：在畫面上判定（會凍住）
     $('msg').className = ''; $('msg').textContent = '…';
-    const rev = editRev; setTimeout(() => { let out, err; try { out = judge(...args); } catch (e) { err = String(e.message ?? e); } finish({ L, s, rev }, out, err); }, 0);
+    const rev = editRev; setTimeout(() => { let out, err; try { out = judge(...args); } catch (e) { err = String(e.message ?? e); } finish({ L, s, rev, loud:noisy }, out, err); }, 0);
     return;
   }
-  job = { id:++jobId, L, s, rev:editRev, t0:performance.now() };
+  job = { id:++jobId, L, s, rev:editRev, t0:performance.now(), loud:noisy };
   worker.postMessage({ id:job.id, args });
   job.tick = setInterval(runningMsg, 100);
 }
-function finish({ L, s, rev }, out, err) {
+function finish({ L, s, rev, loud:noisy = 0 }, out, err) {
   const stale = rev !== editRev;   // 跑的時候程式又改了：結果是舊程式的，不蓋掉畫面
   if (stale && L === lv && $('msg').className === 'run') { $('msg').className = ''; $('msg').textContent = ''; }
   const here = L === lv && !stale;
@@ -1379,7 +1395,13 @@ function finish({ L, s, rev }, out, err) {
   if (last.stage) tab = last.stage;
   if (last.case != null && isMulti()) { caseIx = last.case; renderCase(); }
   measureNow(); renderEditor(); renderResult();
-  if (lv.draw) showDraw(last.ok);
+  const onScreen = current === 'game';   // 判完時玩家已經離開題目：紀錄照存，不出聲、不開劇情動畫
+  if (onScreen && noisy && (r.ok || noisy > 1)) {   // 玩家按的才出聲；快速體驗打字時自動跑的，只有過關才出聲
+    const k = r.ok && !lv.free && !lv.holes ? starCount(lv, r.program + r.pack) : 0;
+    Sound.sfx(!r.ok ? (r.diff != null ? 'wrong' : 'error') : k ? 'stars' : 'pass', k);
+    if (r.ok && (lv.free || lv.holes) && !lv.draw && (save.opts.lang === 'en' ? lv.outroEn : lv.outro)) setTimeout(() => Sound.sfx('quindar'), 450);   // 船長要說話了
+  }
+  if (lv.draw && onScreen) showDraw(last.ok);
 }
 
 document.querySelectorAll('.backLevel').forEach(b => b.onclick = () => openChapter(chap));
@@ -1401,7 +1423,7 @@ function codeKeys(c, e, go) {   // 寫程式的框共用：Ctrl/⌘+Enter 執行
     e.preventDefault(); c.selectionStart -= (line.length - 1) % 4 + 1; document.execCommand('delete');
   }
 }
-$('code').addEventListener('keydown', e => codeKeys($('code'), e, run));
+$('code').addEventListener('keydown', e => codeKeys($('code'), e, () => { loud = 2; Sound.sfx('run'); run(); }));
 document.addEventListener('keydown', e => {
   if (e.key === 'Tab' && current === 'game' && !e.shiftKey && !document.querySelector('dialog[open]') && !lv?.holes) { e.preventDefault(); showGuide($('manual').hidden); return; }
   if (e.key !== 'Escape') return;
@@ -1413,7 +1435,7 @@ document.addEventListener('keydown', e => {
   else if (current !== 'title') go('title');
 });
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { showDraw(false); tab = b.dataset.tab; renderEditor(); });
-$('run').onclick = () => busy() ? stopRun() : lv?.holes ? easyRun() : run();   // 跑的時候這顆是停止；快速體驗要先把框裡的程式放進範本
+$('run').onclick = () => { if (busy()) return stopRun(); loud = 2; Sound.sfx('run'); lv?.holes ? easyRun() : run(); };   // 跑的時候這顆是停止；快速體驗要先把框裡的程式放進範本
 // Esc 在題目裡叫出暫停選單；從這裡進設定，返回時回到題目
 let fromGame = false;
 const leave = f => () => { $('pause').close(); f(); };
@@ -1425,6 +1447,12 @@ $('pSettings').onclick = leave(() => { fromGame = true; setBack.textContent = t(
 $('pChapter').onclick = leave(() => openChapter(chap));
 $('pTitle').onclick = leave(() => go('title'));
 setBack.onclick = () => fromGame ? backToGame() : go('title');
+// 聲音：瀏覽器規定玩家點第一下之後才能出聲；每顆按鈕一聲很輕的喀（run 有自己的聲音）
+Sound.init(save.opts);
+for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => Sound.unlock(), true);
+document.addEventListener('click', e => { const b = e.target.closest('button'); if (b && b.id !== 'run' && !b.disabled) Sound.sfx('click'); }, true);
+$('pause').addEventListener('close', () => Sound.muffle(false));
+new MutationObserver(() => Sound.muffle($('pause').open)).observe($('pause'), { attributes:true, attributeFilter:['open'] });
 go('title');
 
 (async () => {
