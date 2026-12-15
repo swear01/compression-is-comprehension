@@ -78,8 +78,11 @@ const Sound = (() => {
     unlock: t => { [0, .32, .64].forEach(d => tone(1250, t + d, { a: .005, hold: .12, r: .02, v: .035 })); chord(t + .9, [62, 69, 74, 76], 2.5, .04); },
   };
   function sfx(name, arg) {
-    if (!C || C.state !== 'running' || !opts.sfx || !SFX[name]) return;
-    try { SFX[name](now(), arg); } catch {}   // 現在就響，不往後排
+    if (!C || !opts.sfx || !SFX[name]) return;
+    const play = () => { try { SFX[name](now(), arg); } catch {} };   // 現在就響，不往後排
+    if (C.state === 'running') return play();
+    // 第一下：聲音還在被瀏覽器解鎖（非同步），解鎖好了馬上補響；等太久就不響了，免得晚來的音效亂響
+    const t0 = performance.now(); C.resume().then(() => { if (performance.now() - t0 < 300) play(); }).catch(() => {});
   }
 
   // ---------- 背景音樂 ----------
