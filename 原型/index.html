@@ -8,7 +8,7 @@
 :root { --bg:#0b0b0a; --fg:#f0eee6; --gold:#e4cfa0; --dim:#a4a096; --line:#39372e; --bad:#d98c7a; --fs:13px; --k:1; --u:calc(var(--k) * 1px); }
 * { box-sizing:border-box; }
 html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
-  font:calc(var(--fs) * var(--k))/1.5 ui-monospace, "SF Mono", Menlo, "Noto Sans Mono CJK TC", monospace; }
+  font:calc(var(--fs) * var(--k))/1.5 ui-monospace, "SF Mono", Menlo, "Cascadia Mono", Consolas, "DejaVu Sans Mono", "Noto Sans Mono CJK TC", monospace; }   /* Windows、Linux 沒有前面幾個；最後的 monospace 在 Windows 是有襯線的 Courier New */
 [hidden] { display:none !important; }
 button { background:none; color:var(--fg); border:0; padding:calc(10 * var(--u)) calc(14 * var(--u)); font:inherit; letter-spacing:.08em; cursor:pointer; }
 button:hover:not(:disabled) { background:#1a1916; }
@@ -22,7 +22,7 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 #bg { position:absolute; inset:0; width:100%; height:100%; }
 #title .center { position:absolute; inset:0; display:grid; place-content:center; justify-items:center; gap:calc(56 * var(--u));
   background:radial-gradient(ellipse 50% 46% at 50% 50%, rgba(11,11,10,.95) 0%, rgba(11,11,10,.9) 60%, rgba(11,11,10,.6) 85%, rgba(11,11,10,0) 100%); }
-#title h1 { margin:0; font-family:"Iowan Old Style", Georgia, "Songti TC", "Noto Serif CJK TC", "Noto Serif TC", PMingLiU, serif; font-size:calc(56 * var(--u)); font-weight:600; letter-spacing:.2em; text-indent:.2em; text-align:center; }   /* text-indent 補回字距在字尾多出的空白，才會真的置中 */
+#title h1 { margin:0; font-size:calc(56 * var(--u)); font-weight:600; letter-spacing:.2em; text-indent:.2em; text-align:center; }   /* text-indent 補回字距在字尾多出的空白，才會真的置中 */
 :lang(en) #title h1 { font-size:min(calc(42 * var(--u)), 4vw); letter-spacing:.08em; text-indent:.08em; }   /* 英文標題 28 字，寬度壓在 1280 的七成左右 */
 #title nav { display:grid; gap:calc(6 * var(--u)); min-width:calc(280 * var(--u)); }
 #title nav button { border:1px solid transparent; font-size:calc(var(--fs) * var(--k) * 1.5); font-weight:600; letter-spacing:.24em; text-indent:.24em; padding:calc(14 * var(--u)) calc(24 * var(--u)); }
@@ -473,7 +473,7 @@ const anim = (() => {
     cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const fs = Math.round(13 * K); LH = Math.round(18 * K);   // 跟整個介面用同一個倍率
-    g.font = `${fs}px ui-monospace, Menlo, monospace`; g.textBaseline = 'top';
+    g.font = `${fs}px ${getComputedStyle(document.body).fontFamily}`; g.textBaseline = 'top';
     cw = g.measureText('M').width; cols = Math.floor(innerWidth / cw) - 2; ox = (innerWidth - cols * cw) / 2; rows = Math.floor(innerHeight / LH) - 1;
     g.fillStyle = '#0b0b0a'; g.fillRect(0, 0, innerWidth, innerHeight); x = 0; y = 0;
   }
