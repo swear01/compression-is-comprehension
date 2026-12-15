@@ -494,9 +494,16 @@ const LEVEL_EN = {
   '2-21':"The Packet the Captain Kept",
 };
 const t = k => STR[save.opts.lang][k];
+const drawSlot = L => { if (L.draw) Object.assign(slot(), { encoder:`pack = [${[...L.blob.replace(/\n/g, '')]}]`, decoder:L.dec, pack:L.blob }); };   // 地球寫好的，每次進來都用原版
+function localize(L) {   // 有分語言資料的題目（2-23 第一行是名字）：換成目前語言那一份；開著的劇情題連程式一起換
+  L.base ??= { sym:L.sym, data:L.data, dec:L.dec, blob:L.blob, copies:L.draw?.copies };
+  const v = { ...L.base, ...L.lang[save.opts.lang] };
+  Object.assign(L, { sym:v.sym, data:v.data, dec:v.dec, blob:v.blob }); if (L.draw) L.draw.copies = v.copies;
+}
 const loc = (o, k) => (save.opts.lang === 'en' ? o.en?.[k] : undefined) ?? o[k];   // 章節文字
 const levelName = L => save.opts.lang === 'en' ? L.en ?? LEVEL_EN[L.id] ?? L.name : L.name;
 function applyLang() {
+  for (const L of Object.values(LEVELS).flat()) if (L.lang) localize(L);
   document.documentElement.lang = save.opts.lang === 'en' ? 'en' : 'zh-Hant';
   document.querySelectorAll('[data-i]').forEach(e => e.textContent = t(e.dataset.i));
   document.querySelectorAll('[data-h]').forEach(e => e.innerHTML = t(e.dataset.h));
@@ -545,7 +552,7 @@ addEventListener('storage', e => {   // 別的分頁存了：併進來，畫面�
 function refreshChapter() { const f = document.activeElement?.textContent; chapY = [chap, $('chapter').scrollTop]; openChapter(chap); [...$('chapList').querySelectorAll('button')].find(b => b.textContent === f)?.focus(); }
 function syncedUI({ changed, opts, was }) {
   if (!changed.length && !opts) return;   // 載入時也會走到這裡，那時 lv、current 都還沒宣告：沒變就先走
-  if (opts) { applyOpts(); applyLang(); Sound.setVolume(); if (lv) $('lname').textContent = levelName(lv); if (current === 'game' && !$('manual').hidden) renderGuide(); if (fromGame) setBack.textContent = t('backGame'); }   // 別的分頁調了音量、換了語言：題名和翻開的說明書也要換
+  if (opts) { applyOpts(); applyLang(); Sound.setVolume(); if (lv) { $('lname').textContent = levelName(lv); drawSlot(lv); } if (current === 'game' && !$('manual').hidden) renderGuide(); if (fromGame) setBack.textContent = t('backGame'); }   // 別的分頁調了音量、換了語言：題名和翻開的說明書也要換
   if (!changed.length && !opts) return;
   if (current === 'chapters') renderChapters();
   else if (current === 'chapter' && chap) refreshChapter();
@@ -859,7 +866,7 @@ function openLevel(L) {
   $('frameNav').hidden = !(L.image?.frames > 1);   // 換題時馬上換掉上一題的播放列和畫面，不等像素載完
   ['imgT', 'imgO', 'imgD'].forEach(id => { const c = $(id); c.getContext('2d')?.clearRect(0, 0, c.width, c.height); });
   if (L.image) loadPixels(L).then(() => { if (lv === L) drawImages(); }, e => { $('msg').className = 'bad'; $('msg').textContent = String(e.message ?? e); });
-  if (L.draw) Object.assign(slot(), { encoder:`pack = [${[...L.blob.replace(/\n/g, '')]}]`, decoder:L.dec, pack:L.blob });   // 地球寫好的，每次進來都用原版
+  drawSlot(L);
   measureNow();
   $('lname').textContent = levelName(L);
   $('game').classList.toggle('free', !!L.free && !L.draw);   // 第零章：不顯示大小和星
@@ -1285,7 +1292,7 @@ const drawing = (() => {
 const song = (() => {
   const cv = $('draw'), g = cv.getContext('2d'), W = 960, H = 600, BEAT = .5, TAIL = 1.5;
   const HZ = [261.63, 293.66, 329.63, 349.23, 392, 440, 493.88];   // 簡譜 1 到 7，C 大調
-  let text, copies, notes, lines, total, t = Infinity, raf, t0, ac;
+  let text, copies, copyT, notes, lines, total, t = Infinity, raf, t0, ac;
   const ease = (a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
   function layout(out) {   // 每個字的行、欄；每個音的時間、長度、在第幾個字
     text = out; lines = text.split('\n'); notes = []; let at = .8, i = 0;
@@ -1315,18 +1322,27 @@ const song = (() => {
     if (live) upto = Math.max(upto, live[0] + live[2]);
     const pos = [], cw = g.measureText('0').width, x0 = 60, y0 = 40, lh = 32;
     { let i = 0; lines.forEach((ln, r) => { let x = x0; for (const c of ln + '\n') { pos[i++] = [x, y0 + r * lh]; x += c === '\n' ? 0 : /[一-鿿]/.test(c) ? 2 * cw : cw; } }); }
+    // 往前複製：先讓前面那段亮一下，接著同樣的一段整段出現在後面，兩塊淡金底色再慢慢退掉；不畫線，先後順序自己會說明
+    const band = (a, n, alpha) => {   // 一段字的底色，跨行就每行各畫一塊，不含頭尾的空白和換行
+      if (alpha <= 0) return;
+      g.fillStyle = color('--gold'); g.globalAlpha = alpha;
+      for (let r = 0, i = a; i < a + n; r++) {
+        while (i < a + n && /\s/.test(text[i])) i++;
+        let j = i; while (j < a + n && text[j] !== '\n') j++;
+        let e = j; while (e > i && /\s/.test(text[e - 1])) e--;
+        if (e > i) { g.beginPath(); g.roundRect(pos[i][0] - 3, pos[i][1] - 13, pos[e - 1][0] + cw - pos[i][0] + 6, 26, 3); g.fill(); }
+        i = j + 1;
+      }
+      g.globalAlpha = 1;
+    };
+    copies.forEach(([p, b, n], c) => {
+      const tc = copyT[c]; if (tc == null) return;
+      band(p - b, n, .16 * (t < tc - .2 ? 0 : t < tc ? (t - tc + .2) / .2 : 1 - ease(tc, tc + .35)));
+      band(p, n, .24 * (t < tc ? 0 : 1 - ease(tc + .35, tc + 1)));
+    });
     for (let i = 0; i < Math.min(upto, text.length); i++) {
       if (text[i] === '\n') continue;
-      const inCopy = live && i >= live[0] && i < live[0] + live[2], isSrc = live && i >= live[0] - live[1] && i < live[0] - live[1] + live[2];
-      g.fillStyle = color(inCopy || isSrc || cur?.i === i ? '--gold' : i < lines[0].length ? '--dim' : '--fg'); g.fillText(text[i], ...pos[i]);
-    }
-    if (live) {   // 弧線：從前面那段拉到現在這段
-      const [p, b, n] = live, mid = (a, m) => [(pos[a][0] + pos[a + m - 1][0] + cw) / 2, pos[a][1]];
-      const [ax, ay] = mid(p - b, n), [bx, by] = mid(p, n);
-      g.strokeStyle = color('--gold'); g.lineWidth = 1.2; g.globalAlpha = .8; g.beginPath();
-      g.moveTo(ax, ay - 12); g.bezierCurveTo(ax, ay - 12 - 30 - Math.abs(by - ay) * .3, bx, by - 12 - 30 - Math.abs(by - ay) * .3, bx, by - 12); g.stroke();
-      g.globalAlpha = 1;
-      for (const a of [p - b, p]) { g.beginPath(); g.moveTo(pos[a][0], pos[a][1] + 13); g.lineTo(pos[a + n - 1][0] + cw, pos[a + n - 1][1] + 13); g.stroke(); }
+      g.fillStyle = color(cur?.i === i && t < total - TAIL ? '--gold' : i < lines[0].length ? '--dim' : '--fg'); g.fillText(text[i], ...pos[i]);   // 金色只給正在彈的那個音
     }
     // 夜空：一個音一顆星，同一行的星用淡淡的線連起來
     const sx = j => 60 + (W - 120) * (j + .5) / notes.length, sy = p => H - 50 - (p - 1) * 48;
@@ -1363,6 +1379,7 @@ const song = (() => {
     paint,
     start(L, out) {
       layout(out); copies = L.draw.copies;
+      copyT = copies.map(([p, , n]) => [...text.slice(p, p + n)].filter(c => /[1-7]/.test(c)).length < 3 ? null : notes.find(m => m.i >= p && m.i < p + n)?.at);   // 至少三個音的複製才提示，單音重複不要一直閃
       cv.setAttribute('aria-label', L.draw[save.opts.lang]);
       cancelAnimationFrame(raf); t0 = undefined;
       if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { t = 0; play(); raf = requestAnimationFrame(frame); $('msg').style.visibility = 'hidden'; }
@@ -1629,7 +1646,8 @@ let fromGame = false;
 const leave = f => () => { $('pause').close(); f(); };
 $('resume').onclick = () => $('pause').close();
 const setBack = $('settings').querySelector('.back');
-const backToGame = () => { fromGame = false; setBack.textContent = t('backTitle'); $('lname').textContent = levelName(lv); renderSym(); if (lv.holes) { easyRender(); easyRun(); } else if (last && !(lv.draw && !$('draw').hidden)) renderResult();   // 畫圖動畫還在跑時別把結尾句露出來
+const backToGame = () => { fromGame = false; drawSlot(lv);   // 在設定換了語言：劇情題的程式跟著換
+  setBack.textContent = t('backTitle'); $('lname').textContent = levelName(lv); renderSym(); if (lv.holes) { easyRender(); easyRun(); } else if (last && !(lv.draw && !$('draw').hidden)) renderResult();   // 畫圖動畫還在跑時別把結尾句露出來
   renderGutter(); go('game'); };
 $('pSettings').onclick = leave(() => { fromGame = true; setBack.textContent = t('backGame'); go('settings'); });
 $('pChapter').onclick = leave(() => openChapter(chap));
