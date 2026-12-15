@@ -275,6 +275,9 @@ for fn in ('ch1', 'ch2a', 'ch2b'):
 from earth import build as earth_build
 LV1.append(earth_build())   # 1-12：劇情題，不計分
 LV1[-1]['gzip'] = gz(LV1[-1]['data'])
+from albatross import build as albatross_build
+LV2.append(albatross_build())   # 2-22：第二章結尾的劇情題，不計分
+LV2[-1]['gzip'] = gz(LV2[-1]['data'])
 # ================= Chapter 3（圖片） =================
 # 資料由 ch3/gen.py 產生；星數和步數上限是 ch3/run.py 用作者解量出來的（stars/ch3.json）。
 sys.path.insert(0, W); sys.path.insert(0, SP + '/ch3')
