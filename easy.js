@@ -1,6 +1,8 @@
 // 快速體驗：第零到三章，程式寫好一大半，核心演算法（第零章是那一題教的重點行）挖掉，玩家自己寫那幾行（不是填一個數字或選選項）。
 // 資料借正式題目（from）。dec 是畫面上的 decoder，獨佔一行的 {k} 是第 k 個洞，玩家寫的程式會照那一行的縮排放進去；
-// enc 是看不到的 encoder，pack 的格式固定。提示只寫成洞上方一兩行註解：#zh、#en 開頭的行只在那個語言顯示（判定時就是一般註解）。
+// enc 是寫好的 encoder，在 encoder 分頁唯讀顯示（和正式題一樣的程式，只是寫好了），pack 由它產生、格式固定。
+// 註解只放很碎的劇情，不解釋演算法或資料（大約一半的題目有）：#zh、#en 開頭的行只在那個語言顯示（判定時就是一般註解）。
+// 框底下的底線是作者寫了幾行、每行多長，只是提示，不限制長度。
 // 第三章（圖片）的 encoder 太慢、也不是重點：enc 空著，pack 是題目給好的（作者二星解的 decoder 和 pack，和正式題同一個演算法），
 // 寫成 "寬度,個數,base64"（每個值固定寬度、高位在前；多筆時是共用加每筆一份的 list），easyPack 解開後交給 judge。
 // 某一題換了洞時給它 qv（預設 2）加一，舊存檔寫的和過關紀錄會清掉。
@@ -11,8 +13,8 @@ const EASY = [
       { answer:`data = 'THIS IS GROUND CONTROL. IF YOU CAN READ THIS, YOU ARE READY.'
 ` },
     ],
-    dec:`#zh data = 左邊那段文字
-#en data = the text on the left
+    dec:`#zh 測試，測試。
+#en testing, testing.
 {0}
 `,
     enc:`` },
@@ -22,8 +24,8 @@ const EASY = [
       { answer:`line = '=' * 30 + '\\n'
 ` },
     ],
-    dec:`#zh line = 一整排 = 再換行
-#en line = a full row of = and a newline
+    dec:`#zh 通訊員換人了，名單不用改。
+#en new comms officer; the list stays as is.
 {0}
 data = line + 'CREW\\n' + line
 data += 'CAPTAIN\\nCOMMS OFFICER\\nPLANETARY SCIENTIST\\nBIOLOGIST\\nMATHEMATICIAN\\nENGINEER\\nAGRONOMIST\\nCOOK\\n'
@@ -44,8 +46,6 @@ for i in range(len(bays)):
     s = d[n % 10]
     if n >= 10:
         s = d[n // 10] + s
-    #zh 'BAY ' + 編號 s + ' ' + 第 i 個貨物 + 換行
-    #en 'BAY ' + number s + ' ' + cargo i + newline
     {0}
 `,
     enc:`` },
@@ -58,8 +58,6 @@ for i in range(len(bays)):
 ` },
     ],
     dec:`data = ''
-#zh 排 A–F × 號碼 1–8：'PANEL A1 OK\\n'
-#en rows A–F × numbers 1–8: 'PANEL A1 OK\\n'
 {0}
 `,
     enc:`` },
@@ -81,8 +79,6 @@ for h in range(24):
     if w >= 10:
         s = d[w // 10] + s
     data += d[h // 10] + d[h % 10] + ' WIND ' + s
-    #zh ' GO\\n' 還是 ' HOLD\\n'？
-    #en ' GO\\n' or ' HOLD\\n'?
     {0}
 `,
     enc:`` },
@@ -93,8 +89,6 @@ for h in range(24):
 ` },
     ],
     dec:`def tank(k, what):
-    #zh 回傳 'TANK k: what: FULL\\n'
-    #en return 'TANK k: what: FULL\\n'
     {0}
 
 data = tank('A', 'LIQUID OXYGEN') + tank('B', 'LIQUID OXYGEN')
@@ -112,8 +106,6 @@ for i in range(n):
 ` },
     ],
     dec:`data = []
-#zh pack：長度 (10) | 每個字 (5)
-#en pack: length (10) | each char (5)
 {0}
 `,
     enc:`pack = []
@@ -132,8 +124,6 @@ for c in data:
     ],
     dec:`d = '0123456789'
 data = '10\\n'
-#zh 9 到 1，每個一行
-#en 9 down to 1, one per line
 {0}
 data += 'LIFTOFF\\n'
 `,
@@ -151,8 +141,8 @@ k = read(5)
 for i in range(read(11)):
     data.append(k)
 `]],
-    dec:`#zh pack：字母 (5) | 次數 (11)
-#en pack: letter (5) | count (11)
+    dec:`#zh 今天也沒事。
+#en nothing happened today either.
 {0}
 `,
     enc:`def put(p, v, w):
@@ -175,9 +165,7 @@ t = read(7)
 data = unit * t
 ` },
     ],
-    dec:`#zh pack：m (4) | m 個字母 (5) | 圈數 (7)
-#en pack: m (4) | m letters (5) | turns (7)
-{0}
+    dec:`{0}
 `,
     enc:`def put(p, v, w):
     for i in range(w):
@@ -223,10 +211,6 @@ def prime(n):
         d += 1
     return 1
 data = []
-#zh pack：起點 (20) | 往後看幾個整數 (12)
-#en pack: start (20) | how many integers to check (12)
-#zh 數字之間放 10
-#en put 10 between numbers
 {0}
 `,
     enc:`def put(p, v, w):
@@ -262,7 +246,9 @@ else:
 bal += amt
 ` },
     ],
-    dec:`D = "0123456789"
+    dec:`#zh 房租還是照付。
+#en rent still gets paid.
+D = "0123456789"
 N = ["Salary", "Rent  ", "Coffee", "Snacks", "Books ", "Soap  "]
 def two(v):
     return D[v // 10] + D[v % 10]
@@ -280,10 +266,6 @@ bal = read(17)
 day = 1
 data = "| Date       | Item   | Amount | Balance |\\n|------------|--------|-------:|--------:|\\n"
 for i in range(22):
-    #zh 每列：隔幾天 (2) | it (3) | it > 1 才有花費 (10)
-    #en each row: days since last (2) | it (3) | expense (10) only if it > 1
-    #zh it 0 = +45000，1 = −12000；算出 day、it、amt、bal
-    #en it 0 = +45000, 1 = −12000; set day, it, amt, bal
     {0}
     data += "| 2026-" + two(mon) + "-" + two(day) + " | " + N[it] + " | " + num(amt, 6) + " | " + num(bal, 7) + " |\\n"
 `,
@@ -353,8 +335,6 @@ x = 0
 y = 0
 dx = 1
 dy = 0
-#zh 把 1..n*n 填進 g[y * n + x]
-#en fill 1..n*n into g[y * n + x]
 {0}
 w = 2 + (n * n > 99)
 data = []
@@ -399,7 +379,9 @@ for y in range(H):
 b = n
 ` },
     ],
-    dec:`data = []
+    dec:`#zh 第三盤長得最好。
+#en dish three is doing best.
+data = []
 W = read(6)
 H = read(6)
 b = [0] * (W * H)
@@ -411,8 +393,6 @@ for g in range(read(8)):
             data.append(b[y * W + x])
         data.append(2)
     data.append(2)
-    #zh 從 b 算出下一張，放回 b
-    #en compute the next b from b
     {0}
 `,
     enc:`def put(p, v, w):
@@ -451,14 +431,14 @@ x ^= x >> 17
 x ^= x << 5 & 4294967295
 ` },
     ],
-    dec:`data = []
+    dec:`#zh 那顆旁邊好像還有東西。
+#en something next to that one?
+data = []
 H = "0123456789abcdef"
 A = ["Aquarius", "Aries", "Cancer", "Capricornus", "Cetus", "Gemini", "Leo", "Libra", "Ophiuchus", "Orion", "Pisces", "Sagittarius", "Scorpius", "Sextans", "Taurus", "Virgo"]
 def two(v):
     data.append(H[v // 10] + H[v % 10])
 def step(x):
-    #zh xorshift32：13, 17, 5（左移後 & 4294967295）
-    #en xorshift32: 13, 17, 5 (& 4294967295 after a left shift)
     {0}
     return x
 x = read(32)
@@ -554,7 +534,9 @@ while p <= 10:
     p += 1
 ` },
     ],
-    dec:`data = []
+    dec:`#zh 又斷了。
+#en dropped again.
+data = []
 D = "0123456789"
 def two(v):
     data.append(D[v // 10] + D[v % 10])
@@ -591,8 +573,6 @@ for k in range(1, read(5) + 1):
     data.append(" INFO  start " + name + " (")
     num(read(14), 1)
     data.append(" KB)\\n")
-    #zh 斷不斷 (1) → 斷在第幾成 (4) | 每印一行前：秒 (2)
-    #en breaks? (1) → at which tenth (4) | before each line: seconds (2)
     {0}
     clock()
     data.append(" INFO  done " + name + "\\n")
@@ -669,11 +649,11 @@ while t:
 return s
 ` },
     ],
-    dec:`data = []
+    dec:`#zh 船長沒報名。
+#en the captain didn't sign up.
+data = []
 p = 10 ** 1010
 def f(x):
-    #zh 回傳 p * arctan(1/x)
-    #en return p * arctan(1/x)
     {0}
 n = 16 * f(5) - 4 * f(239)
 data.append(n // p)
@@ -692,8 +672,8 @@ for i in range(1200):
     data.append(read(5))
 ` },
     ],
-    dec:`#zh pack：1200 個符號 (5)
-#en pack: 1200 symbols (5)
+    dec:`#zh 不是我們的頻道。
+#en not one of our channels.
 {0}
 `,
     enc:`def put(p, v, w):
@@ -716,7 +696,9 @@ for i in range(n):
         line(y + i, f[0], f[1], f[2], f[3], f[4] + i)
 ` },
     ],
-    dec:`def two(v):
+    dec:`#zh 星璃要會唱歌的那種。
+#en Stella wanted the kind that sings.
+def two(v):
     data.append(v // 10 + 3)
     data.append(v % 10 + 3)
 def line(y, m, d, a, b, age):
@@ -735,10 +717,6 @@ def line(y, m, d, a, b, age):
     data.append(age % 10 + 3)
     data.append(" 歲生日快樂\\n")
 data = []
-#zh pack：年數 (6) | 第一年 (11) | 家人數 (2)
-#en pack: years (6) | first year (11) | family size (2)
-#zh 每人：月 (4) 日 (5) 縮寫 (5) (5) 歲 (6)
-#en each: month (4) day (5) initials (5) (5) age (6)
 {0}
 `,
     enc:`def put(p, v, w):
@@ -789,8 +767,6 @@ for i in range(read(11)):
 ` },
     ],
     dec:`data = []
-#zh pack：字母表 8 × (5) | 長度 (11) | 每個字 (3)
-#en pack: alphabet 8 × (5) | length (11) | each char (3)
 {0}
 `,
     enc:`def put(p, v, w):
@@ -835,8 +811,6 @@ while len(txt) < n:
         txt.append(read(7))
 B = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 data = []
-#zh txt 每 3 個 byte → 4 個 B 裡的字
-#en every 3 bytes of txt → 4 characters of B
 {0}
 `,
     enc:`def put(p, v, w):
@@ -896,11 +870,11 @@ while x < n:
     c = 3 - c
 ` },
     ],
-    dec:`data = []
+    dec:`#zh 那家茶店還開著嗎？
+#en is the tea shop still open?
+data = []
 n = read(5)
 for r in range(18):
-    #zh 一段段長度 (5)，空白 (1)、# (2) 輪流，合計 n；每段 3 倍寬
-    #en run lengths (5), space (1) and # (2) taking turns, summing to n; 3× wide
     {0}
     data.append(0)
 `,
@@ -944,8 +918,6 @@ while d:
     ],
     dec:`data = []
 for i in range(read(8)):
-    #zh 數字 (17) → 十進位；換行 = 0，數字 d = d + 1
-    #en number (17) → decimal; newline = 0, digit d = d + 1
     {0}
 `,
     enc:`def put(p, v, w):
@@ -984,8 +956,6 @@ for l in range(1, 16):
 L = [0] * 40
 for i in range(40):
     L[i] = read(4)
-#zh c[l] = 碼長 l 的個數；s = 照碼長排好的 i
-#en c[l] = how many have length l; s = the i sorted by length
 {0}
 for k in range(read(10)):
     data.append(huffman(c, s))
@@ -1053,12 +1023,12 @@ for d in data:
         data.append(read(9))
 ` },
     ],
-    dec:`data = []
+    dec:`#zh 小朋友問我們吃什麼。
+#en the kids asked what we eat.
+data = []
 t = []
 for i in range(1 << 5):
     t.append(read(9))
-#zh pack：字數 (11) | 每字：常用? (1) → t[(5)]，否則 (9)
-#en pack: count (11) | each: common? (1) → t[(5)], else (9)
 {0}
 `,
     enc:`def put(p, v, w):
@@ -1106,10 +1076,6 @@ for d in data:
     data.append('.' * (q * 32 + read(5)) + 'E')
 `]],
     dec:`data = []
-#zh pack：地震數 (10) | 每次：q 個 1 + 0，r (5)
-#en pack: quakes (10) | each: q ones + a 0, r (5)
-#zh q * 32 + r 個 '.'，再 'E'
-#en q * 32 + r dots, then 'E'
 {0}
 `,
     enc:`def put(p, v, w):
@@ -1158,8 +1124,6 @@ def pr(x):
         pr(x // 10)
     data.append(x % 10 + 1)
 for i in range(inp(9)):
-    #zh q 個 1 + 0，r (2)；x = q * 4 + r + 1；筆間 0
-    #en q ones + a 0, r (2); x = q * 4 + r + 1; 0 between entries
     {0}
 `,
     enc:`def put(p, v, w):
@@ -1225,10 +1189,6 @@ while p[0] < len(pack):
         else:
             data.append(13 + c)
     data.append(1)
-    #zh 第一個 (6) | 個數 (4) | 之後每個：差 − 1 = (4)，每個 1 再 +16
-    #en first (6) | count (4) | then each: gap − 1 = (4), +16 per 1
-    #zh 「, 」= 2, 1
-    #en ", " = 2, 1
     {0}
 `,
     enc:`def put(p, v, w):
@@ -1304,7 +1264,9 @@ while q < 11:
     data.append(0)
 ` },
     ],
-    dec:`data = []
+    dec:`#zh 第二天，還是那個檔。
+#en day two, same file.
+data = []
 def d(x):
     data.append(7 + x // 10)
     data.append(7 + x % 10)
@@ -1348,10 +1310,6 @@ for k in range(1, read(5) + 1):
     pr(S)
     data.append(" KB)")
     data.append(0)
-    #zh 每印一行前：時間動了? (1) → 秒 − 1 (5)；行尾 0
-    #en before each line: clock moved? (1) → seconds − 1 (5); 0 ends a line
-    #zh f = 斷在第幾成，只斷一次
-    #en f = the tenth where it breaks, once
     {0}
     L("INFO  done ")
     data.append(0)
@@ -1439,10 +1397,10 @@ for d in data:
     else:
         data.append(read(6))
 `]],
-    dec:`data = []
+    dec:`#zh 星璃的作業，紅筆改。
+#en Stella's homework, marked in red.
+data = []
 n = read(11)
-#zh 旗標 (1)：1 → 往回 (10)、長度 (6) + 3；0 → 一個字 (6)
-#en flag (1): 1 → back (10), length (6) + 3; 0 → one char (6)
 {0}
 `,
     enc:`def put(p, v, w):
@@ -1495,7 +1453,9 @@ for d in data:
         n += 1
 ` },
     ],
-    dec:`data = []
+    dec:`#zh 輪到我玩了。
+#en my turn.
+data = []
 def num(v):
     if v > 99:
         data.append(v // 100 + 5)
@@ -1506,8 +1466,6 @@ V = [0, read(7), read(9), read(6), read(6)]
 n = read(3) + 1
 for i in range(30):
     V[0] += 1
-    #zh x 或 y (1)、+1 或 −1 (1) | 掉血? (1) → (4) | 拿錢? (1) → (5) | 多道具? (1)
-    #en x or y (1), +1 or −1 (1) | hp lost? (1) → (4) | gold? (1) → (5) | item? (1)
     {0}
     data.append('{\\n  "turn": ')
     num(V[0])
@@ -1619,14 +1577,14 @@ while c != '\\r':
     c = huffman(C, S)
 ` },
     ],
-    dec:`data = []
+    dec:`#zh 船長自己收著的。
+#en the captain kept these himself.
+data = []
 S = '\\t eatosnilrh.wdympufb\\ncg,kIvTA\\rW:SxD8312qjROGLYCJ6NP0K'
 C = [0, 0, 0, 2, 6, 4, 12, 3, 4, 7, 4, 12]
 b = []
 for z in range(2):
     m = len(b)
-    #zh huffman(C, S)：'\\t' → 往回 (10)、長度 (6) + 4；'\\r' → 結束
-    #en huffman(C, S): '\\t' → back (10), length (6) + 4; '\\r' → end
     {0}
 for j in range(m, len(b)):
     data.append(b[j])
@@ -1705,7 +1663,9 @@ else:
     refs:[[`h = 2 * (i % 100 < 8)
 `, `c[h + s] += 1
 `]],
-    dec:`data = []
+    dec:`#zh 溫室三號艙先關了。
+#en greenhouse bay 3 is shut for now.
+data = []
 pack = pack + [0] * 40
 low = 0
 high = 0
@@ -1718,8 +1678,6 @@ for i in range(2000):
         high = high * 2 % 4294967296 + 1
         code = code * 2 % 4294967296 + pack[q]
         q += 1
-    #zh h = 這個 bit 用哪組計數（0 或 2）
-    #en h = which pair of counts this bit uses (0 or 2)
     {0}
     total = c[h] + c[h + 1]
     step = (high - low + 1) // total
@@ -1730,8 +1688,6 @@ for i in range(2000):
     else:
         s = 1
         low = low + step * c[h]
-    #zh 更新計數
-    #en update the counts
     {1}
     data.append(s)
 `,
@@ -1784,7 +1740,9 @@ if total > 126:
         c[j] = (c[j] + 1) // 2
 ` },
     ],
-    dec:`data = []
+    dec:`#zh 天線今天只排到三小時。
+#en three hours on the dish today.
+data = []
 pack = pack + [0] * 40
 low = 0
 high = 0
@@ -1800,8 +1758,6 @@ for i in range(1728):
     total = c[0] + c[1] + c[2] + c[3]
     step = (high - low + 1) // total
     v = (code - low) // step
-    #zh 找 s、縮 [low, high]、c[s] += 4，舊 total > 126 就減半
-    #en find s, shrink [low, high], c[s] += 4, halve if old total > 126
     {0}
 `,
     enc:`def put(p, v, w):
@@ -1847,7 +1803,9 @@ for s in range(43):
 prev = s
 ` },
     ],
-    dec:`data = []
+    dec:`#zh 回信晚了一年，她說沒關係。
+#en a year late replying; she says it's fine.
+data = []
 pack = pack + [0] * 40
 n = read(12)
 code = read(32)
@@ -1862,8 +1820,6 @@ for i in range(n):
         high = high * 2 % 4294967296 + 1
         code = code * 2 % 4294967296 + pack[q]
         q += 1
-    #zh 選 base，total = Σ T[base + s] * 24 + 1
-    #en pick base, total = Σ T[base + s] * 24 + 1
     {0}
     step = (high - low + 1) // total
     v = (code - low) // step
@@ -1875,8 +1831,6 @@ for i in range(n):
     data.append(s)
     high = low + step * cum - 1
     low = low + step * (cum - T[base + s] * 24 - 1)
-    #zh 更新
-    #en update
     {1}
 `,
     enc:`def put(p, v, w):
@@ -1934,16 +1888,14 @@ for d in data:
         i += 1
 ` },
     ],
-    dec:`data = []
+    dec:`#zh 又是這一段。
+#en this bit again.
+data = []
 T = [5, 6, 14, 16, 17, 18, 23, 25]
 R = []
 for i in range(1348):
     R.append(read(3))
 i = 0
-#zh 改動數 (6) | 每個：位置 (11) 種類 (2) 新字 (3)
-#en edits (6) | each: position (11) kind (2) new value (3)
-#zh 種類 0 換、1 插、2 刪（刪沒有新字）
-#en kind 0 replace, 1 insert, 2 delete (no new value)
 {0}
 while i < 1348:
     data.append(T[R[i]])
@@ -2063,13 +2015,13 @@ while 1:
     p += 1
 ` },
     ],
-    dec:`data = []
+    dec:`#zh 換對手了，聽說是新一屆的學生。
+#en new opponent: this year's class.
+data = []
 Q = [0, 0, 0, 2, 8, 5, 4, 2, 2, 4]
 R = '\\neailnorstchmpubdgyfkvwjqxz'
 w = [''] * 30
 for k in range(700):
-    #zh 共用開頭 rice(1) | huffman(Q, R) 到換行
-    #en shared prefix rice(1) | huffman(Q, R) up to a newline
     {0}
 `,
     enc:`def put(p, v, w):
@@ -2137,7 +2089,9 @@ for g in L:
         data.append(' #'[v] * sx)
 ` },
     ],
-    dec:`data = []
+    dec:`#zh 晚餐少一道菜。
+#en one dish fewer at dinner.
+data = []
 read(350)
 sx = read(2) + 1
 sy = read(2) + 1
@@ -2148,8 +2102,6 @@ for k in range(read(4)):
 H = 7 * sy
 S = (H - 1) // sl
 for y in range(H):
-    #zh 字 g 第 r 列第 c 行 = pack[35 * g + 5 * r + c]
-    #en glyph g row r col c = pack[35 * g + 5 * r + c]
     {0}
     data.append(' ' * (1 + y // sl))
     data.append('\\n')
@@ -2246,7 +2198,9 @@ for j in range(rice(1) + 2):
     num(p)
 ` },
     ],
-    dec:`data = []
+    dec:`#zh 他整理了兩年。
+#en two years of his own sorting.
+data = []
 Q = [0, 0, 0, 2, 7, 3, 9, 5, 4, 4, 15, 2]
 R = [1, 39, 35, 42, 47, 48, 50, 51, 52, 38, 43, 45, 4, 37, 40, 41, 46, 49, 53, 55, 57, 3, 25, 33, 36, 44, 0, 24, 32, 54, 18, 19, 20, 21, 9, 13, 15, 16, 17, 22, 23, 26, 27, 28, 29, 30, 31, 34, 56, 5, 8]
 def num(v):
@@ -2279,8 +2233,6 @@ for r in range(10):
         data.append(s)
         if s == 1:
             break
-    #zh 個數 rice(1) + 2 | 每個：差 − 1 = rice(4)；「, 」= 3, 1
-    #en count rice(1) + 2 | each: gap − 1 = rice(4); ", " = 3, 1
     {0}
     data.append(0)
 p = 0
@@ -2414,7 +2366,9 @@ for e in range(1, 16):
             put(e, 5)
 ` },
     ],
-    dec:`data = []
+    dec:`#zh 這個格式很久沒人用了。
+#en nobody's used this format in years.
+data = []
 def put(v, w):
     for j in range(w):
         data.append(v >> w - 1 - j & 1)
@@ -2431,8 +2385,6 @@ put(n, 8)
 C = [0] * 128
 Q = [0] * 16
 R = []
-#zh canonical Huffman：照 (L[b], b) 配碼 → C、Q、R，put(b, 8)、put(e, 5)
-#en canonical Huffman: codes in (L[b], b) order → C, Q, R, put(b, 8), put(e, 5)
 {0}
 t = []
 n = read(12)
@@ -2570,13 +2522,11 @@ for d in data:
       { answer:`img.append(pack[y // 16 * 8 + x // 16])
 ` },
     ],
-    dec:`img = []
+    dec:`#zh 每個人都要畫一個。
+#en everyone had to draw one.
+img = []
 for y in range(128):
     for x in range(128):
-        #zh pack：每張 8×8 的小圖（64 個值）
-        #en pack: one 8×8 picture per case (64 values)
-        #zh 放大 16 倍：每 16×16 一格
-        #en scale ×16: each 16×16 block is one value
         {0}
 `,
     enc:``,
@@ -2592,8 +2542,6 @@ for r in range(16):
     c = 222 if read(1) else 57
     for y in range(8):
         for x in range(128):
-            #zh 每點 1 bit：亮的是這一列字的顏色 c，暗的是 4
-            #en 1 bit a pixel: lit is this text row's colour c, dark is 4
             {0}
 `,
     enc:``,
@@ -2609,8 +2557,6 @@ for r in range(16):
 for y in range(64):
     for x in range(64):
         if x < 32 and y < 32:
-            #zh 左上：黑白棋盤，一格 4×4（左上角那格是黑的 0）
-            #en top-left: a black/white checkerboard of 4×4 squares (top-left square black, 0)
             {0}
         elif y < 32:
             v = 8 * (x - 32) if y >> 3 & 1 else 255 - 8 * (x - 32)
@@ -2628,7 +2574,9 @@ for y in range(64):
       { answer:`img.append(Q[min(y, 127 - y) * 64 + min(x, 127 - x)])
 ` },
     ],
-    dec:`P = []
+    dec:`#zh 地球寄上來的，說是她自己剪的。
+#en from Earth. They say she cut it herself.
+P = []
 for i in range(8):
     P.append(read(8))
 Q = []
@@ -2637,8 +2585,6 @@ for i in range(4096):
 img = []
 for y in range(128):
     for x in range(128):
-        #zh 左右、上下對稱：Q 只存左上 64×64
-        #en mirrored left-right and top-bottom: Q holds only the top-left 64×64
         {0}
 `,
     enc:``,
@@ -2651,10 +2597,10 @@ for k in range(gamma()):
     img.append(c)
 ` },
     ],
-    dec:`img = []
+    dec:`#zh 不是我們的。
+#en not ours.
+img = []
 while len(img) < 4096:
-    #zh 一段 = 顏色 (8 bits) + 長度 gamma()
-    #en one run = colour (8 bits) + length gamma()
     {0}
 `,
     enc:``,
@@ -2667,13 +2613,13 @@ for k in range(gamma()):
     img.append(c)
 ` },
     ],
-    dec:`P = []
+    dec:`#zh 火箭比上次那張大。
+#en the rocket is bigger than last time.
+P = []
 for i in range(8):
     P.append(read(8))
 img = []
 while len(img) < 16384:
-    #zh 一段 = 調色盤編號 (3 bits) + 長度 gamma()
-    #en one run = palette index (3 bits) + length gamma()
     {0}
 `,
     enc:``,
@@ -2694,12 +2640,8 @@ for i in range(read(8)):
     s.append(read(9))
 img = []
 for i in range(4096):
-    #zh 預測 a = 左邊那一點（每列開頭當 0）
-    #en prediction a = the pixel to the left (0 at the start of a row)
     {0}
     v = huffman(c, s)
-    #zh v 是 zigzag 過的差：0,1,2,3,4… → 0,-1,1,-2,2…
-    #en v is the zigzagged difference: 0,1,2,3,4… → 0,-1,1,-2,2…
     {1}
 `,
     enc:``,
@@ -2725,10 +2667,6 @@ for i in range(4096):
     a = img[i - 1] if i % 64 else 0
     b = img[i - 64] if i >= 64 else 0
     d = img[i - 64 - 1] if i % 64 and i >= 64 else 0
-    #zh MED：用左 a、上 b、左上 d 猜 p
-    #en MED: guess p from left a, up b, up-left d
-    #zh d ≥ 兩者 → 小的；d ≤ 兩者 → 大的；否則 a + b - d
-    #en d ≥ both → the smaller; d ≤ both → the larger; else a + b - d
     {0}
     v = huffman(c, s)
     e = -(v + 1 >> 1) if v & 1 else v >> 1
@@ -2744,7 +2682,9 @@ b = D[i - 192] if i >= 192 else 0
 d = D[i - 192 - 3] if i % 192 > 2 and i >= 192 else 0
 ` },
     ],
-    dec:`def tab():
+    dec:`#zh 邊上那一道是什麼？
+#en what's that streak at the edge?
+def tab():
     c = [0] * 66
     s = []
     for i in range(read(8)):
@@ -2754,10 +2694,6 @@ d = D[i - 192 - 3] if i % 192 > 2 and i >= 192 else 0
 H = [tab(), tab(), tab()]
 D = [0] * 12288
 for i in range(12288):
-    #zh R,G,B 交錯：同一色的左邊在 3 個值前，上面在 192 個值前
-    #en R,G,B interleaved: same colour to the left is 3 values back, above is 192 back
-    #zh 不存在的鄰居當 0
-    #en missing neighbours count as 0
     {0}
     if d >= max(a, b):
         p = min(a, b)
@@ -2778,15 +2714,15 @@ img = D
       { answer:`a = img[i - 4] // 85 if i % 128 > 3 else 0
 ` },
     ],
-    dec:`c = [0] * 66
+    dec:`#zh 報紙上有我們，很小一塊。
+#en we made the paper. A small corner.
+c = [0] * 66
 s = []
 for i in range(read(8)):
     c[read(4)] += 1
     s.append(read(3))
 img = []
 for i in range(16384):
-    #zh 網點每 4 點重複：跟同一列往左第 4 點比（值是 0–3 × 85，每列開頭當 0）
-    #en the dots repeat every 4: compare with the 4th pixel to the left (values 0–3 × 85, 0 at row start)
     {0}
     v = huffman(c, s)
     img.append(85 * (a + (-(v + 1 >> 1) if v & 1 else v >> 1)))
@@ -2818,8 +2754,6 @@ for i in range(16384):
         p = a + b - d
     v = huffman(c, s)
     e = -(v + 1 >> 1) if v & 1 else v >> 1
-    #zh 近無損：差 e 一格是 13；結果夾在 0–255
-    #en near-lossless: one step of e is 13; clamp to 0–255
     {0}
 `,
     enc:``,
@@ -2836,7 +2770,9 @@ C[y * 128 + 2 * k] = a
 C[y * 128 + 2 * k + 1] = a - T[h + k]
 ` },
     ],
-    dec:`def tab(m):
+    dec:`#zh 不是天線的問題。
+#en it's not the antenna.
+def tab(m):
     c = [0] * 66
     s = []
     for i in range(read(8)):
@@ -2872,16 +2808,12 @@ while n <= 128:
         for y in range(n):
             T.append(C[y * 128 + x])
         for k in range(h):
-            #zh Haar（直的）：T 前半是平均、後半是差，還原上下兩點
-            #en Haar (vertical): first half of T is averages, second half differences; rebuild the two pixels
             {0}
     for y in range(n):
         T = []
         for x in range(n):
             T.append(C[y * 128 + x])
         for k in range(h):
-            #zh Haar（橫的）：同上，還原左右兩點
-            #en Haar (horizontal): same, rebuild the left and right pixels
             {1}
     n = n * 2
 img = []
@@ -2898,10 +2830,10 @@ for v in C:
       { answer:`img.append(P[huffman(c, s)])
 ` },
     ],
-    dec:`P = []
+    dec:`#zh 地瓜比較撐得住。
+#en the sweet potatoes are holding up better.
+P = []
 for i in range(read(5)):
-    #zh 調色盤：每色 R, G, B 各 8 bits
-    #en palette: R, G, B, 8 bits each
     {0}
 c = [0] * 66
 s = []
@@ -2910,8 +2842,6 @@ for i in range(read(8)):
     s.append(read(5))
 img = []
 for i in range(16384):
-    #zh 每點一個調色盤編號，用 huffman(c, s) 讀
-    #en each pixel is one palette index, read with huffman(c, s)
     {1}
 `,
     enc:``,
@@ -2986,10 +2916,6 @@ for p in range(3):
                             G[v * 8 + x] += T[u * 8 + x] * f
             for y in range(8):
                 for x in range(8):
-                    #zh 第二步反 DCT（直的）：t = 所有 v 的 T[v * 8 + y] × G[v * 8 + x] 加總
-                    #en second inverse-DCT pass (vertical): t = sum over v of T[v * 8 + y] × G[v * 8 + x]
-                    #zh 定點：起始 1 << 25（四捨五入），>> 26 後加回 128
-                    #en fixed point: start at 1 << 25 (rounding), >> 26, then add 128
                     {0}
             b += 1
     P.append(X)
@@ -3011,7 +2937,9 @@ else:
     img.append([G[j], G[j + 1], G[j + 2]])
 ` },
     ],
-    dec:`P = []
+    dec:`#zh 第七頁多了一條線。
+#en an extra line on slide 7.
+P = []
 for i in range(read(2)):
     P.append([read(8), read(8), read(8)])
 c = [0] * 66
@@ -3032,10 +2960,6 @@ for i in range(3072):
 img = []
 for y in range(128):
     for x in range(128):
-        #zh t 不是 0：文字顏色 P[t - 1]
-        #en t not 0: text colour P[t - 1]
-        #zh t 是 0：背景 G（32×32 的 R,G,B，放大 4 倍）
-        #en t is 0: background G (32×32 R,G,B, scaled ×4)
         {0}
 `,
     enc:``,
@@ -3061,15 +2985,11 @@ def bit(k):
     b = (r >> 11) * Pr[k]
     if S[1] < b:
         S[0] = b
-        #zh 看到 0：Pr[k] 往 2048 靠近 1/32（>> 5）
-        #en saw a 0: move Pr[k] 1/32 of the way toward 2048 (>> 5)
         {0}
         v = 0
     else:
         S[1] -= b
         S[0] = r - b
-        #zh 看到 1：Pr[k] 往 0 靠近 1/32
-        #en saw a 1: move Pr[k] 1/32 of the way toward 0
         {1}
         v = 1
     while S[0] < 16777216:
@@ -3111,8 +3031,6 @@ for y in range(256):
         else:
             p = w + n - nw
         D = dh + dv + 2 * abs(ew)
-        #zh 情境 q = D 超過 T 裡的幾個門檻（0–7）
-        #en context q = how many thresholds in T that D exceeds (0–7)
         {2}
                 q += 1
         v = res(q)
@@ -3223,8 +3141,6 @@ while i < 65536:
                         q += 1
             v = res((c * 8 + q) * 100)
             D[j] = p + (-(v + 1 >> 1) if v & 1 else v >> 1)
-        #zh D 存的是 G、R − G、B − G：還原 R, G, B
-        #en D holds G, R − G, B − G: rebuild R, G, B
         {0}
         i += 1
         m = 0
@@ -3239,7 +3155,9 @@ for v in W:
     t += T[v * 8 + y] * G[v * 8 + x]
 ` },
     ],
-    dec:`Pr = [1024] * 600
+    dec:`#zh 家鄉，從上面看。
+#en home, from above.
+Pr = [1024] * 600
 S = [4294967295, 0, 5]
 for i in range(5):
     S[1] = S[1] << 8 | pack[i]
@@ -3342,8 +3260,6 @@ for p in range(3):
                         q = L[y - x - 1]
                     else:
                         q = cr
-                    #zh 反 DCT 的殘差 t = 所有 v 的 T[v * 8 + y] × G[v * 8 + x] 加總，起始 1 << 25（同 3-14）
-                    #en inverse-DCT residual t = sum over v of T[v * 8 + y] × G[v * 8 + x], starting at 1 << 25 (as in 3-14)
                     {0}
                     R[(by + y) * n + bx + x] = min(255, max(0, q + (t >> 26)))
     P.append(R)
