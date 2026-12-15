@@ -45,10 +45,10 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 .top { display:flex; align-items:center; gap:calc(12 * var(--u)); padding:calc(20 * var(--u)) 0 calc(32 * var(--u)); }
 .top h2 { margin:0; font-size:inherit; font-weight:normal; letter-spacing:.12em; flex:1; }
 .top .label { font-variant-numeric:tabular-nums; }
-.back { border:1px solid var(--line); }
+.back { border:1px solid var(--line); min-width:calc(120 * var(--u)); }   /* 中英文換來換去，標題不跟著橫移 */
 
 /* 章節方塊 */
-#game.quick .right > h2:nth-of-type(2), #game.quick .right > dl:nth-of-type(2) { display:none; }   /* 快速體驗只看通關：收起星數門檻 */
+#game.quick:not(.image) .right > h2:nth-of-type(2), #game.quick:not(.image) .right > dl:nth-of-type(2) { display:none; }   /* 快速體驗只看通關：收起星數門檻；圖片題留下容許誤差 */
 #game.free .right > h2:nth-of-type(-n+2), #game.free .right > dl:nth-of-type(-n+2), #game.free #total, #game.free #bits { display:none; }
 #chapterGrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(calc(280 * var(--u)), 1fr)); gap:calc(16 * var(--u)); }
 #chapterGrid .block:last-child { grid-column:1 / -1; }   /* 第六章是最後一章：自己佔滿最後一排 */
@@ -176,7 +176,8 @@ textarea[readonly] { color:var(--dim); }
 #toc { overflow:auto; border-right:1px solid var(--line); padding:calc(8 * var(--u)) 0; display:flex; flex-direction:column; }
 #toc button { text-align:left; letter-spacing:0; color:var(--dim); padding:calc(7 * var(--u)) calc(14 * var(--u)); }
 #toc button[aria-current=true] { color:var(--fg); }
-#toc button[aria-current=true]::before { content:'▸ '; color:var(--gold); }
+#toc button { position:relative; }
+#toc button[aria-current=true]::before { content:'▸'; color:var(--gold); position:absolute; left:calc(3 * var(--u)); }   /* 箭頭放在左邊留白裡：選到哪一頁都不會變寬、換行 */
 #toc button.locked { color:var(--line); }
 #page .lock { color:var(--line); }
 #page { overflow:auto; padding:calc(22 * var(--u)) calc(36 * var(--u)) calc(48 * var(--u)); }
@@ -202,12 +203,14 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 .total { font-size:calc(26 * var(--u)); color:var(--gold); padding:calc(10 * var(--u)) calc(14 * var(--u)) calc(4 * var(--u)); text-align:right; font-variant-numeric:tabular-nums; }
 .total small { font-size:calc(12 * var(--u)); color:var(--dim); }
 .got { color:var(--gold) !important; }
-.bar { grid-area:bar; display:flex; align-items:center; border:1px solid var(--line); margin-top:-1px; }
+.bar { grid-area:bar; display:flex; align-items:center; height:calc(50 * var(--u)); box-sizing:border-box; border:1px solid var(--line); margin-top:-1px; }
 #msg { flex:1; padding:calc(12 * var(--u)) calc(14 * var(--u)); color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #msg.bad { color:var(--bad); } #msg.good { color:var(--gold); } #msg.run { color:var(--fg); }
 .spin { display:inline-block; width:.9em; height:.9em; margin-right:.6em; vertical-align:-.1em; border:2px solid var(--line); border-top-color:var(--gold); border-radius:50%; animation:spin .8s linear infinite; }   /* 判定執行中 */
 @keyframes spin { to { transform:rotate(360deg); } }
 #run.stop { color:var(--bad); }
+#run, #loadBest { min-width:calc(86 * var(--u)); }   /* run／stop、best／draft 換字時寬度不變 */
+#framePlay { width:2em; }
 .bar button { border-left:1px solid var(--line); padding:calc(12 * var(--u)) calc(24 * var(--u)); }
 /* 快速體驗：程式寫好一大半，核心那幾行挖掉，換成可以打多行的框 */
 #easy { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; }
@@ -224,8 +227,11 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 /* 1-12、2-23、2-24 劇情題：不用寫程式也沒有目標，左欄和 encoder 收起來，圖畫在中間 */
 #game.story :is(.left, #stars, .right > h2:nth-of-type(2), [data-tab=encoder]) { display:none; }
 #game.story .mid { grid-column:1 / 3; }
+#saveWarn { position:fixed; left:50%; transform:translateX(-50%); max-width:60vw; bottom:calc(60 * var(--u)); pointer-events:none; z-index:9; padding:calc(8 * var(--u)) calc(16 * var(--u)); background:var(--bad); color:var(--bg); text-align:center; }
 #draw { flex:1; min-height:0; width:100%; }
 #draw[hidden] { display:none; }
+#occ { flex:1; min-height:0; width:100%; }
+#occ[hidden] { display:none; }
 #pause { background:var(--bg); color:var(--fg); border:1px solid var(--line); padding:calc(24 * var(--u)); }
 #pause::backdrop { background:rgba(11,11,10,.75); }
 #pause nav { display:grid; gap:calc(2 * var(--u)); min-width:calc(200 * var(--u)); }
@@ -233,6 +239,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 </style>
 </head>
 <body>
+<div id="saveWarn" role="alert" hidden></div>
 
 <div id="title" class="screen">
   <canvas id="bg" aria-hidden="true"></canvas>
@@ -319,6 +326,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
       <div id="codeMirror" aria-hidden="true"></div>
     </div>
     <canvas id="draw" role="img" hidden></canvas>
+    <canvas id="occ" role="img" hidden></canvas>
   </section>
   <section class="right">
     <h2>size</h2>
@@ -331,6 +339,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
   </section>
   <div class="bar">
     <span id="msg"></span>
+    <button id="loadBest">best</button>
     <button id="run" disabled>run</button>
   </div>
 </div>
@@ -424,7 +433,7 @@ const STR = {
     wipe:'Erase', wiped:'Erased', cancel:'Cancel', wipeTitle:'Erase everything?',
     wipeBody:'Every star, every best score, and every encoder, decoder and pack you have written will be deleted. This cannot be undone. Type ERASE to confirm.', wipeWord:'ERASE', small:'S', medium:'M', large:'L', on:'On', off:'Off',
     code:'Program', running:'Running', loadingPy:'Loading Python', stopped:'Stopped', soon:'Coming soon', challenge:'Challenge',
-    correct:'Output correct', shared:'S', symbols:'symbols', needStars:'Unlocks at {n} ★. You have {have}.', needChapter:'Unlocks when every level of chapter {n} is cleared.', needLevel:'Unlocks when you clear “{n}”.', needClear:'Unlocks at ✓ {n}. You have ✓ {have}.', needCh:'Opens at ✓ {n} (✓ {have} so far)',
+    saveFail:'Progress is NOT being saved: browser storage is full or blocked. Clearing old levels in Settings frees space.', correct:'Output correct', shared:'S', symbols:'symbols', needStars:'Unlocks at {n} ★. You have {have}.', needChapter:'Unlocks when every level of chapter {n} is cleared.', needLevel:'Unlocks when you clear “{n}”.', needClear:'Unlocks at ✓ {n}. You have ✓ {have}.', needCh:'Opens at ✓ {n} (✓ {have} so far)',
     aboutText:`Each level gives you some data. Write a decoder that rebuilds it. Your score is the decoder's size plus the pack it reads; smaller is better.
 
 <b>Data sources</b>
@@ -444,7 +453,7 @@ Created by swear` },
     wipe:'清除', wiped:'已清除', cancel:'取消', wipeTitle:'全部清除？',
     wipeBody:'所有星星、最佳紀錄，還有你寫過的每一份 encoder、decoder、pack 都會刪掉，無法復原。輸入「清除」確認。', wipeWord:'清除', small:'小', medium:'中', large:'大', on:'開', off:'關',
     code:'程式', running:'執行中', loadingPy:'載入 Python 中', stopped:'已停止', soon:'製作中', challenge:'挑戰',
-    correct:'輸出正確', shared:'共', symbols:'個符號', needStars:'要 {n} 顆星才會打開，你現在有 {have} 顆。', needChapter:'第 {n} 章的題目全部過關就會打開。', needLevel:'過了「{n}」就會打開。', needClear:'累積 ✓ {n} 才會打開，你現在有 ✓ {have}。', needCh:'累積 ✓ {n} 後打開（現在 ✓ {have}）',
+    saveFail:'進度沒有存進去：瀏覽器的儲存空間滿了或被擋住。到設定清除進度可以騰出空間。', correct:'輸出正確', shared:'共', symbols:'個符號', needStars:'要 {n} 顆星才會打開，你現在有 {have} 顆。', needChapter:'第 {n} 章的題目全部過關就會打開。', needLevel:'過了「{n}」就會打開。', needClear:'累積 ✓ {n} 才會打開，你現在有 ✓ {have}。', needCh:'累積 ✓ {n} 後打開（現在 ✓ {have}）',
     aboutText:`每一題給一份資料。寫一支 decoder 把它還原出來；decoder 的大小加上它讀的 pack，越小越好。
 
 <b>資料來源</b>
@@ -494,9 +503,16 @@ const LEVEL_EN = {
   '2-21':"The Packet the Captain Kept",
 };
 const t = k => STR[save.opts.lang][k];
+const drawSlot = L => { if (L.draw) Object.assign(slot(), { encoder:`pack = [${[...L.blob.replace(/\n/g, '')]}]`, decoder:L.dec.split('\n').filter(l => !/^ *#(zh|en) /.test(l) || l.includes(`#${save.opts.lang} `)).join('\n'), pack:L.blob }); };   // 地球（或信天翁號）寫好的，每次進來都用原版；註解只留目前語言的
+function localize(L) {   // 有分語言資料的題目（2-23 第一行是名字）：換成目前語言那一份；開著的劇情題連程式一起換
+  L.base ??= { sym:L.sym, data:L.data, dec:L.dec, blob:L.blob, copies:L.draw?.copies };
+  const v = { ...L.base, ...L.lang[save.opts.lang] };
+  Object.assign(L, { sym:v.sym, data:v.data, dec:v.dec, blob:v.blob }); if (L.draw) L.draw.copies = v.copies;
+}
 const loc = (o, k) => (save.opts.lang === 'en' ? o.en?.[k] : undefined) ?? o[k];   // 章節文字
 const levelName = L => save.opts.lang === 'en' ? L.en ?? LEVEL_EN[L.id] ?? L.name : L.name;
 function applyLang() {
+  for (const L of Object.values(LEVELS).flat()) if (L.lang) localize(L);
   document.documentElement.lang = save.opts.lang === 'en' ? 'en' : 'zh-Hant';
   document.querySelectorAll('[data-i]').forEach(e => e.textContent = t(e.dataset.i));
   document.querySelectorAll('[data-h]').forEach(e => e.innerHTML = t(e.dataset.h));
@@ -511,7 +527,7 @@ function mergeSave(disk) {   // 把 disk（別的分頁寫的）併進 save；�
     const mine = save.levels[id], theirs = dl[id];
     if (!same(mine, sl[id])) {   // 這個分頁改過：留自己的，但別的分頁在這之後破了更好的成績（同一版題目）就留那個
       const b = plain(theirs).best;   // 存檔裡的成績和上次同步時一樣，就不是別的分頁新破的（例如這邊剛清除進度），不拿回來
-      if (mine && b != null && b !== plain(sl[id]).best && plain(theirs).ver === mine.ver && (mine.best == null || b < mine.best)) mine.best = b;
+      if (mine && b != null && b !== plain(sl[id]).best && plain(theirs).ver === mine.ver && (mine.best == null || b < mine.best)) { mine.best = b; mine.bestCode = plain(theirs).bestCode; }
       continue;
     }
     if (same(mine, theirs)) continue;
@@ -521,7 +537,7 @@ function mergeSave(disk) {   // 把 disk（別的分頁寫的）併進 save；�
     else save.levels[id] = theirs;
   }
   let opts = false;
-  for (const k of Object.keys(dop)) if (same(save.opts[k], sop[k]) && !same(save.opts[k], dop[k])) { save.opts[k] = dop[k]; opts = true; }
+  for (const k of Object.keys(dop)) if (k !== 'guidePage' && same(save.opts[k], sop[k]) && !same(save.opts[k], dop[k])) { save.opts[k] = dop[k]; opts = true; }
   return { changed, opts };
 }
 const persist = () => {   // 滿了或被擋也不能害得不能打字
@@ -531,7 +547,8 @@ const persist = () => {   // 滿了或被擋也不能害得不能打字
     got = { ...mergeSave(readSave()), was };
     const text = JSON.stringify(save);
     localStorage.setItem('cii', text); synced = JSON.parse(text);
-  } catch {}
+    $('saveWarn').hidden = true;
+  } catch { const w = $('saveWarn'); if (w) { w.textContent = t('saveFail'); w.hidden = false; } }   // 存不進去（多半是空間滿了）：一定要讓玩家知道，不然重新整理才發現進度沒了
   if (got) try { syncedUI(got); } catch {}   // 載入途中畫面還沒準備好就算了   // 寫的時候併進來別的分頁的改動（通知還沒到）：畫面一樣要更新，之後的通知已經不會再算它有變
 };
 addEventListener('storage', e => {   // 別的分頁存了：併進來，畫面跟著更新
@@ -541,17 +558,18 @@ addEventListener('storage', e => {   // 別的分頁存了：併進來，畫面�
   synced = readSave();   // 另外讀一份：併進 save 的物件不能和 synced 共用，不然改了 save 會以為沒改
   syncedUI({ ...got, was });
 });
+function refreshChapter() { const f = document.activeElement?.textContent; chapY = [chap, $('chapter').scrollTop]; openChapter(chap); [...$('chapList').querySelectorAll('button')].find(b => b.textContent === f)?.focus(); }
 function syncedUI({ changed, opts, was }) {
   if (!changed.length && !opts) return;   // 載入時也會走到這裡，那時 lv、current 都還沒宣告：沒變就先走
-  if (opts) { applyOpts(); applyLang(); Sound.setVolume(); }   // 別的分頁調了音量，這邊也跟著
+  if (opts) { applyOpts(); applyLang(); Sound.setVolume(); if (lv) { $('lname').textContent = levelName(lv); drawSlot(lv); } if (current === 'game' && !$('manual').hidden) renderGuide(); if (fromGame) setBack.textContent = t('backGame'); }   // 別的分頁調了音量、換了語言：題名和翻開的說明書也要換
   if (!changed.length && !opts) return;
   if (current === 'chapters') renderChapters();
-  else if (current === 'chapter' && chap) { const f = document.activeElement?.textContent; openChapter(chap); [...$('chapList').querySelectorAll('button')].find(b => b.textContent === f)?.focus(); }
+  else if (current === 'chapter' && chap) refreshChapter();
   else if (current === 'settings') renderSettings();
   else if (current === 'guide') renderGuide();
   if (lv && (opts || JSON.stringify(save.levels[lv.id]) !== was)) {   // 開著的這題在別的分頁改過
     if (JSON.stringify(save.levels[lv.id]) !== was) { editRev++; last = null; live = null; renderResult(); }   // 程式換了：還在跑的舊結果不能蓋上來
-    if (lv.holes) easyRender(); else { renderEditor(); measureSoon(); }
+    if (lv.holes) { const k = document.activeElement?.dataset?.k; easyRender(); if (k != null) $('easyCode').querySelector(`[data-k="${k}"]`)?.focus(); } else { renderEditor(); measureSoon(); }   // 重畫框時游標留在原本那一格
   }
 }
 // 題目資料換過（ver 不同），舊的最佳成績就不算數，寫過的程式留著。
@@ -563,9 +581,9 @@ if (typeof LEVELS !== 'undefined' && typeof EASY !== 'undefined') {   // 題目�
   for (const [id, ver, from, qv] of ls) {
     const s = save.levels[id];
     if (!s) continue;
-    if (s.ver ? s.ver !== ver : OLD.includes(from ?? id)) s.best = null;
+    if (s.ver ? s.ver !== ver : OLD.includes(from ?? id)) { s.best = null; delete s.bestCode; }
     s.ver = ver;
-    if (from && s.qv !== qv) { s.best = null; s.fill = undefined; s.qv = qv; }   // 快速體驗從填空改成自己寫核心那幾行（qv 2），或某一題換了洞（題目自己的 qv）：舊寫的和成績都不算了
+    if (from && s.qv !== qv) { s.best = null; delete s.bestCode; s.fill = undefined; s.qv = qv; }   // 快速體驗從填空改成自己寫核心那幾行（qv 2），或某一題換了洞（題目自己的 qv）：舊寫的和成績都不算了
   }
   persist();
 }
@@ -581,7 +599,7 @@ function go(id) {
   current = id; SCREENS.forEach(k => $(k).hidden = k !== id);
   if (id !== 'game') onLeaveGame.forEach(f => f());
   if (id !== 'game' && playTimer) playFrames(false);   // 影片題的播放不在背景跑
-  if (id === 'title') anim.start(); else anim.stop();
+  if (id === 'title') { anim.start(); quickMode = godMode = false; } else anim.stop();   // 回到標題就不在快速體驗裡了：標題的說明書照一般進度鎖
   if (drawer && ['title', 'chapters', 'chapter'].includes(id)) showDraw(false);   // 離開題目：1-12、2-22 的動畫和聲音一起停
   if (id === 'title' || id === 'chapters') Sound.music('title'); else if ((id === 'chapter' || id === 'game') && chap) Sound.music(chap.id);   // 設定、說明書、關於：音樂照舊
   Sound.duck(id === 'game');
@@ -618,7 +636,7 @@ const CORPUS = [
 const STRAYS = {
   zh: [
     '訊號延遲 43 分鐘。昨天是 42。',   // 越飛越遠
-    '回程燃料：0 kg',   // 第一章的祕密，講得像一行報表
+    '回程窗口：—',   // 第一章的祕密：沒有回程，只是一欄空著的報表
     '這條線上不只有我們。',   // 信天翁號、還有更遠的東西
     '呼號 DIOMEDEA：無載波',   // Diomedea 是信天翁的屬名
     '它還在說話。',   // 第二章的祕密：信天翁號還在發訊號
@@ -633,7 +651,7 @@ const STRAYS = {
   ],
   en: [
     'LIGHT DELAY 43 MIN. YESTERDAY 42.',
-    'RETURN FUEL: 0 KG',
+    'RETURN WINDOW: —',
     'WE ARE NOT THE ONLY ONES ON THIS LINE.',
     'CALLSIGN DIOMEDEA: NO CARRIER',
     'IT IS STILL TALKING.',
@@ -786,13 +804,16 @@ function openChapter(ch) {
       b.children[3].textContent = best == null || L.free || L.holes ? '' : fmt(best);
       if (!quickMode && !godMode && !done(L) && (L.free && !ch.free ? (L.after ? main.filter(done).length < L.after : !reward) : seq.indexOf(L) >= open)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
       else b.onclick = () => openLevel(L);
+      b.dataset.id = L.id;
       li.append(b); ol.append(li);
     });
     list.append(ol);
   }
-  go('chapter');
-  list.querySelector('button')?.focus();
+  const y = chapY?.[0] === ch ? chapY[1] : 0;   // 從題目回來、或重畫同一章：捲動位置不變，焦點回到剛才那一題
+  go('chapter'); $('chapter').scrollTop = y;
+  (list.querySelector(`[data-id="${lv?.id}"]`) || list.querySelector('button'))?.focus({ preventScroll:true });
 }
+let chapY = null;
 
 // ---------- 設定 ----------
 function choice(el, opts, val, set) {
@@ -902,11 +923,14 @@ for (const L of Object.values(LEVELS).flat()) {
 const loadPixels = async L => Array.isArray(L.px) ? L.px : await (L.pxp ??= genFill(L).then(() => Promise.all((L.cases ?? [L.data]).map(inflate))).then(a => L.px = a));   // 解一次就留著；再進同一題、或還在解的時候進來都拿得到
 
 function openLevel(L) {
+  if (current === 'chapter') chapY = [chap, $('chapter').scrollTop];
   clearTimeout(easyTimer); lv = L; openId = L.id; last = null; live = null; tab = 'decoder'; caseIx = 0; frameIx = 0; playFrames(false);
   showDraw(false); $('game').classList.toggle('story', !!L.draw); $('game').classList.toggle('image', !!L.image);
   document.querySelector('[data-ltab=symbols]').textContent = L.id === '4-9' ? 'format + infer' : L.image ? 'format' : 'symbols';
+  $('frameNav').hidden = !(L.image?.frames > 1);   // 換題時馬上換掉上一題的播放列和畫面，不等像素載完
+  ['imgT', 'imgO', 'imgD'].forEach(id => { const c = $(id); c.getContext('2d')?.clearRect(0, 0, c.width, c.height); });
   if (L.image) loadPixels(L).then(() => { if (lv === L) drawImages(); }, e => { $('msg').className = 'bad'; $('msg').textContent = String(e.message ?? e); });
-  if (L.draw) Object.assign(slot(), { encoder:`pack = [${[...L.blob.replace(/\n/g, '')]}]`, decoder:L.dec.split('\n').filter(l => !/^ *#(zh|en) /.test(l) || l.includes(`#${save.opts.lang} `)).join('\n'), pack:L.blob });   // 地球（或信天翁號）寫好的，每次進來都用原版；註解只留目前語言的
+  drawSlot(L);
   measureNow();
   $('lname').textContent = levelName(L);
   $('game').classList.toggle('free', !!L.free && !L.draw);   // 第零章：不顯示大小和星
@@ -915,7 +939,8 @@ function openLevel(L) {
   const easy = !!L.holes;
   $('easy').hidden = !easy; document.querySelector('.mid .tabs').hidden = easy && !(L.enc || L.encView); document.querySelector('.mid .editor').hidden = easy;
   document.querySelector('[data-tab=pack]').hidden = easy;   // 快速體驗：encoder 是寫好的、看得到（和正式題一樣的程式），pack 由它產生
-  if (easy) { showGuide(false); easyTab(); easyRender(); easyRun(); $('easyCode').querySelector('textarea')?.focus(); return; }
+  if (easy) { showGuide(false); easyTab(); easyRender(); persist(); easyRun();   // 剛建好的空白填空也寫進去：不然別的分頁寫了這題，會被當成這邊改過而蓋掉
+    $('easyCode').querySelector('textarea')?.focus(); return; }
   if (L.guide && !slot().seen) { save.opts.guidePage = L.guide; slot().seen = true; showGuide(true); }   // 第零章第一次進來，翻到這題教的那一頁
   else showGuide(false);
   persist();
@@ -955,7 +980,7 @@ function easyRender() {
   });
   pre.querySelectorAll('textarea').forEach(b => b.fit());
 }
-new ResizeObserver(() => $('easyCode').querySelectorAll('textarea').forEach(b => b.fit())).observe($('easyCode'));   // 視窗或字級變了、從隱藏變成看得到，換行的位置跟著變
+new ResizeObserver(() => { const y = $('easy').scrollTop; $('easyCode').querySelectorAll('textarea').forEach(b => b.fit()); $('easy').scrollTop = y; }).observe($('easyCode'));   // 量高度時框會先縮成一行：捲動位置要放回去   // 視窗或字級變了、從隱藏變成看得到，換行的位置跟著變
 let easyTimer, easyMap = [];
 function easyTab() {   // 快速體驗的 encoder 分頁：寫好的 encoder，唯讀；decoder 分頁是有洞的範本
   const src = lv.enc || lv.encView || '', enc = tab === 'encoder' && !!src;   // 第三章的 encView 只給人看，不在瀏覽器裡跑
@@ -964,6 +989,7 @@ function easyTab() {   // 快速體驗的 encoder 分頁：寫好的 encoder，�
   if (enc) { renderEditor(); $('code').value = src; renderGutter(); } else $('easyCode').querySelector('textarea')?.fit?.();
 }
 function easyRun() {
+  clearTimeout(easyTimer);   // 手動按 run 了，排著的自動判定就不用再跑一次
   if (!lv?.holes) return;
   const s = slot(), msg = $('msg');
   const bad = lv.holes.findIndex((_, k) => !s.fill[k].trim());
@@ -1053,10 +1079,14 @@ function renderGuide() {   // 每一頁都列在目錄；還沒解鎖的點進�
   $('page').innerHTML = `<h2></h2>${lock ? '<p class="lock"></p>' : c.body}`; $('page').querySelector('h2').textContent = c.title;
   if (lock) $('page').querySelector('.lock').textContent = t(lock[0]).replace('{n}', lock[1]).replace('{have}', lock[2]);
 }
+let guideY = null;
 function showGuide(on) {
   if ($('manual').parentNode !== $('game')) $('game').querySelector('.head').after($('manual'));   // 標題那邊借走了，搬回來
+  if (on && $('manual').hidden) guideY = [$('easy').scrollTop, document.activeElement];   // 打開前記住寫到哪裡，關掉時回到原處
   $('manual').hidden = !on; $('game').classList.toggle('reading', on); $('guideBtn').setAttribute('aria-pressed', on);
-  if (on) renderGuide(); else focusCode().focus();
+  if (on) { renderGuide(); return; }
+  const [y, el] = guideY ?? [0, null]; guideY = null;
+  (el?.isConnected && el.closest('#easy, .editor') ? el : focusCode()).focus({ preventScroll:true }); $('easy').scrollTop = y;
 }
 $('guideBtn').onclick = () => showGuide($('manual').hidden);
 let ltab = 'data';
@@ -1076,6 +1106,7 @@ function renderCase() {
 }
 
 function renderEditor() {
+  showLoadBest();
   const s = slot(), gen = tab === 'decoder' && last?.generated != null;
   $('code').value = gen ? last.generated : s[tab];
   $('code').readOnly = gen || !!lv.draw || !!lv.holes;
@@ -1091,7 +1122,7 @@ function renderGutter() {
     g += `<div${st}>${last?.line === i && last.stage === tab ? `<span class="err">${label}</span>` : label}</div>`;
     b += `<div${st}>${per && per[i] ? per[i] : ''}</div>`;
   }
-  $('gutter').innerHTML = g; $('bits').innerHTML = b; $('bits').hidden = !per;
+  $('gutter').innerHTML = g; $('bits').innerHTML = b; $('bits').style.visibility = per ? '' : 'hidden';   // 欄位一直留著，只藏數字：打字打到一半時編輯區寬度不變
   syncScroll();
 }
 // 程式碼會自動換行：用一個看不見、一樣寬的 div 量出每一行實際折成多高，行號和 bits 用同樣的高度
@@ -1210,14 +1241,14 @@ function renderOutput() {
   if (out == null) { el.textContent = d; return; }
   el.textContent = '';
   for (const [t, c] of diffOps(d, out)) {
-    const txt = t === '+' ? (c.length > 2000 ? c.slice(0, 2000) + '…' : c).replace(/\n/g, ' \n') : c;
+    const txt = t === '+' ? (c.length > 2000 ? c.slice(0, 2000) + '…' : c).replace(/\n/g, '↵\n') : t === '-' ? c.replace(/\n/g, '↵\n') : c;   // 多出來或少了的換行畫成 ↵，看得到
     el.append(Object.assign(document.createElement('span'), { className:{ '=':'hit', '-':'lack', '+':'miss' }[t], textContent:txt }));
   }
 }
 // 編輯中即時算 decoder 和 pack 的大小；有 encoder 時 pack 要跑過才知道
 function measureNow() {
   if (!measure || !lv) return;
-  const s = slot(); live = JSON.parse(measure(s.decoder, s.pack, isMulti(), lv.image ? 256 : lv.sym.length, lv.id));   // 圖片題的字串一個字 8 bits
+  const s = slot(); live = JSON.parse(measure(last?.generated ?? s.decoder, s.pack, isMulti(), lv.image ? 256 : lv.sym.length, lv.id));   // 圖片題的字串一個字 8 bits
   if (s.encoder.trim() || lv.pack) live.pack = last?.pack ?? null;   // 快速體驗第三章的 pack 是題目給的，跑過才知道大小
 }
 let measureTimer;
@@ -1229,13 +1260,14 @@ function renderSizes() {
   const lib = Object.entries(src?.libs ?? {});
   const libBits = lib.reduce((a, [, v]) => a + v, 0);
   $('sprog').textContent = fmt(prog == null ? null : prog - libBits); $('spack').textContent = fmt(pack);
-  document.querySelectorAll('.lib').forEach(el => el.hidden = !lib.length);
-  $('slib').textContent = fmt(libBits); $('slib').title = lib.map(([k, v]) => `${k} ${v}`).join('\n');
+  const libRow = !!lib.length || quickMode || godMode || GUIDE.some(g => g.id.startsWith('lib-') && !lockOf(g));   // 用得到函式庫以後一直留著這一行，不會用了才冒出來
+  document.querySelectorAll('.lib').forEach(el => el.hidden = !libRow);
+  $('slib').textContent = lib.length ? fmt(libBits) : '—'; $('slib').title = lib.map(([k, v]) => `${k} ${v}`).join('\n');
   $('total').innerHTML = total == null ? '—' : `${fmt(total)} <small>bits</small>`;
   document.querySelectorAll('.img').forEach(el => el.hidden = !lv?.image);   // psnr、maxerr：只是參考值，decoder 讀不到
   if (lv?.image) {
     const p = last?.psnr?.[caseIx], m = last?.maxerr?.[caseIx];
-    $('spsnr').textContent = !last?.psnr || caseIx >= last.psnr.length ? '—' : p == null ? '∞' : `${p.toFixed(2)} dB`;
+    $('spsnr').textContent = !last?.psnr || caseIx >= last.psnr.length ? '—' : p == null ? '∞' : `${(Math.floor(p * 100) / 100).toFixed(2)} dB`;
     $('smaxerr').textContent = m == null ? '—' : m;
   }
 }
@@ -1243,13 +1275,14 @@ function renderResult() {
   const r = last, total = r?.program != null ? r.program + r.pack : null;
   renderSizes();
   // 多筆時逐筆列出，再加總；跑到一半出錯的筆和後面的筆顯示 —
-  const rows = isMulti() ? lv.cases.map((_, k) => [k + 1, r?.caseSteps?.[k]]).concat([['total', r?.steps]]) : [['steps', r?.steps]];
-  $('stepList').innerHTML = rows.concat([['limit', lv.limit ?? STEP_LIMIT]], lv.image && !lv.pack ? [['encoder', r?.esteps], ['enc limit', encLimit()]] : []).map(([k, v]) => `<dt>${k}</dt><dd>${fmt(v)}</dd>`).join('');
+  const over = r?.over && r.stage !== 'encoder' ? `> ${fmt(lv.limit ?? STEP_LIMIT)}` : null;   // 超過上限：跑到一半停下的那一筆和合計寫「> 上限」
+  const rows = isMulti() ? lv.cases.map((_, k) => [k + 1, over && k === r.case ? over : r?.caseSteps?.[k]]).concat([['total', over ?? r?.steps]]) : [['steps', over ?? r?.steps]];
+  $('stepList').innerHTML = rows.concat([['limit', lv.limit ?? STEP_LIMIT]], lv.image && !lv.pack ? [['encoder', r?.esteps], ['enc limit', encLimit()]] : []).map(([k, v]) => `<dt>${k}</dt><dd>${typeof v === 'string' ? v : fmt(v)}</dd>`).join('');
   const ok = r?.ok ? total : null;
-  $('stars').innerHTML = (lv.stars ?? []).map((t, i) => {
+  $('stars').innerHTML = (lv.holes ? [] : lv.stars ?? []).map((t, i) => {
     const c = ok != null && t != null && ok <= t ? ' class="got"' : '';
     return `<dt${c}><span class="stars">${'★'.repeat(i + 1)}</span></dt><dd${c}>${t == null ? '?' : fmt(t)}</dd>`;
-  }).join('') + `<dt>raw</dt><dd>${fmt(rawBits())}</dd>` + (lv.image ? `<dt>tolerance</dt><dd>${tolText()}</dd>` : '');
+  }).join('') + (lv.holes ? '' : `<dt>raw</dt><dd>${fmt(rawBits())}</dd>`) + (lv.image ? `<dt>tolerance</dt><dd>${tolText()}</dd>` : '');
   renderOutput();
   const msg = $('msg'); msg.className = ''; msg.textContent = ''; msg.style.visibility = '';   // 畫圖動畫只在 showDraw 時才藏起結尾句
   if (!r) return;
@@ -1335,7 +1368,7 @@ const drawing = (() => {
 const song = (() => {
   const cv = $('draw'), g = cv.getContext('2d'), W = 960, H = 600, BEAT = .5, TAIL = 1.5;
   const HZ = [261.63, 293.66, 329.63, 349.23, 392, 440, 493.88];   // 簡譜 1 到 7，C 大調
-  let text, copies, notes, lines, total, t = Infinity, raf, t0, h;   // h：Sound.story() 給的聲音出口
+  let text, copies, copyT, notes, lines, total, t = Infinity, raf, t0, h;   // h：Sound.story() 給的聲音出口
   const ease = (a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
   function layout(out) {   // 每個字的行、欄；每個音的時間、長度、在第幾個字
     text = out; lines = text.split('\n'); notes = []; let at = .8, i = 0;
@@ -1365,18 +1398,27 @@ const song = (() => {
     if (live) upto = Math.max(upto, live[0] + live[2]);
     const pos = [], cw = g.measureText('0').width, x0 = 60, y0 = 40, lh = 32;
     { let i = 0; lines.forEach((ln, r) => { let x = x0; for (const c of ln + '\n') { pos[i++] = [x, y0 + r * lh]; x += c === '\n' ? 0 : /[一-鿿]/.test(c) ? 2 * cw : cw; } }); }
+    // 往前複製：先讓前面那段亮一下，接著同樣的一段整段出現在後面，兩塊淡金底色再慢慢退掉；不畫線，先後順序自己會說明
+    const band = (a, n, alpha) => {   // 一段字的底色，跨行就每行各畫一塊，不含頭尾的空白和換行
+      if (alpha <= 0) return;
+      g.fillStyle = color('--gold'); g.globalAlpha = alpha;
+      for (let r = 0, i = a; i < a + n; r++) {
+        while (i < a + n && /\s/.test(text[i])) i++;
+        let j = i; while (j < a + n && text[j] !== '\n') j++;
+        let e = j; while (e > i && /\s/.test(text[e - 1])) e--;
+        if (e > i) { g.beginPath(); g.roundRect(pos[i][0] - 3, pos[i][1] - 13, pos[e - 1][0] + cw - pos[i][0] + 6, 26, 3); g.fill(); }
+        i = j + 1;
+      }
+      g.globalAlpha = 1;
+    };
+    copies.forEach(([p, b, n], c) => {
+      const tc = copyT[c]; if (tc == null) return;
+      band(p - b, n, .16 * (t < tc - .2 ? 0 : t < tc ? (t - tc + .2) / .2 : 1 - ease(tc, tc + .35)));
+      band(p, n, .24 * (t < tc ? 0 : 1 - ease(tc + .35, tc + 1)));
+    });
     for (let i = 0; i < Math.min(upto, text.length); i++) {
       if (text[i] === '\n') continue;
-      const inCopy = live && i >= live[0] && i < live[0] + live[2], isSrc = live && i >= live[0] - live[1] && i < live[0] - live[1] + live[2];
-      g.fillStyle = color(inCopy || isSrc || cur?.i === i ? '--gold' : i < lines[0].length ? '--dim' : '--fg'); g.fillText(text[i], ...pos[i]);
-    }
-    if (live) {   // 弧線：從前面那段拉到現在這段
-      const [p, b, n] = live, mid = (a, m) => [(pos[a][0] + pos[a + m - 1][0] + cw) / 2, pos[a][1]];
-      const [ax, ay] = mid(p - b, n), [bx, by] = mid(p, n);
-      g.strokeStyle = color('--gold'); g.lineWidth = 1.2; g.globalAlpha = .8; g.beginPath();
-      g.moveTo(ax, ay - 12); g.bezierCurveTo(ax, ay - 12 - 30 - Math.abs(by - ay) * .3, bx, by - 12 - 30 - Math.abs(by - ay) * .3, bx, by - 12); g.stroke();
-      g.globalAlpha = 1;
-      for (const a of [p - b, p]) { g.beginPath(); g.moveTo(pos[a][0], pos[a][1] + 13); g.lineTo(pos[a + n - 1][0] + cw, pos[a + n - 1][1] + 13); g.stroke(); }
+      g.fillStyle = color(cur?.i === i && t < total - TAIL ? '--gold' : i < lines[0].length ? '--dim' : '--fg'); g.fillText(text[i], ...pos[i]);   // 金色只給正在彈的那個音
     }
     // 夜空：一個音一顆星，同一行的星用淡淡的線連起來
     const sx = j => 60 + (W - 120) * (j + .5) / notes.length, sy = p => H - 50 - (p - 1) * 48;
@@ -1412,6 +1454,7 @@ const song = (() => {
     paint,
     start(L, out) {
       layout(out); copies = L.draw.copies;
+      copyT = copies.map(([p, , n]) => [...text.slice(p, p + n)].filter(c => /[1-7]/.test(c)).length < 3 ? null : notes.find(m => m.i >= p && m.i < p + n)?.at);   // 至少三個音的複製才提示，單音重複不要一直閃
       cv.setAttribute('aria-label', L.draw[save.opts.lang]);
       cancelAnimationFrame(raf); t0 = undefined;
       if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { t = 0; play(); raf = requestAnimationFrame(frame); $('msg').style.visibility = 'hidden'; }
@@ -1589,13 +1632,196 @@ const reveal = (() => {
     stop() { cancelAnimationFrame(raf); $('msg').style.visibility = ''; },
   };
 })();
-let drawer = null;   // 正在用中間畫布的那個動畫（1-12 畫圖、2-23 小星星、2-24 任務清單、3-19 照片）
+// 4-10 劇情題：把整段影片側過來看。每一幀往後疊，星成了貫穿時間的光柱；鏡頭轉到圓移動的方向，光柱上的缺口對成一個圓洞。
+// Astra 的 v5（tools/ch4_ending/ending.mjs，逐像素算）改成 WebGL 即時畫：星點是高斯點、光柱是高斯線，加法混色到浮點畫布，最後一次調成 8-bit。
+// 星、缺段、雜點都用同一個種子產生；decoder 解出來的掩星紀錄（每行 x y 熄滅 復亮前最後一幀）是最亮的那一百顆，缺口就照它開。
+const occult = (() => {
+  const cv = $('occ'), END = 22.5;   // 22.5 秒以後畫面不再變
+  let gl, P, Lp, Q, fbo, tex, vbP, vbL, nP = 0, nL = 0, raf, t0, now = END, built = null;
+  const S = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * u * (10 + u * (-15 + 6 * u)); };
+  const mix = (a, b, f) => a + (b - a) * f;
+  const PROJ = `uniform float cy,sy,cp,sp,cr,sr,spread,pivot,dist,lock,scale,fit,back,front,tm,g[17];uniform vec2 res;
+vec3 proj(vec3 q){float z=(192.*q.z-pivot)*spread,a=q.x*cy-z*sy,b=q.x*sy+z*cy,h=q.y*cp-b*sp,d=q.y*sp+b*cp,p=1./(1.-(1.-lock)*d/dist);
+return vec3(vec2(mix(a*cr-h*sr,q.x-200.*q.z,lock),mix(h*cr+a*sr,q.y-32.*q.z,lock))*scale*p,exp(d*.009)*p);}
+vec4 clip(vec2 s){return vec4(s*fit*2./res*vec2(1,-1),0,1);}
+bool hid(vec2 q){return length(q-vec2(200,32)*tm)<14.;}
+float sm(float a,float b,float x){float u=clamp((x-a)/(b-a),0.,1.);return u*u*u*(10.+u*(-15.+6.*u));}`;
+  // 點：a=(x,y,u) b=(大小 s, 亮度, 組別, 第二個 u) c=顏色。組別決定這一幀亮多少、畫在哪個 u
+  const VP = `#version 300 es
+in vec3 a;in vec4 b;in vec3 c;out vec3 col;out float e;${PROJ}
+void main(){int k=int(b.z);float u=a.z,w=g[k]*b.y;
+if(k==0||k==2){u=front;if(hid(a.xy))w=0.;}else if(k==1||k==3)u=front;
+else if(k==4)w*=sm(0.,.021,min(u-back,front-u))*step(back,u)*step(u,front);
+else if(k==5||k==6){float lo=max(a.z,back),hi=min(b.w,front);u=c.x<0.?lo:hi;if(lo>=hi)w=0.;}
+vec3 s=proj(vec3(a.xy,u));if(k!=1&&k!=3)w*=s.z;
+gl_Position=w>1e-4?clip(s.xy):vec4(2,2,2,1);gl_PointSize=6.5*b.x*fit;col=abs(c);e=w;}`;
+  const FP = `#version 300 es
+precision mediump float;in vec3 col;in float e;out vec4 o;void main(){vec2 q=(gl_PointCoord-.5)*6.5;o=vec4(col*e*exp(-.5*dot(q,q)),1);}`;
+  // 線：p=(x0,y0,u0) q=(x1,y1,u1) w=(粗細, 起點亮度, 終點亮度, 組別) c=顏色 k=(沿線 0/1, 左右 ±1)
+  const VL = `#version 300 es
+in vec3 p,q,c;in vec4 w;in vec2 k;out vec3 col;out float e,v;${PROJ}
+void main(){int G=int(w.w);vec3 A=p,B=q;float f=g[G];
+if(G==10||G==11){A.z=max(p.z,back);B.z=min(q.z,front);if(A.z>=B.z)f=0.;}
+else if(G==12||G==16){A.z=B.z=front;}
+else if(G==13){A.z=B.z=front;}
+else if(G==14){float u=p.z;A.z=B.z=max(back,min(u,front));f*=sm(0.,.04,min(u-back,front-u));}
+else if(G==15){f=(abs(p.z-tm)<1./240.?g[2]*.52:0.)+(p.z>=back&&p.z<=front?g[15]:0.);}
+vec3 a=proj(A),b=proj(B);if(G==12||G==16)b=vec3(a.xy+q.xy,a.z);
+vec2 d=b.xy-a.xy;d=length(d)>1e-3?normalize(d):vec2(1,0);vec2 n=vec2(-d.y,d.x);
+float r=3.19*w.x;vec2 s=mix(a.xy,b.xy,k.x)+n*k.y*r;
+float ee=f*mix(w.y*a.z,w.z*b.z,k.x);
+gl_Position=f*max(w.y,w.z)>1e-5?clip(s):vec4(2,2,2,1);col=c;e=ee;v=k.y*3.19;}`;
+  const FL = `#version 300 es
+precision mediump float;in vec3 col;in float e,v;out vec4 o;void main(){o=vec4(col*e*exp(-.5*v*v),1);}`;
+  const VQ = `#version 300 es
+in vec2 a;out vec2 z;void main(){z=a*.5+.5;gl_Position=vec4(a,0,1);}`;
+  const FQ = `#version 300 es
+precision highp float;uniform sampler2D t;uniform float lift;uniform vec2 res;in vec2 z;out vec4 o;
+void main(){vec2 x=(z-.5)*res;vec2 m=x/res*vec2(1.778,1.385);float r=dot(m,m);vec3 v=texture(t,z).rgb;
+float n=(fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453)-.5)*1.7;
+vec3 l=vec3(11,11,10)*(.5+.5*(1.-.65*r)*lift)+n;o=vec4((l+248.*(1.-exp(-v*1.107*(1.-.31*r))))/255.,1);}`;
+  function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(s); return s; }
+  function prog(v, f) { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, v)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f)); gl.linkProgram(p); return p; }
+  function scene(events) {   // 和 ending.mjs 同一個種子、同一個順序
+    let seed = 132675;
+    const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const normal = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(2 * Math.PI * rnd());
+    const pal = (h, k = 1.15) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255 * k);   // 只用遊戲的顏色（--fg、--gold、--dim）和它們的深淺
+    const pearl = pal('#f0eee6'), amber = pal('#e4cfa0', 1.3), ice = pal('#cac7be'), blue = pal('#a4a096', .9);
+    const color = () => { const c = rnd(); return c < .12 ? amber : c < .45 ? pearl : c < .86 ? ice : blue; };
+    const pts = [], lines = [];
+    const dot = (x, y, u, s, e, g, c, u2 = 0, end = 1) => pts.push(x, y, u, s, e, g, u2, c[0] * end, c[1], c[2]);
+    const line = (a, b, s, e0, e1, g, c) => { for (const [kx, ky] of [[0, -1], [1, -1], [1, 1], [0, -1], [1, 1], [0, 1]]) lines.push(...a, ...b, s, e0, e1, g, ...c, kx, ky); };
+    function star(x, y, b, c, g, sg) {   // 一顆星：核心、兩層光暈，很亮的再加十字芒
+      const s = .73 + .58 * Math.sqrt(b);
+      dot(x, y, 0, s, b * 2.5, g, c); dot(x, y, 0, 2.2 * s, b * .138, g, c);
+      if (b > .14) dot(x, y, 0, 6 * s, b * .023, g, c);
+      if (b > 1.3) {
+        dot(x, y, 0, 12 * s, (b - 1.3) * .008, g, c);
+        for (let i = 0; i < 4; i++) { const l = (b - 1.3) * 6 + 4; line([x, y, 0], [Math.cos(i * Math.PI / 2 + .13) * l, Math.sin(i * Math.PI / 2 + .13) * l, 0], .52, .32 * (b - 1.3), 0, sg, c); }
+      }
+    }
+    const L2 = 200 * 200 + 32 * 32;
+    function add(x, y, b, c, hot, gap) {   // 一根光柱：圓掃過的那段挖掉，兩頭隨機截短，中間再開幾個小缺口（觀測不齊）
+      let ranges = [[-.5, .5]];
+      const remove = (l, r) => { ranges = ranges.flatMap(([a, z]) => [[a, Math.min(z, l)], [Math.max(a, r), z]]).filter(([a, z]) => z - a > 1e-5); };
+      if (!hot) {
+        if (gap) remove(...gap);
+        else { const mid = (200 * x + 32 * y) / L2, d = (200 * y - 32 * x) / Math.sqrt(L2); if (Math.abs(d) < 14) { const h = Math.sqrt((196 - d * d) / L2); remove(mid - h, mid + h); } }
+        if (rnd() < .71) remove(-.5, -.5 + rnd() ** 2 * .58);
+        if (rnd() < .69) remove(.5 - rnd() ** 2 * .59, .5);
+        for (let j = 0, n = Math.floor(4 * rnd()); j < n; j++) { const a = rnd() - .5; remove(a, a + .009 + .127 * rnd() ** 2); }
+      }
+      if (hot) dot(x, y, 0, .61, b, 3, c); else star(x, y, b, c, 2, 12);
+      for (const [l, r] of ranges) {
+        if (!hot) for (let j = Math.ceil((l + .5) * 120); j <= (r + .5) * 120; j++) dot(x, y, j / 120 - .5, .77 + .28 * Math.sqrt(b), b * .32, 4, c);
+        const e = .013 + .19 * b ** .88, w = .59 + .19 * Math.sqrt(b), G = hot ? 11 : 10;
+        line([x, y, l], [x, y, r], w, e, e, G, c);
+        if (b > .42) line([x, y, l], [x, y, r], w * 3.5, e * .061, e * .061, G, c);
+        dot(x, y, l, w * 1.23, e * 1.16, hot ? 6 : 5, c, r, -1); dot(x, y, l, w * 1.23, e * 1.16, hot ? 6 : 5, c, r, 1);
+      }
+    }
+    for (let i = 0; i < 1890; i++) { const x = rnd() * 160 - 80, y = rnd() * 90 - 45; let b = .028 + 1.75 * rnd() ** 6; if (i < 38) b = 2 + 2.8 * rnd(); add(x, y, b, color(), false); }
+    for (let i = 0; i < 26; i++) add(rnd() * 160 - 80, rnd() * 90 - 45, .08 + .17 * rnd(), i % 2 ? amber : blue, true);
+    for (let i = 0; i < 18500; i++) {
+      const x = rnd() * 320 - 160; let y = rnd() * 194 - 97;
+      if (i < 7000) y = -x * .39 + Math.sin(x * .055) * 8 + normal() * (5 + 15 * rnd());
+      const ext = Math.abs(x) > 80 || Math.abs(y) > 45, b = ext && rnd() < .21 ? .08 + 2.2 * rnd() ** 5 : .006 + .165 * rnd() ** 5, c = color(); rnd();
+      if (ext) star(x, y, b, c, 1, 16); else dot(x, y, 0, .78, 1.75 * b, 0, c);
+    }
+    const box = [[-80, -45], [80, -45], [80, 45], [-80, 45]];   // 畫框：最前面那一幀，和往後疊的 24 層
+    for (let j = -1; j < 24; j++) for (let i = 0; i < 4; i++) { const u = j < 0 ? 0 : j / 24 - .5; line([...box[i], u], [...box[(i + 1) % 4], u], .69, 1, 1, j < 0 ? 13 : 14, ice); }
+    for (let i = 0; i < 94; i++) { const x = rnd() * 156 - 78, y = rnd() * 86 - 43, u = rnd() - .5, dx = normal() * .47, dy = normal() * .47; line([x, y, u], [x + dx, y + dy, u], .61, 1, .15, 15, pearl); }
+    for (const [x, y, a, b] of events) add(x + .5 - 80, y + .5 - 45, .5 + rnd(), color(), false, [a / 120 - .5, (b + 1) / 120 - .5]);   // decoder 解出來的掩星紀錄
+    return { pts: new Float32Array(pts), lines: new Float32Array(lines) };
+  }
+  function setup(events) {
+    gl = cv.getContext('webgl2', { antialias: false, premultipliedAlpha: false });
+    if (!gl) return false;
+    const float = gl.getExtension('EXT_color_buffer_float');
+    P = prog(VP, FP); Lp = prog(VL, FL); Q = prog(VQ, FQ);
+    const { pts, lines } = scene(events);
+    vbP = gl.createVertexArray(); gl.bindVertexArray(vbP); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, pts, gl.STATIC_DRAW);
+    [['a', 3, 0], ['b', 4, 3], ['c', 3, 7]].forEach(([n, k, o]) => { const l = gl.getAttribLocation(P, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, k, gl.FLOAT, false, 40, o * 4); });
+    nP = pts.length / 10;
+    vbL = gl.createVertexArray(); gl.bindVertexArray(vbL); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, lines, gl.STATIC_DRAW);
+    [['p', 3, 0], ['q', 3, 3], ['w', 4, 6], ['c', 3, 10], ['k', 2, 13]].forEach(([n, k, o]) => { const l = gl.getAttribLocation(Lp, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, k, gl.FLOAT, false, 60, o * 4); });
+    nL = lines.length / 15;
+    // 屬性 b 的第四格放第二個 u；顏色第一格的正負號分前端、後端（只有光柱端點用得到）
+    const qv = gl.createVertexArray(); gl.bindVertexArray(qv); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const ql = gl.getAttribLocation(Q, 'a'); gl.enableVertexAttribArray(ql); gl.vertexAttribPointer(ql, 2, gl.FLOAT, false, 0, 0); Q.vao = qv;
+    if (float) { tex = gl.createTexture(); fbo = gl.createFramebuffer(); }
+    return true;
+  }
+  function uniforms(p, t, W, H) {
+    const u = n => gl.getUniformLocation(p, n), retreat = S(4, 9.6, t), orbit = S(4.2, 13.6, t), turn = S(14.6, 22.5, t), lock = S(17.1, 22.5, t);
+    let yaw = 1.04 * orbit + .24 * S(9, 17, t), pitch = -.414 * S(5.9, 12.2, t) + .13 * S(11, 17, t);
+    yaw = mix(yaw, Math.atan2(200, 192), turn); pitch = mix(pitch, Math.atan2(32, Math.hypot(200, 192)), turn);
+    const roll = -.165 * S(5, 12, t) + .25 * S(11.2, 20, t), spread = S(4, 8.6, t), front = -.2 + .7 * S(4, 9.25, t), back = mix(-.2, -.5, S(4, 6.8, t));
+    const faces = 1 - S(7, 11.8, t), slices = S(4.35, 8.4, t) * (1 - S(9, 13.1, t)), rays = S(6.5, 11.9, t), skyFade = 1 - S(12, 19.6, t);
+    const V = { cy: Math.cos(yaw), sy: Math.sin(yaw), cp: Math.cos(pitch), sp: Math.sin(pitch), cr: Math.cos(roll), sr: Math.sin(roll), spread, lock,
+      pivot: (front + back) * .5 * 192, dist: 1100 - 675 * S(5, 10, t) + 130 * S(11, 19, t), scale: 11.18 - 4.98 * retreat + 1.6 * S(10, 17, t) + 12.6 * S(16, 22.5, t),
+      fit: Math.max(W / 1920, H / 1080), back, front, tm: t < 4 ? -.4 + Math.floor(t * 6) / 120 : front };
+    for (const k in V) gl.uniform1f(u(k), V[k]);
+    gl.uniform2f(u('res'), W, H);
+    const R = rays * (.79 + .47 * turn), g = new Float32Array(17);
+    g[0] = t < 10.8 ? 1 - S(4, 10.8, t) : 0; g[1] = skyFade * (1 - .56 * S(4, 10, t)); g[2] = faces; g[3] = faces; g[4] = slices;
+    g[5] = R; g[6] = R * (1 - S(14, 19, t)); g[10] = R; g[11] = R * (1 - S(14, 19, t)); g[12] = faces; g[13] = .28 * faces; g[14] = .132 * slices;
+    g[15] = .24 * slices + .14 * rays * (1 - S(14, 19, t)); g[16] = g[1];
+    gl.uniform1fv(u('g'), g);
+  }
+  function paint() {
+    if (!gl) return;
+    const d = devicePixelRatio || 1, W = Math.round(cv.clientWidth * d), H = Math.round(cv.clientHeight * d);
+    if (!W || !H) return;
+    if (cv.width !== W || cv.height !== H) {
+      cv.width = W; cv.height = H;
+      if (fbo) { gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, W, H, 0, gl.RGBA, gl.HALF_FLOAT, null); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); }
+    }
+    const t = Math.min(now, END);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo || null); gl.viewport(0, 0, W, H);
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(Lp); uniforms(Lp, t, W, H); gl.bindVertexArray(vbL); gl.drawArrays(gl.TRIANGLES, 0, nL);
+    gl.useProgram(P); uniforms(P, t, W, H); gl.bindVertexArray(vbP); gl.drawArrays(gl.POINTS, 0, nP);
+    gl.disable(gl.BLEND);
+    if (fbo) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.useProgram(Q); gl.bindVertexArray(Q.vao);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.uniform1i(gl.getUniformLocation(Q, 't'), 0); gl.uniform1f(gl.getUniformLocation(Q, 'lift'), 1 - .92 * S(16, 22.5, t)); gl.uniform2f(gl.getUniformLocation(Q, 'res'), W, H);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  }
+  function frame(ms) {
+    t0 ??= ms; now = (ms - t0) / 1000; paint();
+    if (now < END) raf = requestAnimationFrame(frame); else $('msg').style.visibility = '';
+  }
+  new ResizeObserver(() => { if (!cv.hidden) paint(); }).observe(cv);
+  return {
+    paint,
+    start(L, out) {
+      cancelAnimationFrame(raf); $('draw').hidden = true; cv.hidden = false;
+      cv.setAttribute('aria-label', L.draw[save.opts.lang]);
+      const text = String(out), key = text;
+      if (built !== key) {
+        const ev = text.split('\n').slice(1).filter(Boolean).map(l => l.split(' ').map(Number));
+        try { if (!setup(ev)) { cv.hidden = true; $('draw').hidden = false; return; } } catch (e) { console.error(e); cv.hidden = true; $('draw').hidden = false; return; }
+        built = key;
+      }
+      t0 = undefined;
+      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { now = 0; $('msg').style.visibility = 'hidden'; raf = requestAnimationFrame(frame); }
+      else { now = END; paint(); }   // 關掉動畫就直接停在圓洞那一幕
+    },
+    stop() { cancelAnimationFrame(raf); cv.hidden = true; $('msg').style.visibility = ''; },
+  };
+})();
+let drawer = null;   // 正在用中間畫布的那個動畫（1-12 畫圖、2-23 小星星、2-24 任務清單、3-19 照片、4-10 光柱）
 new ResizeObserver(() => drawer?.paint()).observe($('draw'));
 function showDraw(on) {
   $('draw').hidden = !on; document.querySelector('.mid .editor').hidden = on;
   if (!on) { drawer?.stop(); drawer = null; return; }
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', false));
-  drawer = lv.draw.kind === 'song' ? song : lv.draw.kind === 'targets' ? targets : lv.draw.kind === 'reveal' ? reveal : drawing;
+  drawer = lv.draw.kind === 'song' ? song : lv.draw.kind === 'targets' ? targets : lv.draw.kind === 'reveal' ? reveal : lv.draw.kind === 'occult' ? occult : drawing;
   drawer.start(lv, last.outputs[0]);
 }
 // 判定在 Web Worker 裡跑（judge-worker.js 載自己的 Pyodide），跑久了畫面不會凍住，也停得下來：停止 = 把 worker 收掉、重開一個。
@@ -1649,17 +1875,17 @@ function run() {
   }
   const s = slot(), L = lv, level = { id:lv.id, sym:lv.sym, limit:lv.limit ?? STEP_LIMIT, elimit:lv.elimit, image:lv.image, tol:lv.tol, ...(isMulti() ? { cases:lv.cases } : { data:lv.data }) };
   const given = lv.pack ? (lv.givenJSON ??= JSON.stringify(easyPack(lv.pack))) : '';   // 快速體驗第三章：題目給好的 pack
-  const args = [JSON.stringify(level), s.encoder, s.decoder, s.pack, save.opts.lang, given];
+  const args = [JSON.stringify(level), s.encoder, s.decoder, s.pack, save.opts.lang, given], code = { encoder:s.encoder, decoder:s.decoder, pack:s.pack };   // code：跑的那一份，破紀錄時存成最佳解
   if (!worker) {   // 沒有 worker：在畫面上判定（會凍住）
     $('msg').className = ''; $('msg').textContent = '…';
-    const rev = editRev; setTimeout(() => { let out, err; try { out = judge(...args); } catch (e) { err = String(e.message ?? e); } finish({ L, s, rev, loud:noisy }, out, err); }, 0);
+    const rev = editRev; setTimeout(() => { let out, err; try { out = judge(...args); } catch (e) { err = String(e.message ?? e); } finish({ L, s, rev, code, loud:noisy }, out, err); }, 0);
     return;
   }
-  job = { id:++jobId, L, s, rev:editRev, t0:performance.now(), loud:noisy };
+  job = { id:++jobId, L, s, rev:editRev, code, t0:performance.now(), loud:noisy };
   worker.postMessage({ id:job.id, args });
   job.tick = setInterval(runningMsg, 100);
 }
-function finish({ L, s, rev, loud:noisy = 0 }, out, err) {
+function finish({ L, s, rev, code, loud:noisy = 0 }, out, err) {
   const stale = rev !== editRev;   // 跑的時候程式又改了：結果是舊程式的，不蓋掉畫面
   if (stale && L === lv && $('msg').className === 'run') { $('msg').className = ''; $('msg').textContent = ''; }
   const here = L === lv && !stale;
@@ -1668,13 +1894,16 @@ function finish({ L, s, rev, loud:noisy = 0 }, out, err) {
     last = null; renderResult(); $('msg').className = 'bad'; $('msg').textContent = err.trim().split('\n').pop(); return;
   }
   const r = JSON.parse(out);
-  if (r.ok) { const size = r.program + r.pack; if (s.best == null || size < s.best) { s.best = size; persist(); } }
+  // 劇情題的程式是寫好的（還分語言），最佳解的程式不存
+  if (r.ok) { const size = r.program + r.pack; if (s.best == null || size < s.best) { s.best = size; if (!L.holes && !L.draw) s.bestCode = code; persist(); } }
+  if (current === 'chapter' && chap) refreshChapter();   // 跑完時已經回到選關：勾勾跟著更新
   if (!here) return;   // 跑的時候換了題目或改了程式：紀錄照存（那份程式真的做到了），畫面不動
   last = r;
   if (last.stage === 'program') last.stage = 'decoder';
   if (last.per) last.per = Object.fromEntries(Object.entries(last.per).map(([k, v]) => [+k, v]));
   if (last.stage) tab = last.stage;
   if (last.case != null && isMulti()) { caseIx = last.case; renderCase(); }
+  if (lv.image && last.diff != null && nFrames() > 1) { playFrames(false); frameIx = Math.floor(last.diff / imgValues()); }   // 影片錯了：跳到第一個不同的那一幀
   measureNow(); renderEditor(); if (lv.holes) easyTab(); renderResult();
   const onScreen = current === 'game';   // 判完時玩家已經離開題目：紀錄照存，不出聲、不開劇情動畫
   if (onScreen && noisy && (r.ok || noisy > 1)) {   // 玩家按的才出聲；快速體驗打字時自動跑的，只有過關才出聲
@@ -1686,10 +1915,23 @@ function finish({ L, s, rev, loud:noisy = 0 }, out, err) {
 }
 
 document.querySelectorAll('.backLevel').forEach(b => b.onclick = () => openChapter(chap));
+const CODE = ['encoder', 'decoder', 'pack'], isCode = (s, c) => !!c && CODE.every(k => c[k] === s[k]);
+function showLoadBest() {   // 現在寫的不是最佳解：給 best 載回；剛載回最佳解：給 draft 換回原本寫到一半的
+  const s = save.levels[lv?.id], b = $('loadBest'), zh = save.opts.lang === 'zh';
+  const mode = !s?.bestCode || lv.draw ? null : !isCode(s, s.bestCode) ? 'best' : s.draftCode && !isCode(s, s.draftCode) ? 'draft' : null;
+  b.style.visibility = mode ? '' : 'hidden'; b.disabled = !mode; b.dataset.mode = mode ?? '';   // 位置一直留著，出現消失時旁邊的星星不會跳
+  b.textContent = mode ?? 'draft'; b.title = mode === 'best' ? (zh ? '載入最佳解（現在的程式會留著，按 draft 換回來）' : 'Load your best solution (your current code is kept: press draft to go back)') : mode === 'draft' ? (zh ? '換回剛才寫到一半的程式' : 'Go back to the code you were writing') : '';
+}
+$('loadBest').onclick = () => {
+  const s = slot(), cur = Object.fromEntries(CODE.map(k => [k, s[k]]));
+  if ($('loadBest').dataset.mode === 'best') { Object.assign(s, s.bestCode); s.draftCode = cur; } else Object.assign(s, s.draftCode);
+  editRev++; last = null; live = null; persist();
+  renderEditor(); renderResult(); measureSoon();
+};
 $('start').onclick = () => { quickMode = godMode = false; go('chapters'); };
 $('quick').onclick = () => { quickMode = true; godMode = false; go('chapters'); };
 $('god').onclick = () => { quickMode = false; godMode = true; go('chapters'); };
-$('code').addEventListener('input', () => { if (!$('code').readOnly) { editRev++; slot()[tab] = $('code').value; persist(); renderGutter(); measureSoon(); } });
+$('code').addEventListener('input', () => { if (!$('code').readOnly) { editRev++; slot()[tab] = $('code').value; persist(); showLoadBest(); renderGutter(); measureSoon(); } });
 $('code').addEventListener('scroll', syncScroll);
 function codeKeys(c, e, go) {   // 寫程式的框共用：Ctrl/⌘+Enter 執行，Enter 自動縮排，Backspace 在縮排裡一次退一層
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); go(); }
@@ -1722,7 +1964,8 @@ let fromGame = false;
 const leave = f => () => { $('pause').close(); f(); };
 $('resume').onclick = () => $('pause').close();
 const setBack = $('settings').querySelector('.back');
-const backToGame = () => { fromGame = false; setBack.textContent = t('backTitle'); $('lname').textContent = levelName(lv); renderSym(); if (lv.holes) { easyRender(); easyRun(); } else if (last && !(lv.draw && !$('draw').hidden)) renderResult();   // 畫圖動畫還在跑時別把結尾句露出來
+const backToGame = () => { fromGame = false; drawSlot(lv);   // 在設定換了語言：劇情題的程式跟著換
+  setBack.textContent = t('backTitle'); $('lname').textContent = levelName(lv); renderSym(); if (lv.holes) { easyRender(); easyRun(); } else if (last && !(lv.draw && !$('draw').hidden)) renderResult();   // 畫圖動畫還在跑時別把結尾句露出來
   renderGutter(); go('game'); };
 $('pSettings').onclick = leave(() => { fromGame = true; setBack.textContent = t('backGame'); go('settings'); });
 $('pChapter').onclick = leave(() => openChapter(chap));
