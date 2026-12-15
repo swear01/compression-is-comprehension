@@ -46,8 +46,7 @@ def canon(L):   # 標準碼：照（碼長、符號）排；c[n] = 碼長 n 的�
     return c, [SYM.index(ch) for ch in order], codes
 
 L_ = lengths(TEXT); C, S, CODES = canon(L_)
-DECODER = f'''# 第七版
-c = {C}
+DECODER = f'''c = {C}
 s = {S}
 data = []
 while len(data) < {len(TEXT)}:

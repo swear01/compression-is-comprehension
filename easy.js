@@ -14,9 +14,7 @@ const EASY = [
       { answer:`data = 'THIS IS GROUND CONTROL. IF YOU CAN READ THIS, YOU ARE READY.'
 ` },
     ],
-    dec:`#zh 測試，測試。
-#en testing, testing.
-{0}
+    dec:`{0}
 `,
     enc:`` },
 
@@ -25,9 +23,7 @@ const EASY = [
       { answer:`line = '=' * 30 + '\\n'
 ` },
     ],
-    dec:`#zh 通訊員換人了，名單不用改。
-#en new comms officer; the list stays as is.
-{0}
+    dec:`{0}
 data = line + 'CREW\\n' + line
 data += 'CAPTAIN\\nCOMMS OFFICER\\nPLANETARY SCIENTIST\\nBIOLOGIST\\nMATHEMATICIAN\\nENGINEER\\nAGRONOMIST\\nCOOK\\n'
 data += line
@@ -535,9 +531,7 @@ while p <= 10:
     p += 1
 ` },
     ],
-    dec:`#zh 又斷了。
-#en dropped again.
-data = []
+    dec:`data = []
 D = "0123456789"
 def two(v):
     data.append(D[v // 10] + D[v % 10])
@@ -1265,9 +1259,7 @@ while q < 11:
     data.append(0)
 ` },
     ],
-    dec:`#zh 第二天，還是那個檔。
-#en day two, same file.
-data = []
+    dec:`data = []
 def d(x):
     data.append(7 + x // 10)
     data.append(7 + x % 10)
@@ -1889,9 +1881,7 @@ for d in data:
         i += 1
 ` },
     ],
-    dec:`#zh 又是這一段。
-#en this bit again.
-data = []
+    dec:`data = []
 T = [5, 6, 14, 16, 17, 18, 23, 25]
 R = []
 for i in range(1348):
@@ -2367,9 +2357,7 @@ for e in range(1, 16):
             put(e, 5)
 ` },
     ],
-    dec:`#zh 這個格式很久沒人用了。
-#en nobody's used this format in years.
-data = []
+    dec:`data = []
 def put(v, w):
     for j in range(w):
         data.append(v >> w - 1 - j & 1)
@@ -2642,9 +2630,7 @@ for k in range(gamma()):
     img.append(c)
 ` },
     ],
-    dec:`#zh 不是我們的。
-#en not ours.
-img = []
+    dec:`img = []
 while len(img) < 4096:
     {0}
 `,
@@ -3217,9 +3203,7 @@ C[y * 128 + 2 * k] = a
 C[y * 128 + 2 * k + 1] = a - T[h + k]
 ` },
     ],
-    dec:`#zh 不是天線的問題。
-#en it's not the antenna.
-def tab(m):
+    dec:`def tab(m):
     c = [0] * 66
     s = []
     for i in range(read(8)):
@@ -3726,9 +3710,7 @@ else:
     img.append([G[j], G[j + 1], G[j + 2]])
 ` },
     ],
-    dec:`#zh 第七頁多了一條線。
-#en an extra line on slide 7.
-P = []
+    dec:`P = []
 for i in range(read(2)):
     P.append([read(8), read(8), read(8)])
 c = [0] * 66
