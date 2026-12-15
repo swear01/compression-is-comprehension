@@ -198,7 +198,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 #easyCode textarea { display:block; width:100%; box-sizing:border-box; text-indent:0; font:inherit; line-height:inherit; color:var(--gold); background:#1a1916; border:0; border-left:2px solid var(--gold); padding:0 calc(6 * var(--u)); outline:none; resize:none; overflow:hidden; white-space:pre-wrap; overflow-wrap:anywhere; tab-size:4; }
 #easyCode textarea:focus { background:#26241e; }
 #easyCode textarea::placeholder { color:var(--dim); }
-/* 1-12、2-22 劇情題：不用寫程式也沒有目標，左欄和 encoder 收起來，圖畫在中間 */
+/* 1-12、2-23 劇情題：不用寫程式也沒有目標，左欄和 encoder 收起來，圖畫在中間 */
 #game.story :is(.left, #stars, .right > h2:nth-of-type(2), [data-tab=encoder]) { display:none; }
 #game.story .mid { grid-column:1 / 3; }
 #draw { flex:1; min-height:0; width:100%; }
@@ -595,7 +595,7 @@ const STRAYS = {
     '回程燃料：0 kg',   // 第一章的祕密，講得像一行報表
     '這條線上不只有我們。',   // 信天翁號、還有更遠的東西
     '呼號 DIOMEDEA：無載波',   // Diomedea 是信天翁的屬名
-    '它還在說話。',   // 2-22 船長的話
+    '它還在說話。',   // 第二章的祕密：信天翁號還在發訊號
     '行星：水 金 地 火 木 土 天 海 ？',   // 第九顆
     '星璃說第九顆叫阿普拉斯。',   // 小孩給看不見的行星取的名字
     '殘差加速度 8.7e-10 m/s²，原因不明',   // 有東西在拉
@@ -738,7 +738,7 @@ function openChapter(ch) {
   // 題目照順序開：一開始開 OPEN 題，每過一題多開 2 題（挑戰題排在最後）；快速體驗全開
   const order = groups.flatMap(g => g[1]), main = order.filter(L => !L.challenge && (ch.free || !L.free));
   const seq = order.filter(L => ch.free || !L.free);   // 開題的順序不算劇情題，章節中間插一題劇情題（2-23）也不會少開一題
-  const open = quickMode || godMode ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12、2-22）是整章的獎勵：主線全過才開；有 after 的（2-23）主線過 after 題就開
+  const open = quickMode || godMode ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12）是整章的獎勵：主線全過才開；有 after 的（2-23）主線過 after 題就開
   for (const [label, ls] of groups) {
     if (!ls.length) continue;
     if (label) { const h = document.createElement('h3'); h.className = 'label'; h.textContent = label; list.append(h); }
@@ -747,7 +747,7 @@ function openChapter(ch) {
     ls.forEach(L => {
       const best = bestOf(L), li = document.createElement('li'), b = document.createElement('button');
       b.innerHTML = '<span class="n"></span><span></span><span class="stars"></span><span class="bits"></span>';
-      b.children[0].textContent = label || (L.free && !ch.free) ? '' : ++num;   // 劇情題（1-12、2-22、2-23）不編號，和 ✓ 的總數對得上
+      b.children[0].textContent = label || (L.free && !ch.free) ? '' : ++num;   // 劇情題（1-12、2-23）不編號，和 ✓ 的總數對得上
       b.children[1].textContent = levelName(L);
       if (!L.free && !L.holes) b.children[2].innerHTML = starHTML(starCount(L, best));
       else if (best !== null) b.children[2].textContent = '✓';
@@ -1217,92 +1217,6 @@ const drawing = (() => {
     stop() { cancelAnimationFrame(raf); $('msg').style.visibility = ''; Sound.fourier.stop(); },
   };
 })();
-// 2-22 劇情題：雜訊一個字母換成 3 bits，和船長那份封包的檔頭一格一格對上，再把檔頭的碼表畫成一棵霍夫曼樹
-const matching = (() => {
-  const cv = $('draw'), g = cv.getContext('2d'), SECS = 26, W = 960, H = 600, COLS = 31;
-  const ease = (u, a, b) => Math.max(0, Math.min(1, (u - a) / (b - a)));
-  let noise, bits, letters, codes, u = 1, raf, t0;
-  const show = c => c === ' ' ? '␣' : c === '\n' ? '↵' : c, WORDS = ['Rent', 'Coffee', 'Snacks', 'Soap'];
-  function paint() {
-    const w = cv.clientWidth, h = cv.clientHeight, d = devicePixelRatio || 1;
-    if (!noise || !w) return;
-    if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
-    const k = Math.min(w / W, h / H), css = getComputedStyle(document.documentElement), color = v => css.getPropertyValue(v);
-    const en = save.opts.lang === 'en', mono = n => `${n}px ui-monospace, Menlo, Consolas, monospace`;
-    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
-    g.translate((w - W * k) / 2, (h - H * k) / 2); g.scale(k, k);
-    g.textBaseline = 'middle';
-    // 時間軸：字母換成 bits → 封包的 bits 一格格對上 → 雜訊淡出 → 碼表長成一棵樹 → 葉子一個個亮起來，拼出帳本上的字
-    const n1 = Math.floor(ease(u, .02, .2) * noise.length), n2 = Math.floor(ease(u, .22, .42) * noise.length);
-    const fade = ease(u, .46, .5), grow = ease(u, .5, .68), spell = ease(u, .72, .96), cw = 29, x0 = (W - COLS * cw) / 2 + cw / 2, rowH = 64;
-    if (fade < 1) {
-      g.globalAlpha = 1 - fade; g.textAlign = 'left'; g.font = mono(12); g.fillStyle = color('--dim');
-      g.fillText(en ? 'Ten channels of noise · channel 1' : '十個頻道的雜訊 · 第一個頻道', x0 - cw / 2, 18);
-      g.textAlign = 'center';
-      noise.forEach((c, i) => {
-        const x = x0 + (i % COLS) * cw, y = 52 + Math.floor(i / COLS) * rowH, hit = i < n2;
-        g.font = mono(16); g.fillStyle = color(hit ? '--gold' : i < n1 ? '--fg' : '--line'); g.fillText(c, x, y);
-        g.font = mono(10);
-        if (i < n1) { g.fillStyle = color(hit ? '--gold' : '--dim'); g.fillText(letters.indexOf(c).toString(2).padStart(3, '0'), x, y + 18); }
-        if (hit) { g.fillStyle = color('--gold'); g.fillText(bits.slice(3 * i, 3 * i + 3), x, y + 31); }
-      });
-      g.textAlign = 'left'; g.font = mono(12); const y = 52 + Math.ceil(noise.length / COLS) * rowH;
-      if (n1) { g.fillStyle = color('--dim'); g.fillText((en ? 'One letter = 3 bits: ' : '一個字母 3 bits：') + letters.map((c, i) => `${c}=${i.toString(2).padStart(3, '0')}`).join(' '), x0 - cw / 2, y); }
-      if (n2) { g.fillStyle = color('--gold'); g.fillText(en ? `Bottom row: the start of the captain's packet · ${3 * n2} / ${bits.length} bits match` : `下排：船長收著的封包，開頭的 bits · 相同 ${3 * n2} / ${bits.length}`, x0 - cw / 2, y + 24); }
-      g.globalAlpha = 1;
-    }
-    if (!grow) return;
-    const shown = Math.ceil(grow * codes.length), top = 96, lh = (H - 40 - top) / Math.max(...codes.map(c => c[1].length));
-    g.textAlign = 'left'; g.font = mono(12); g.fillStyle = color('--gold');
-    g.fillText(en ? `${bits.length} / ${bits.length} bits match` : `${bits.length} / ${bits.length} bits 相同`, x0 - cw / 2, 18);
-    g.fillStyle = color('--dim');
-    g.fillText(en ? `The packet header: a Huffman code table for ${codes.length} characters · ${shown} / ${codes.length}` : `封包的檔頭：${codes.length} 種字的霍夫曼碼表 · ${shown} / ${codes.length}`, x0 - cw / 2, 42);
-    // 葉子照碼由左到右排；中間的節點放在它底下葉子的正中間
-    const order = [...codes].sort((a, b) => a[1].padEnd(16, '0') < b[1].padEnd(16, '0') ? -1 : 1);
-    const lx = new Map(order.map(([c], i) => [c, 30 + (W - 60) * (i + .5) / order.length])), span = new Map();
-    for (const [c, cd] of codes) for (let j = 0; j <= cd.length; j++) { const p = cd.slice(0, j), s = span.get(p) ?? [Infinity, -Infinity]; span.set(p, [Math.min(s[0], lx.get(c)), Math.max(s[1], lx.get(c))]); }
-    const at = p => [(span.get(p)[0] + span.get(p)[1]) / 2, top + p.length * lh];
-    g.textAlign = 'center'; g.lineWidth = 1; g.lineJoin = 'round';
-    // 拼字：信天翁號上也有人在幫家裡記帳（和 1-4 一樣的帳）。只拼得出碼表裡有的字
-    const all = WORDS.join(''), spelt = Math.floor(spell * all.length), lit = spell > 0 && spell < 1 ? all[Math.min(spelt, all.length - 1)] : null;
-    const path = cd => { g.beginPath(); for (let j = 0; j < cd.length; j++) { g.moveTo(...at(cd.slice(0, j))); g.lineTo(...at(cd.slice(0, j + 1))); } g.stroke(); };
-    codes.slice(0, shown).forEach(([c, cd], i) => {
-      const fresh = i === shown - 1 && grow < 1;
-      g.strokeStyle = color(fresh ? '--gold' : '--dim'); g.globalAlpha = fresh ? 1 : .7; path(cd); g.globalAlpha = 1;
-      const [x, y] = at(cd); g.font = mono(14); g.fillStyle = color(fresh ? '--gold' : '--fg'); g.fillText(show(c), x, y + 13);
-    });
-    if (lit) {
-      const cd = codes.find(([c]) => c === lit)[1], [x, y] = at(cd);
-      g.strokeStyle = color('--gold'); g.lineWidth = 2; path(cd); g.lineWidth = 1;
-      g.font = mono(18); g.fillStyle = color('--gold'); g.fillText(lit, x, y + 13);
-    }
-    if (spell) {
-      let k = spelt + (spell < 1 ? 1 : 0); const text = WORDS.map(w => { const t = w.slice(0, Math.max(0, k)); k -= w.length; return t; }).filter(Boolean).join('   ');
-      g.textAlign = 'left'; g.font = mono(18); g.fillStyle = color('--gold'); g.fillText(text, x0 - cw / 2, H - 70);
-    }
-  }
-  function frame(now) {
-    t0 ??= now; u = Math.min(1, (now - t0) / (SECS * 1000)); paint();
-    if (u < 1) raf = requestAnimationFrame(frame); else { $('msg').style.visibility = ''; Sound.sfx('quindar'); }   // 樹長完才說結尾那句
-  }
-  return {
-    paint,
-    start(L, out) {
-      noise = [...out]; bits = L.blob.replace(/\s/g, ''); letters = [...new Set(noise)].sort();
-      // 檔頭：8 bits 寫有幾種字，接著每個字 8 bits、碼長 5 bits；照碼長排好，依序配出標準霍夫曼碼
-      const n = parseInt(bits.slice(0, 8), 2); let code = 0, prev = 0; codes = [];
-      for (let i = 0; i < n; i++) {
-        const c = String.fromCharCode(parseInt(bits.slice(8 + 13 * i, 16 + 13 * i), 2)), len = parseInt(bits.slice(16 + 13 * i, 21 + 13 * i), 2);
-        if (i) code = (code + 1) << (len - prev); prev = len; codes.push([c, code.toString(2).padStart(len, '0')]);
-      }
-      cv.setAttribute('aria-label', L.draw[save.opts.lang]);
-      cancelAnimationFrame(raf); t0 = undefined;
-      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { u = 0; raf = requestAnimationFrame(frame); $('msg').style.visibility = 'hidden'; Sound.beacon.start(bits.slice(0, 16), SECS, SECS * .47); }   // 雜訊褪掉的時候，只剩信天翁號的信標
-      else { u = 1; paint(); $('msg').style.visibility = ''; }   // 關掉動畫就直接看長好的樹
-    },
-    stop() { cancelAnimationFrame(raf); $('msg').style.visibility = ''; Sound.beacon.stop(); },
-  };
-})();
 // 2-23 劇情題：地球傳上來星璃彈〈小星星〉的簡譜。一個字一個字解出來，LZ 複製的那段從前面拉弧線過來；
 // 每個音在夜空亮起一顆星（越高的音越高），同時用 Web Audio 發出簡單的琴聲
 const song = (() => {
@@ -1396,13 +1310,13 @@ const song = (() => {
     stop() { cancelAnimationFrame(raf); silence(); $('msg').style.visibility = ''; },
   };
 })();
-let drawer = null;   // 正在用中間畫布的那個動畫（1-12 畫圖、2-22 對檔頭、2-23 小星星）
+let drawer = null;   // 正在用中間畫布的那個動畫（1-12 畫圖、2-23 小星星）
 new ResizeObserver(() => drawer?.paint()).observe($('draw'));
 function showDraw(on) {
   $('draw').hidden = !on; document.querySelector('.mid .editor').hidden = on;
   if (!on) { drawer?.stop(); drawer = null; return; }
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', false));
-  drawer = lv.draw.kind === 'header' ? matching : lv.draw.kind === 'song' ? song : drawing;
+  drawer = lv.draw.kind === 'song' ? song : drawing;
   drawer.start(lv, last.outputs[0]);
 }
 // 判定在 Web Worker 裡跑（judge-worker.js 載自己的 Pyodide），跑久了畫面不會凍住，也停得下來：停止 = 把 worker 收掉、重開一個。

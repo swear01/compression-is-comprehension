@@ -275,9 +275,6 @@ for fn in ('ch1', 'ch2a', 'ch2b'):
 from earth import build as earth_build
 LV1.append(earth_build())   # 1-12：劇情題，不計分
 LV1[-1]['gzip'] = gz(LV1[-1]['data'])
-from albatross import build as albatross_build
-LV2.append(albatross_build())   # 2-22：第二章結尾的劇情題，不計分
-LV2[-1]['gzip'] = gz(LV2[-1]['data'])
 from twinkle import build as twinkle_build
 TW = twinkle_build(); TW['gzip'] = gz(TW['data'])
 LV2.insert(next(i for i, L in enumerate(LV2) if L['id'] == '2-8') + 1, TW)   # 2-23：第二章中間的劇情題，主線過 8 題才開（after）

@@ -1,4 +1,4 @@
-# 第二章中間的劇情題「練習」：地球傳上來星璃彈〈小星星〉的紀錄（鋼琴 app 記下來的簡譜）。不計分，玩家只按執行。
+# 第二章結尾的劇情題「練習」：地球傳上來星璃彈〈小星星〉的紀錄（鋼琴 app 記下來的簡譜）。不計分，玩家只按執行。
 # 曲子是公版的兒歌。紀錄是她真的彈的樣子：第三段彈錯一個音，那一小節重來。
 # 地球寫好 LZ 的 decoder：一個 bit 分開「新的字」和「往前複製」，複製的距離和長度用 gamma。
 # 結尾不放任何字，最上面那行「星璃 練習」就夠了。
@@ -15,8 +15,7 @@ SYM = sorted(set(TEXT), key=lambda c: (not c.isdigit(), c))   # 數字排前面�
 K = (len(SYM) - 1).bit_length()   # 一個新字幾 bits
 MIN = 3   # 複製至少 3 個字才划算
 
-DECODER = f'''# 地球寫好的：0 是一個新的字，1 是從前面複製一段
-data = []
+DECODER = f'''data = []
 while len(data) < {len(TEXT)}:
     if read(1):
         copy(data, gamma(), gamma() + {MIN - 1})
