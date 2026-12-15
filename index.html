@@ -856,7 +856,7 @@ function openLevel(L) {
   showDraw(false); $('game').classList.toggle('story', !!L.draw); $('game').classList.toggle('image', !!L.image);
   document.querySelector('[data-ltab=symbols]').textContent = L.id === '4-9' ? 'format + infer' : L.image ? 'format' : 'symbols';
   if (L.image) loadPixels(L).then(() => { if (lv === L) drawImages(); }, e => { $('msg').className = 'bad'; $('msg').textContent = String(e.message ?? e); });
-  if (L.draw) Object.assign(slot(), { encoder:`pack = [${[...L.blob.replace(/\n/g, '')]}]`, decoder:L.dec, pack:L.blob });   // 地球寫好的，每次進來都用原版
+  if (L.draw) Object.assign(slot(), { encoder:`pack = [${[...L.blob.replace(/\n/g, '')]}]`, decoder:L.dec.split('\n').filter(l => !/^ *#(zh|en) /.test(l) || l.includes(`#${save.opts.lang} `)).join('\n'), pack:L.blob });   // 地球（或信天翁號）寫好的，每次進來都用原版；註解只留目前語言的
   measureNow();
   $('lname').textContent = levelName(L);
   $('game').classList.toggle('free', !!L.free && !L.draw);   // 第零章：不顯示大小和星
@@ -1491,13 +1491,61 @@ const targets = (() => {
     },
   };
 })();
-let drawer = null;   // 正在用中間畫布的那個動畫（1-12 畫圖、2-23 小星星、2-24 任務清單）
+// 3-19 劇情題：信天翁號佇列最後的那張照片。照 Haar 的層一層層還原：只留 n×n 的低頻、細節全當 0，
+// 用 decoder 的整數 S-transform 反轉回來，剛好就是每一塊填它的 (a + b) >> 1 平均。粗的先出來，不淡入、不推鏡頭。
+const reveal = (() => {
+  const cv = $('draw'), g = cv.getContext('2d');
+  const HOLD = [.7, .7, .9, 1.1, 1.4, 2.6, 2, 2, 2.2];   // 1×1、2×2 … 256×256 各停幾秒；32×32 多停一下，認得出是剪報那張
+  let layers = [], W = 0, k = 0, raf, t0, off;
+  function pyramid(px, w) {   // layers[l]：2^l × 2^l 的低頻
+    const out = []; let cur = Int16Array.from(px), n = w;
+    out.unshift(cur);
+    while (n > 1) {
+      const h = n >> 1, rows = new Int16Array(h * n), nxt = new Int16Array(h * h);
+      for (let y = 0; y < n; y++) for (let x = 0; x < h; x++) rows[y * h + x] = cur[y * n + 2 * x] + cur[y * n + 2 * x + 1] >> 1;
+      for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) nxt[y * h + x] = rows[2 * y * h + x] + rows[(2 * y + 1) * h + x] >> 1;
+      out.unshift(cur = nxt); n = h;
+    }
+    return out;
+  }
+  function paint() {
+    const w = cv.clientWidth, h = cv.clientHeight, d = devicePixelRatio || 1;
+    if (!layers.length || !w || !h) return;
+    if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+    const L = layers[k], n = Math.round(Math.sqrt(L.length));
+    off = new OffscreenCanvas(n, n); const o = off.getContext('2d'), im = o.createImageData(n, n);
+    for (let i = 0; i < L.length; i++) { const v = Math.max(0, Math.min(255, L[i])); im.data.set([v, v, v, 255], 4 * i); }
+    o.putImageData(im, 0, 0);
+    const s = Math.min(w, h) * .92 * d;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+    g.imageSmoothingEnabled = false; g.drawImage(off, (cv.width - s) / 2, (cv.height - s) / 2, s, s);
+  }
+  function frame(now) {
+    t0 ??= now;
+    let t = (now - t0) / 1000, j = 0;
+    while (j < HOLD.length - 1 && t >= HOLD[j]) t -= HOLD[j++];
+    if (j !== k) { k = j; paint(); }
+    if (k < HOLD.length - 1) raf = requestAnimationFrame(frame); else { $('msg').style.visibility = ''; Sound.sfx('quindar'); }   // 最細的那層出來了才說結尾那句
+  }
+  return {
+    paint,
+    start(L, out) {
+      cancelAnimationFrame(raf); W = L.image.w; layers = pyramid(b64bytes(out), W);
+      cv.setAttribute('aria-label', L.draw[save.opts.lang]);
+      t0 = undefined;
+      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { k = 0; paint(); $('msg').style.visibility = 'hidden'; raf = requestAnimationFrame(frame); }
+      else { k = layers.length - 1; paint(); $('msg').style.visibility = ''; }   // 關掉動畫就直接看整張
+    },
+    stop() { cancelAnimationFrame(raf); $('msg').style.visibility = ''; },
+  };
+})();
+let drawer = null;   // 正在用中間畫布的那個動畫（1-12 畫圖、2-23 小星星、2-24 任務清單、3-19 照片）
 new ResizeObserver(() => drawer?.paint()).observe($('draw'));
 function showDraw(on) {
   $('draw').hidden = !on; document.querySelector('.mid .editor').hidden = on;
   if (!on) { drawer?.stop(); drawer = null; return; }
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', false));
-  drawer = lv.draw.kind === 'song' ? song : lv.draw.kind === 'targets' ? targets : drawing;
+  drawer = lv.draw.kind === 'song' ? song : lv.draw.kind === 'targets' ? targets : lv.draw.kind === 'reveal' ? reveal : drawing;
   drawer.start(lv, last.outputs[0]);
 }
 // 判定在 Web Worker 裡跑（judge-worker.js 載自己的 Pyodide），跑久了畫面不會凍住，也停得下來：停止 = 把 worker 收掉、重開一個。

@@ -294,6 +294,9 @@ for G in ch3gen.build():
     if 'cases' in G: L['cases'] = [_engine.pack_target(c) for c in G['cases']]; L['shared'] = True
     else: L['data'] = _engine.pack_target(G['data'])
     LV3.append(L)
+from attach import build as attach_build
+AT = attach_build(); AT['data'] = _engine.pack_target(AT['data']); AT.update(stars=[None, None, None], challenge=False)
+LV3.append(AT)   # 3-19：第三章結尾的劇情題，主線全過才開
 # ================= Chapter 4（影片） =================
 # 資料由 ch4/gen.py 產生（image 多了 frames，data 是所有幀攤平接起來）；星數和步數上限是 ch4/run.py 量的（stars/ch4.json），三星的放寬和第三章一樣。
 import importlib.util as _iu
