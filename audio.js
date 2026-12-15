@@ -5,7 +5,7 @@
 //       Sound.setVolume()、Sound.fourier.start/set/end/stop、Sound.beacon.start/stop
 const Sound = (() => {
   const AC = window.AudioContext || window.webkitAudioContext;
-  let C = null, opts = { music:.7, sfx:.7 }, master, mBus, sBus, duckG, muffleF, rev, noiseBuf, want = null, song = null;
+  let C = null, opts = { music:.7, sfx:.7 }, master, mBus, sBus, duckG, muffleF, revM, revS, noiseBuf, want = null, song = null;
   const NOTE = n => 440 * 2 ** ((n - 69) / 12);
   const now = () => C.currentTime;
 
@@ -20,10 +20,10 @@ const Sound = (() => {
     mBus = C.createGain(); sBus = C.createGain(); duckG = C.createGain();
     muffleF = C.createBiquadFilter(); muffleF.type = 'lowpass'; muffleF.frequency.value = 20000;
     mBus.connect(duckG); duckG.connect(muffleF); muffleF.connect(master); sBus.connect(master);
-    rev = C.createConvolver();   // 殘響：自己生成的衰減雜訊，3 秒
+    // 殘響：自己生成的衰減雜訊，3 秒。音樂和音效各一個，殘響也跟著各自的音量、退後、暫停
     const len = C.sampleRate * 3, ir = C.createBuffer(2, len, C.sampleRate);
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3; }
-    rev.buffer = ir; const rg = C.createGain(); rg.gain.value = .45; rev.connect(rg); rg.connect(master);
+    [revM, revS] = [mBus, sBus].map(bus => { const r = C.createConvolver(), rg = C.createGain(); r.buffer = ir; rg.gain.value = .45; r.connect(rg); rg.connect(bus); return r; });
     setVolume();
   }
   function setVolume() {
@@ -39,10 +39,10 @@ const Sound = (() => {
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + a);
     g.gain.setValueAtTime(peak, t + a + hold); g.gain.exponentialRampToValueAtTime(1e-4, t + a + hold + r);
   }
-  function send(g, wet) { if (wet) { const w = C.createGain(); w.gain.value = wet; g.connect(w); w.connect(rev); } }
+  function send(g, wet, music) { if (wet) { const w = C.createGain(); w.gain.value = wet; g.connect(w); w.connect(music ? revM : revS); } }
   function tone(f, t, { type = 'sine', a = .005, hold = 0, r = .2, v = .3, to = sBus, wet = 0 } = {}) {
     const o = C.createOscillator(), g = C.createGain(); o.type = type; o.frequency.value = f;
-    env(g, t, a, v, hold, r); o.connect(g); g.connect(to); send(g, wet);
+    env(g, t, a, v, hold, r); o.connect(g); g.connect(to); send(g, wet, to !== sBus);
     o.start(t); o.stop(t + a + hold + r + .05);
   }
   function burst(t, { f = 3000, q = 1, d = .01, v = .3, to = sBus, type = 'bandpass' } = {}) {
@@ -58,7 +58,7 @@ const Sound = (() => {
       const o = C.createOscillator(), o2 = C.createOscillator(), f = C.createBiquadFilter(), g = C.createGain();
       o.type = o2.type = 'sawtooth'; o.frequency.value = NOTE(n); o2.frequency.value = NOTE(n) * 1.004;
       f.type = 'lowpass'; f.frequency.value = 1300;
-      env(g, t, dur * .3, v, dur * .2, dur * .5); o.connect(f); o2.connect(f); f.connect(g); g.connect(to); send(g, .6);
+      env(g, t, dur * .3, v, dur * .2, dur * .5); o.connect(f); o2.connect(f); f.connect(g); g.connect(to); send(g, .6, to !== sBus);
       o.start(t); o2.start(t); o.stop(t + dur + .1); o2.stop(t + dur + .1);
     }
   }
@@ -112,7 +112,7 @@ const Sound = (() => {
       const o = C.createOscillator(), g = C.createGain(); o.type = i ? 'sawtooth' : 'triangle'; o.frequency.value = NOTE(n); o.detune.value = (Math.random() - .5) * 12;
       const v = (i ? .018 : .045) * s.p.pad;
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + dur * .4); g.gain.linearRampToValueAtTime(v * .8, t + dur * .75); g.gain.linearRampToValueAtTime(0, t + dur * 1.15);
-      o.connect(g); g.connect(s.lp); send(g, .5); o.start(t); o.stop(t + dur * 1.2);
+      o.connect(g); g.connect(s.lp); send(g, .5, true); o.start(t); o.stop(t + dur * 1.2);
     });
   }
   function tick(s) {
@@ -130,7 +130,7 @@ const Sound = (() => {
     while (s.noteT < ahead) {   // 零星的音：密度跟著頻寬
       const n = PENTA[Math.floor(Math.random() * PENTA.length)] + (Math.random() < .25 ? 12 : 0);
       const o = C.createOscillator(), g = C.createGain(); o.frequency.value = NOTE(n);
-      env(g, s.noteT, .01, .04, 0, 3 + 6 / p.dens); o.connect(g); g.connect(s.lp); send(g, .8); o.start(s.noteT); o.stop(s.noteT + 10);
+      env(g, s.noteT, .01, .04, 0, 3 + 6 / p.dens); o.connect(g); g.connect(s.lp); send(g, .8, true); o.start(s.noteT); o.stop(s.noteT + 10);
       if (p.blips && Math.random() < .5) {   // 標題：遠處零星的通訊嗶聲
         const t = s.noteT + 2 + Math.random() * 4, f = 900 + Math.floor(Math.random() * 6) * 150;
         for (let k = 0, m = 1 + Math.floor(Math.random() * 4); k < m; k++) tone(f, t + k * .09, { a: .003, hold: .03, r: .01, v: .01, to: s.out, wet: .6 });
@@ -148,7 +148,7 @@ const Sound = (() => {
       const o = C.createOscillator(), g = C.createGain(), f0 = 4000 + Math.random() * 3000, d = 1.2 + Math.random() * 1.5;
       o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(300 + Math.random() * 300, t + d);
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.012, t + .1); g.gain.exponentialRampToValueAtTime(1e-4, t + d);
-      o.connect(g); g.connect(to); send(g, .7); o.start(t); o.stop(t + d + .05);
+      o.connect(g); g.connect(to); send(g, .7, true); o.start(t); o.stop(t + d + .05);
       burst(t, { f: f0 * .7, q: 1, d: .3, v: .015, to });
     } else {   // 嘶聲：一陣雜訊湧上來，抖幾下，又退掉
       const n = noise(), b = C.createBiquadFilter(), g = C.createGain(), d = 1.5 + Math.random() * 2.5;
@@ -181,7 +181,7 @@ const Sound = (() => {
       start(byFreq) {
         this.stop(); if (!C || C.state !== 'running' || !opts.music) return;
         amps = byFreq.map(([f, r]) => [Math.abs(f), r]); total = amps.reduce((s, [k, r]) => s + (k && k <= MAXK ? r : 0), 0) || 1;
-        g = C.createGain(); g.gain.setValueAtTime(0, now()); g.gain.linearRampToValueAtTime(1, now() + 1); g.connect(mBus); send(g, .35);
+        g = C.createGain(); g.gain.setValueAtTime(0, now()); g.gain.linearRampToValueAtTime(1, now() + 1); g.connect(mBus); send(g, .35, true);
         os = []; gs = [];
         for (let k = 1; k <= MAXK; k++) { const o = C.createOscillator(), gg = C.createGain(); o.frequency.value = BASE * k; gg.gain.value = 0; o.connect(gg); gg.connect(g); o.start(); os.push(o); gs.push(gg); }
         duck(false);
