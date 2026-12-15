@@ -660,13 +660,13 @@ const encLimit = () => Math.max(lv.elimit ?? STEP_LIMIT * 4, lv.limit ?? STEP_LI
 const tolText = () => { const t = lv.tol; return !t ? 'lossless' : typeof t === 'string' ? t.replace('maxerr:', 'maxerr ≤ ').replace('psnr:', 'psnr ≥ ') : `psnr ≥ ${t}`; };
 const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const inflate = async s => new Uint8Array(await new Response(new Blob([b64bytes(s)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());   // 題目檔裡的像素是 base64(zlib)
-const loadPixels = L => L.px ??= Promise.all((L.cases ?? [L.data]).map(inflate)).then(a => L.px = a);
+const loadPixels = async L => Array.isArray(L.px) ? L.px : await (L.pxp ??= Promise.all((L.cases ?? [L.data]).map(inflate)).then(a => L.px = a));   // 解一次就留著；再進同一題、或還在解的時候進來都拿得到
 
 function openLevel(L) {
   clearTimeout(easyTimer); lv = L; last = null; live = null; tab = 'decoder'; caseIx = 0;
   showDraw(false); $('game').classList.toggle('story', !!L.draw); $('game').classList.toggle('image', !!L.image);
   document.querySelector('[data-ltab=symbols]').textContent = L.image ? 'format' : 'symbols';
-  if (L.image) loadPixels(L).then(() => { if (lv === L) drawImages(); });
+  if (L.image) loadPixels(L).then(() => { if (lv === L) drawImages(); }, e => { $('msg').className = 'bad'; $('msg').textContent = String(e.message ?? e); });
   if (L.draw) Object.assign(slot(), { encoder:`pack = [${[...L.blob.replace(/\n/g, '')]}]`, decoder:L.dec, pack:L.blob });   // 地球寫好的，每次進來都用原版
   measureNow();
   $('lname').textContent = levelName(L);
