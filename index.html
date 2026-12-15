@@ -329,6 +329,7 @@ if (!save.levels || typeof save.levels !== 'object' || Array.isArray(save.levels
   save.levels = {}; save.opts = { fs:13, anim:true };
 }
 if (!save.opts || typeof save.opts !== 'object' || Array.isArray(save.opts)) save.opts = { fs:13, anim:true };
+save.opts.fs ??= 13; save.opts.anim ??= true;
 if (!['en', 'zh'].includes(save.opts.lang)) save.opts.lang = 'en';
 for (const [k, v] of Object.entries(save.levels)) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) delete save.levels[k];   // 壞掉的單筆紀錄丟掉
@@ -609,7 +610,7 @@ $('wipe').onclick = () => $('wipeDlg').showModal();
 $('wipeCancel').onclick = () => $('wipeDlg').close();
 $('wipeYes').onclick = () => {
   save.levels = {}; $('wipeDlg').close();
-  if (lv) { const was = current; openLevel(lv); delete slot().seen; go(was); }   // 開著的題目也要清掉，不然打一個字就把舊程式寫回去；openLevel 會標成看過教學，要還原；人在設定頁就留在設定頁
+  if (lv && fromGame) { const was = current, gp = save.opts.guidePage; openLevel(lv); delete slot().seen; save.opts.guidePage = gp; showGuide(false); go(was); }   // 開著的題目也要清掉，不然打一個字就把舊程式寫回去；openLevel 會標成看過教學，要還原；人在設定頁就留在設定頁
   persist(); $('wipe').textContent = t('wiped');
 };
 applyOpts(); applyLang();
