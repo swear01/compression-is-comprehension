@@ -66,7 +66,7 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 .block .gate .lock { width:calc(16 * var(--u)); height:calc(19 * var(--u)); vertical-align:calc(-4 * var(--u)); margin-right:calc(8 * var(--u)); }
 
 /* 一章的題目列表 */
-.chap { display:grid; grid-template-columns:minmax(calc(220 * var(--u)), 1fr) 2fr; gap:calc(48 * var(--u)); }
+.chap { display:grid; grid-template-columns:calc(210 * var(--u)) minmax(0, 1fr); gap:calc(48 * var(--u)); }
 .intro { color:var(--dim); white-space:pre-line; }
 .list h3 { margin:calc(28 * var(--u)) 0 calc(8 * var(--u)); padding:0 calc(12 * var(--u)); font-weight:normal; }
 .list ol { list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
@@ -354,9 +354,9 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 // ---------- 章節與設定 ----------
 const CHAPTERS = [
   { id:'0', num:'第零章', name:'發射前', free:true,
-    intro:'這一章不算 bits',
+    intro:'離地球 0 公里\n頻寬：吃到飽\n陽光 1（今天晴）\n距發射 40 天\n午餐：滷肉飯',
     en:{ num:'Chapter 0', name:'Before Launch',
-      intro:'Bits are not counted in this chapter' } },
+      intro:'0 km from Earth\nBandwidth: all you can eat\nSunlight 1 (sunny today)\n40 days to launch\nLunch: braised pork rice' } },
   { id:'1', num:'第一章', name:'通訊艙',
     intro:'離地球 2 億公里\n每秒 4,000 bits',
     en:{ num:'Chapter 1', name:'The Comms Room',
@@ -381,7 +381,7 @@ let quickMode = false, godMode = false;   // 上帝模式：正式題目，章�
 const QUICK = { id:'quick', name:'快速體驗',
     intro:'補完框裡的程式',
     en:{ name:'Quick Play',
-      intro:'Fill in the boxes in the program' } };
+      intro:'Fill in the boxes' } };
 let easyReady = false;
 function easyLevels() {   // 快速體驗的題目借正式題目的資料
   if (!easyReady && typeof EASY !== 'undefined' && typeof LEVELS !== 'undefined') {
