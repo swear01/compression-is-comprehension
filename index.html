@@ -507,12 +507,13 @@ addEventListener('storage', e => {   // 別的分頁存了：併進來，畫面�
   synced = readSave();   // 另外讀一份：併進 save 的物件不能和 synced 共用，不然改了 save 會以為沒改
   syncedUI({ ...got, was });
 });
+function refreshChapter() { const f = document.activeElement?.textContent; openChapter(chap); [...$('chapList').querySelectorAll('button')].find(b => b.textContent === f)?.focus(); }
 function syncedUI({ changed, opts, was }) {
   if (!changed.length && !opts) return;   // 載入時也會走到這裡，那時 lv、current 都還沒宣告：沒變就先走
-  if (opts) { applyOpts(); applyLang(); }
+  if (opts) { applyOpts(); applyLang(); if (lv) $('lname').textContent = levelName(lv); if (current === 'game' && !$('manual').hidden) renderGuide(); }   // 別的分頁換了語言：題名和翻開的說明書也要換
   if (!changed.length && !opts) return;
   if (current === 'chapters') renderChapters();
-  else if (current === 'chapter' && chap) { const f = document.activeElement?.textContent; openChapter(chap); [...$('chapList').querySelectorAll('button')].find(b => b.textContent === f)?.focus(); }
+  else if (current === 'chapter' && chap) refreshChapter();
   else if (current === 'settings') renderSettings();
   else if (current === 'guide') renderGuide();
   if (lv && (opts || JSON.stringify(save.levels[lv.id]) !== was)) {   // 開著的這題在別的分頁改過
@@ -809,7 +810,8 @@ function openLevel(L) {
   ltab = 'data'; go('game'); renderSym(); renderLeftTab(); renderCase(); renderEditor(); renderResult();
   const easy = !!L.holes;
   $('easy').hidden = !easy; document.querySelector('.mid .tabs').hidden = easy; document.querySelector('.mid .editor').hidden = easy;
-  if (easy) { showGuide(false); easyRender(); easyRun(); $('easyCode').querySelector('textarea')?.focus(); return; }
+  if (easy) { showGuide(false); easyRender(); persist(); easyRun();   // 剛建好的空白填空也寫進去：不然別的分頁寫了這題，會被當成這邊改過而蓋掉
+    $('easyCode').querySelector('textarea')?.focus(); return; }
   if (L.guide && !slot().seen) { save.opts.guidePage = L.guide; slot().seen = true; showGuide(true); }   // 第零章第一次進來，翻到這題教的那一頁
   else showGuide(false);
   persist();
@@ -847,6 +849,7 @@ function easyRender() {
 new ResizeObserver(() => $('easyCode').querySelectorAll('textarea').forEach(b => b.fit())).observe($('easyCode'));   // 視窗或字級變了、從隱藏變成看得到，換行的位置跟著變
 let easyTimer, easyMap = [];
 function easyRun() {
+  clearTimeout(easyTimer);   // 手動按 run 了，排著的自動判定就不用再跑一次
   if (!lv?.holes) return;
   const s = slot(), msg = $('msg');
   const bad = lv.holes.findIndex((_, k) => !s.fill[k].trim());
@@ -1080,7 +1083,7 @@ function renderOutput() {
   if (out == null) { el.textContent = d; return; }
   el.textContent = '';
   for (const [t, c] of diffOps(d, out)) {
-    const txt = t === '+' ? (c.length > 2000 ? c.slice(0, 2000) + '…' : c).replace(/\n/g, ' \n') : c;
+    const txt = t === '+' ? (c.length > 2000 ? c.slice(0, 2000) + '…' : c).replace(/\n/g, '↵\n') : t === '-' ? c.replace(/\n/g, '↵\n') : c;   // 多出來或少了的換行畫成 ↵，看得到
     el.append(Object.assign(document.createElement('span'), { className:{ '=':'hit', '-':'lack', '+':'miss' }[t], textContent:txt }));
   }
 }
@@ -1362,23 +1365,30 @@ function finish({ L, s, rev, code }, out, err) {
   }
   const r = JSON.parse(out);
   if (r.ok) { const size = r.program + r.pack; if (s.best == null || size < s.best) { s.best = size; if (!L.holes) s.bestCode = code; persist(); } }
+  if (current === 'chapter' && chap) refreshChapter();   // 跑完時已經回到選關：勾勾跟著更新
   if (!here) return;   // 跑的時候換了題目或改了程式：紀錄照存（那份程式真的做到了），畫面不動
   last = r;
   if (last.stage === 'program') last.stage = 'decoder';
   if (last.per) last.per = Object.fromEntries(Object.entries(last.per).map(([k, v]) => [+k, v]));
   if (last.stage) tab = last.stage;
   if (last.case != null && isMulti()) { caseIx = last.case; renderCase(); }
+  if (lv.image && last.diff != null && nFrames() > 1) { playFrames(false); frameIx = Math.floor(last.diff / imgValues()); }   // 影片錯了：跳到第一個不同的那一幀
   measureNow(); renderEditor(); renderResult();
   if (lv.draw) showDraw(last.ok);
 }
 
 document.querySelectorAll('.backLevel').forEach(b => b.onclick = () => openChapter(chap));
-function showLoadBest() {   // 拿過最佳解、而且現在寫的不是那一份，才給「載入最佳解」
-  const s = save.levels[lv?.id], b = s?.bestCode;
-  $('loadBest').hidden = !b || ['encoder', 'decoder', 'pack'].every(k => b[k] === s[k]);
+const CODE = ['encoder', 'decoder', 'pack'], isCode = (s, c) => !!c && CODE.every(k => c[k] === s[k]);
+function showLoadBest() {   // 現在寫的不是最佳解：給 best 載回；剛載回最佳解：給 draft 換回原本寫到一半的
+  const s = save.levels[lv?.id], b = $('loadBest'), zh = save.opts.lang === 'zh';
+  const mode = !s?.bestCode ? null : !isCode(s, s.bestCode) ? 'best' : s.draftCode && !isCode(s, s.draftCode) ? 'draft' : null;
+  b.hidden = !mode; b.dataset.mode = mode ?? '';
+  b.textContent = mode ?? ''; b.title = mode === 'best' ? (zh ? '載入最佳解（現在的程式會留著，按 draft 換回來）' : 'Load your best solution (your current code is kept: press draft to go back)') : mode === 'draft' ? (zh ? '換回剛才寫到一半的程式' : 'Go back to the code you were writing') : '';
 }
 $('loadBest').onclick = () => {
-  const s = slot(); Object.assign(s, s.bestCode); editRev++; last = null; live = null; persist();
+  const s = slot(), cur = Object.fromEntries(CODE.map(k => [k, s[k]]));
+  if ($('loadBest').dataset.mode === 'best') { Object.assign(s, s.bestCode); s.draftCode = cur; } else Object.assign(s, s.draftCode);
+  editRev++; last = null; live = null; persist();
   renderEditor(); renderResult(); measureSoon();
 };
 $('start').onclick = () => { quickMode = godMode = false; go('chapters'); };
