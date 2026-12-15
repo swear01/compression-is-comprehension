@@ -51,6 +51,7 @@ button:focus-visible { outline:1px solid var(--gold); outline-offset:-1px; }
 #game.quick .right > h2:nth-of-type(2), #game.quick .right > dl:nth-of-type(2) { display:none; }   /* 快速體驗只看通關：收起星數門檻 */
 #game.free .right > h2:nth-of-type(-n+2), #game.free .right > dl:nth-of-type(-n+2), #game.free #total, #game.free #bits { display:none; }
 #chapterGrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(calc(280 * var(--u)), 1fr)); gap:calc(16 * var(--u)); }
+#chapterGrid .block:last-child { grid-column:1 / -1; }   /* 第六章是最後一章：自己佔滿最後一排 */
 .block { display:grid; align-content:start; gap:calc(10 * var(--u)); min-height:calc(180 * var(--u)); padding:calc(20 * var(--u)); text-align:left;
   border:1px solid var(--line); letter-spacing:normal; }
 .block .num { font-size:calc(11 * var(--u)); letter-spacing:.12em; color:var(--dim); }
