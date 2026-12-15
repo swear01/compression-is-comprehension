@@ -1588,7 +1588,7 @@ precision mediump float;in vec3 col;in float e,v;out vec4 o;void main(){o=vec4(c
 in vec2 a;out vec2 z;void main(){z=a*.5+.5;gl_Position=vec4(a,0,1);}`;
   const FQ = `#version 300 es
 precision highp float;uniform sampler2D t;uniform float lift;uniform vec2 res;in vec2 z;out vec4 o;
-void main(){vec2 x=(z-.5)*res;float r=pow(x.x/res.x*1.778,2.)+pow(x.y/res.y*1.385,2.);vec3 v=texture(t,z).rgb;
+void main(){vec2 x=(z-.5)*res;vec2 m=x/res*vec2(1.778,1.385);float r=dot(m,m);vec3 v=texture(t,z).rgb;
 float n=(fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453)-.5)*1.7;
 vec3 l=vec3(11,11,10)*(.5+.5*(1.-.65*r)*lift)+n;o=vec4((l+248.*(1.-exp(-v*1.107*(1.-.31*r))))/255.,1);}`;
   function sh(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(s); return s; }
