@@ -10,7 +10,7 @@ import os, sys, json, heapq
 ROWS = [   # 名字、赤經（時、分）、赤緯、備註；座標是虛構的，只求大致合理（行星、太陽都在黃道附近）
     ('16 PSYCHE',         13, 52, -10.2, 'DONE'),
     ('133P',              15,  7, -17.9, 'DONE'),
-    ('JUPITER, EUROPA',   20, 31, -19.6, 'NEXT  2H (WAS 6H)'),
+    ('JUPITER, EUROPA',   21, 48, -13.6, 'NEXT  2H (WAS 6H)'),
     ('SUN',                8, 14, +20.3, 'PERIHELION'),
     ('EARTH',              9, 40, +14.9, 'LOOK BACK'),
     ('ARROKOTH',          19, 16, -20.6, ''),

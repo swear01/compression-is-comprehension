@@ -1333,7 +1333,7 @@ const targets = (() => {
     g.globalAlpha = 1;
     // 星圖：推近時以空白那行和雜訊的中點為中心放大
     const blank = rows.find(r => !r.name), noise = rows.find(r => r.noise), cx = (mx(blank.ra) + mx(noise.ra)) / 2, cy = (my(blank.dec) + my(noise.dec)) / 2;
-    const s = 30 ** zt, f = (s - 1) / 29, ox = (MX0 + MX1) / 2, oy = (MY0 + MY1) / 2, P = (x, y) => [ox + (x - (ox + (cx - ox) * f)) * s, oy + (y - (oy + (cy - oy) * f)) * s];   // 放大 30 倍，兩個點才分得開
+    const s = 30 ** zt, f = (s - 1) / 29, ox = (MX0 + MX1) / 2, oy = (MY0 + MY1) / 2, P = (x, y) => [cx + (ox - cx) * f + (x - cx) * s, cy + (oy - cy) * f + (y - cy) * s];   // 以那兩個點為中心放大 30 倍（才分得開），同時把它們慢慢移到星圖中間，一路都看得到
     g.save(); g.beginPath(); g.rect(MX0, MY0, MX1 - MX0, MY1 - MY0); g.clip();
     g.strokeStyle = color('--line'); g.lineWidth = 1;
     for (let ra = 0; ra <= 24; ra += 2) { g.beginPath(); g.moveTo(...P(mx(ra), my(DEC))); g.lineTo(...P(mx(ra), my(-DEC))); g.stroke(); }
