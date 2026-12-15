@@ -265,7 +265,65 @@ def lv_3_15():
     return dict(id='3-15', name='掃描的簡報', en='A Scanned Slide', image=dict(w=128, h=128, fmt='rgb24'), tol=32, data=img, mask=lab, limit=10_000_000)
 
 
-LEVELS = [lv_3_1, lv_3_2, lv_3_3, lv_3_4, lv_3_5, lv_3_6, lv_3_7, lv_3_8, lv_3_9, lv_3_10, lv_3_11, lv_3_12, lv_3_13, lv_3_14, lv_3_15]
+# ================= 挑戰題 =================
+# ---------------- 3-16 地表的原片（無損，自然的照片） ----------------
+def lv_3_16():
+    n = 256; H, r = terrain(n, 316, octaves=((64, 1.0), (32, .5), (16, .3), (8, .16), (4, .07)))
+    for _ in range(12):
+        cx, cy, R = r.randrange(n), r.randrange(n), r.uniform(5, 30)
+        for y in range(max(0, int(cy - 2 * R)), min(n, int(cy + 2 * R))):
+            for x in range(max(0, int(cx - 2 * R)), min(n, int(cx + 2 * R))):
+                d = math.hypot(x - cx, y - cy) / R
+                if d < 1: H[y][x] -= .5 * (1 - d * d)
+                elif d < 1.5: H[y][x] += .5 * (1.5 - d)
+    img = []
+    for y in range(n):
+        for x in range(n):
+            gx = H[y][min(n - 1, x + 1)] - H[y][max(0, x - 1)]; gy = H[min(n - 1, y + 1)][x] - H[max(0, y - 1)][x]
+            v = (120 + 50 * H[y][x]) * max(0.2, min(1.6, 1 + 3 * (-gx - gy))) + r.gauss(0, 1)
+            img.append(max(0, min(255, int(round(v)))))
+    return dict(id='3-16', name='地表的原片', en='The Raw Surface', image=dict(w=256, h=256, fmt='gray'), tol=0, data=img,
+                challenge=True, limit=50_000_000, elimit=100_000_000)
+
+
+# ---------------- 3-17 桌面的截圖（無損，24-bit） ----------------
+DOC = ["LOG 418", "CAMERA 1 OK", "CAMERA 2 OK", "LINK 100 BPS", "QUEUE 12", "SEND 9 H", "COMPRESS", "THEN SEND"]
+def lv_3_17():
+    r = random.Random(317); n = 256
+    img = [[(int(30 + 60 * y / 255 + 30 * x / 255), int(60 + 50 * x / 255), int(110 + 80 * y / 255)) for x in range(n)] for y in range(n)]   # 桌布：平滑的漸層
+    def put(x0, y0, pat):
+        for y, row in enumerate(pat):
+            for x, c in enumerate(row):
+                if c is not None and 0 <= y0 + y < n and 0 <= x0 + x < n: img[y0 + y][x0 + x] = c
+    icons = []
+    for k in range(6):   # 6 種 20×20 的圖示，花花的；每種放 3 次
+        base = [(r.randrange(256), r.randrange(256), r.randrange(256)) for _ in range(3)]
+        icons.append([[None if (x - 9.5) ** 2 + (y - 9.5) ** 2 > 100 else tuple(max(0, min(255, base[(x // 4 + y // 5) % 3][t] + r.randint(-30, 30))) for t in range(3))
+                       for x in range(20)] for y in range(20)])
+    for j in range(18): put(8 + (j % 3) * 26, 8 + (j // 3) * 30, icons[j % 6] if j < 6 else icons[(j * 5) % 6])
+    def window(x0, y0, w, h, lines):
+        frame = [[(200, 200, 205)] * w for _ in range(h)]
+        for y in range(14):
+            for x in range(w): frame[y][x] = (40 + y * 6, 70 + y * 5, 150 + y * 4)   # 標題列的漸層
+        for x, c in ((w - 12, (230, 80, 70)), (w - 24, (240, 200, 60)), (w - 36, (90, 190, 90))):   # 三顆按鈕
+            for y in range(4, 10):
+                for xx in range(x, x + 6): frame[y][xx] = c
+        for y in range(16, h - 2):
+            for x in range(2, w - 2): frame[y][x] = (250, 250, 248)
+        for row, txt in enumerate(lines):
+            for k, ch in enumerate(txt):
+                for y in range(7):
+                    for x in range(5):
+                        if FONT[ch][y][x] == '#' and 4 + k * 6 + x < w - 2: frame[20 + row * 10 + y][4 + k * 6 + x] = (30, 30, 40)
+        put(x0, y0, frame)
+    window(92, 10, 150, 104, DOC)
+    window(100, 130, 150, 104, DOC)   # 同一份文件開了兩次
+    window(20, 196, 70, 54, DOC[:3])
+    return dict(id='3-17', name='桌面的截圖', en='Desktop Screenshot', image=dict(w=256, h=256, fmt='rgb24'), tol=0,
+                data=[v for row in img for c in row for v in c], challenge=True, limit=50_000_000, elimit=100_000_000)
+
+
+LEVELS = [lv_3_1, lv_3_2, lv_3_3, lv_3_4, lv_3_5, lv_3_6, lv_3_7, lv_3_8, lv_3_9, lv_3_10, lv_3_11, lv_3_12, lv_3_13, lv_3_14, lv_3_15, lv_3_16, lv_3_17]
 def build(ids=None):
     out = []
     for f in LEVELS:

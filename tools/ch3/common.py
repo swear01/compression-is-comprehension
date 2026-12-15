@@ -75,11 +75,11 @@ def huff_lengths(freq, maxlen=15):
     return L
 
 
-def huff_table(B, freq, vbits):
+def huff_table(B, freq, vbits, cb=8):
     """把 Huffman 表寫進 B：符號個數（8 bits），接著照「碼長、符號」排好的順序，每個寫碼長（4 bits）和符號（vbits bits）。
     回傳 {符號: (碼, 長度)}，和函式庫 huffman(c, s) 的 canonical 碼一致。decoder 見 HUFFTABLE。"""
     L = huff_lengths(freq); order = sorted(L, key=lambda s: (L[s], s))
-    B.w(len(order), 8)
+    B.w(len(order), cb)
     for s in order: B.w(L[s], 4); B.w(s, vbits)
     codes = {}; code = 0; prev = L[order[0]]
     for i, s in enumerate(order):

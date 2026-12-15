@@ -42,8 +42,8 @@ def med_res(img, w, h, near=0):
         out.append(zz(e))
     return out, rec
 
-def huff_pack(res, vb):
-    B = Bits(); codes = huff_table(B, Counter(res), vb)
+def huff_pack(res, vb, cb=8):
+    B = Bits(); codes = huff_table(B, Counter(res), vb, cb)
     for r in res: B.w(*codes[r])
     return B.b
 
