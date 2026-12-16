@@ -1,7 +1,7 @@
 limit: 3000000
-steps: [250367, 826453, 781250]
-raw 45081. totals 41230 / 39564 / 35338.
-cases (Chinese explainer texts, 5009 chars, 429 symbols): 1 Huffman intro (1230); 2 run-length (1081); 3 LZ77+dictionary (1025); 4 limits/combining (896); 5 measuring+foundry anecdote (777).
+steps: [257089, 846990, 799037]
+totals 42352 / 40601 / 36218 (12-16: case 1 got a paragraph on canonical code order, +137 chars; regenerated with tools/regen_2-6.py: top-32, optimal lengths, BPE greedy by entropy among top-40 pairs).
+cases (Chinese explainer texts, 5009 chars, 429 symbols): 1 Huffman intro (1369); 2 run-length (1081); 3 LZ77+dictionary (1025); 4 limits/combining (896); 5 measuring+foundry anecdote (777).
 1 two-tier: 32 common chars 1+5 bits.
 2 hand-decoded canonical huffman, plain 4-bit lengths.
-3 BPE 83 shared merges + hand-decoded canonical huffman, 2/6-bit length table, read(10) for each case's token count.
+3 BPE 83 shared merges + hand-decoded canonical huffman, 2/6-bit length table, read(11) for each case's token count (case 1 has 1061 tokens).
