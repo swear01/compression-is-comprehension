@@ -1599,30 +1599,68 @@ const targets = (() => {
     },
   };
 })();
-// 3-19 劇情題：信天翁號佇列最後的那張照片。照 Haar 的層一層層還原：只留 n×n 的低頻、細節全當 0，
-// 用 decoder 的整數 S-transform 反轉回來，剛好就是每一塊填它的 (a + b) >> 1 平均。粗的先出來，不淡入、不推鏡頭。
+// 3-19 劇情題：信天翁號佇列最後的那張照片，用多邊形存（tools/ch3/lowpoly.py）。這裡照 decoder 的同一套整數算法，
+// 把 blob 裡的形狀照傳過來的順序一塊一塊疊上去：先投影、再算自己的暗面和邊緣光，最後一塊疊完和 decoder 解出來的一模一樣。
 const reveal = (() => {
-  const cv = $('draw'), g = cv.getContext('2d');
-  const HOLD = [.7, .7, .9, 1.1, 1.4, 2.6, 2, 2, 2.2];   // 1×1、2×2 … 256×256 各停幾秒；32×32 多停一下，認得出是剪報那張
-  let layers = [], W = 0, k = 0, raf, t0, off;
-  function pyramid(px, w) {   // layers[l]：2^l × 2^l 的低頻
-    const out = []; let cur = Int16Array.from(px), n = w;
-    out.unshift(cur);
-    while (n > 1) {
-      const h = n >> 1, rows = new Int16Array(h * n), nxt = new Int16Array(h * h);
-      for (let y = 0; y < n; y++) for (let x = 0; x < h; x++) rows[y * h + x] = cur[y * n + 2 * x] + cur[y * n + 2 * x + 1] >> 1;
-      for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) nxt[y * h + x] = rows[2 * y * h + x] + rows[(2 * y + 1) * h + x] >> 1;
-      out.unshift(cur = nxt); n = h;
+  const cv = $('draw'), g = cv.getContext('2d'), STEP = .085, HOLD = 1.2;   // 每塊停多久；疊完多停一下才說結尾那句
+  let steps = [], W = 256, k = 0, raf, t0, M, Lv, A, B, T, off;
+  function parse(blob) {   // 和 decoder 讀的順序一樣
+    const bits = blob.replace(/\s/g, ''); let p = 0;
+    const read = n => { let v = 0; for (let i = 0; i < n; i++) v = 2 * v + (bits.charCodeAt(p++) - 48); return v; };
+    const num = n => read(n) - (1 << n - 1);
+    const gamma = () => { let z = 0; while (!read(1)) z++; return (1 << z) + read(z); };
+    const dz = () => { const v = gamma() - 1; return v & 1 ? -((v + 1) >> 1) : v >> 1; };
+    const LX = num(6), LY = num(6), D = []; T = [];
+    for (let m = read(5); m--;) { T.push([read(8), read(8), read(8)]); D.push([read(3), read(2)]); }
+    const OB = [];
+    for (let k = read(6); k--;) {
+      const S = [];
+      for (let s = read(5); s--;) {
+        const m = read(4), c = read(3), n = read(6) + 2, V = [num(10), num(10)];
+        for (let i = 0; i < n; i++) { V.push(V.at(-2) + dz()); V.push(V.at(-2) + dz()); }
+        S.push([m, c, V]);
+      }
+      OB.push(S);
+    }
+    const out = [];
+    for (let q = read(7); q--;) {
+      const S = OB[read(6)], ox = num(10) * 16, oy = num(10) * 16, a = num(8), b = num(8);
+      for (const [m, c, P] of S) {
+        const V = [];
+        for (let i = 0; i < P.length; i += 2) { V.push(((a * P[i] - b * P[i + 1]) >> 2) + ox); V.push(((b * P[i] + a * P[i + 1]) >> 2) + oy); }
+        out.push({ m, c, V, d: D[m][0], e: D[m][1], LX, LY });
+      }
     }
     return out;
   }
+  function fill(V, dx, dy, f) {
+    const n = V.length >> 1; let lo = 4096, hi = -4096;
+    for (let k = 0; k < n; k++) { lo = Math.min(lo, V[2 * k + 1]); hi = Math.max(hi, V[2 * k + 1]); }
+    for (let r = Math.max(0, (lo + dy + 7) >> 4), R = Math.min(256, (hi + dy + 7) >> 4); r < R; r++) {
+      const c = r * 16 + 8 - dy, X = [];
+      for (let k = 0, j = n - 1; k < n; j = k++) {
+        const ay = V[2 * j + 1], by = V[2 * k + 1];
+        if ((ay <= c) !== (by <= c)) X.push(V[2 * j] + Math.floor((V[2 * k] - V[2 * j]) * (c - ay) / (by - ay)) + dx);
+      }
+      X.sort((u, v) => u - v);
+      for (let i = 0; i < X.length; i += 2)
+        for (let x = Math.max(0, (X[i] + 7) >> 4), E = Math.min(256, (X[i + 1] + 7) >> 4); x < E; x++) f(r * 256 + x);
+    }
+  }
+  function apply(t) {   // 疊第 t 塊（從 1 數）
+    const { m, c, V, d, e, LX, LY } = steps[t - 1];
+    if (c) fill(V, -LX * c, -LY * c, i => { Lv[i] = 0; });
+    if (d) fill(V, LX * d, LY * d, i => { A[i] = t; });
+    if (e) fill(V, -LX * e, -LY * e, i => { B[i] = t; });
+    fill(V, 0, 0, i => { M[i] = m; Lv[i] = d && A[i] !== t ? 0 : e && B[i] !== t ? 2 : 1; });
+  }
+  function reset() { M = new Uint8Array(W * W); Lv = new Uint8Array(W * W).fill(1); A = new Int32Array(W * W); B = new Int32Array(W * W); k = 0; }
   function paint() {
     const w = cv.clientWidth, h = cv.clientHeight, d = devicePixelRatio || 1;
-    if (!layers.length || !w || !h) return;
+    if (!steps.length || !w || !h) return;
     if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
-    const L = layers[k], n = Math.round(Math.sqrt(L.length));
-    off = new OffscreenCanvas(n, n); const o = off.getContext('2d'), im = o.createImageData(n, n);
-    for (let i = 0; i < L.length; i++) { const v = Math.max(0, Math.min(255, L[i])); im.data.set([v, v, v, 255], 4 * i); }
+    off ??= new OffscreenCanvas(W, W); const o = off.getContext('2d'), im = o.createImageData(W, W);
+    for (let i = 0; i < W * W; i++) { const v = k ? T[M[i]][Lv[i]] : 0; im.data[4 * i] = im.data[4 * i + 1] = im.data[4 * i + 2] = v; im.data[4 * i + 3] = 255; }
     o.putImageData(im, 0, 0);
     const s = Math.min(w, h) * .92 * d;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
@@ -1630,19 +1668,19 @@ const reveal = (() => {
   }
   function frame(now) {
     t0 ??= now;
-    let t = (now - t0) / 1000, j = 0;
-    while (j < HOLD.length - 1 && t >= HOLD[j]) t -= HOLD[j++];
-    if (j !== k) { k = j; paint(); }
-    if (k < HOLD.length - 1) raf = requestAnimationFrame(frame); else { $('msg').style.visibility = ''; Sound.sfx('quindar'); }   // 最細的那層出來了才說結尾那句
+    const want = Math.min(steps.length, Math.floor((now - t0) / 1000 / STEP));
+    if (want > k) { while (k < want) apply(++k); paint(); }
+    if ((now - t0) / 1000 < steps.length * STEP + HOLD) raf = requestAnimationFrame(frame);
+    else { $('msg').style.visibility = ''; Sound.sfx('quindar'); }   // 最後一塊疊完、停一下才說結尾那句
   }
   return {
     paint,
-    start(L, out) {
-      cancelAnimationFrame(raf); W = L.image.w; layers = pyramid(b64bytes(out), W);
+    start(L) {
+      cancelAnimationFrame(raf); steps = parse(L.blob); reset();
       cv.setAttribute('aria-label', L.draw[save.opts.lang]);
       t0 = undefined;
-      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { k = 0; paint(); $('msg').style.visibility = 'hidden'; raf = requestAnimationFrame(frame); }
-      else { k = layers.length - 1; paint(); $('msg').style.visibility = ''; }   // 關掉動畫就直接看整張
+      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { paint(); $('msg').style.visibility = 'hidden'; raf = requestAnimationFrame(frame); }
+      else { while (k < steps.length) apply(++k); paint(); $('msg').style.visibility = ''; }   // 關掉動畫就直接看整張
     },
     stop() { cancelAnimationFrame(raf); $('msg').style.visibility = ''; },
   };
