@@ -131,6 +131,7 @@ ${FIG.screen('en')}
 <p>手寫的 pack 是一段文字，decoder 拿到的是字串。例如 pack 寫 <b>937</b>：</p>
 <pre>data = 'A' * int(pack)</pre>
 <p>int() 把文字「937」變成數字 937，'A' * 937 就是 937 個 A。</p>
+<p>int 也能讀別的進位，第二個數字寫幾進位：int('101', 2) 是 5，int('ff', 16) 是 255。最多到 36 進位，0–9 後面接 a–z。</p>
 <p>有好幾筆 data 時，decoder 對每一筆各跑一次，它不知道現在是第幾筆，只看得到這一筆的 pack。所以 decoder 寫的是「怎麼解」，pack 放的是「這一筆有什麼不同」。手寫的 pack 一行一筆；最前面多一行是每一筆都會讀到的共用部分，可以空著。</p>` },
     en:{ title:'Your first decoder', body:`
 <p>The code is just a small part of Python. If you have never written Python, the next few pages teach it from the start.</p>
@@ -140,6 +141,7 @@ ${FIG.screen('en')}
 <p>A hand-typed pack is text, and the decoder gets it as a string. Say the pack is <b>937</b>:</p>
 <pre>data = 'A' * int(pack)</pre>
 <p>int() turns the text "937" into the number 937, and 'A' * 937 is 937 A's.</p>
+<p>int can also read other bases; the second number says which: int('101', 2) is 5 and int('ff', 16) is 255. Bases go up to 36, with a–z after 0–9.</p>
 <p>With several data sets, the decoder runs once per set. It doesn't know which set it is on; it only sees that set's pack. So the decoder says how to decode, and the pack says what is different about each set. A hand-typed pack has one line per set, after a first line that every set reads; that first line may be empty.</p>` } },
 
   { id:'values',
