@@ -1,5 +1,5 @@
-// 說明書。解鎖條件：cleared = 過關（拿到一星）的題數、stars = 總星數、level = 過了某一題、chapter = 某一章一般題全部過關。
-// 現成的函式一開始全部能用；huffman、rice、gamma、copy 的說明頁和第二章一起打開。價錢見 engine.py 的 LIBSRC／LIBCOST。
+// 說明書。解鎖條件：open = 某一章打開時一起打開（跟著章節門檻走，改門檻不用改這裡）、cleared = 過關（拿到一星）的題數、stars = 總星數、level = 過了某一題、chapter = 某一章一般題全部過關。
+// quick = 只在快速體驗列出。現成的函式一開始全部能用；huffman、rice、gamma、copy 的說明頁和第二章一起打開。價錢見 engine.py 的 LIBSRC／LIBCOST。
 // 說明書的圖：直接產生 inline SVG，顏色跟著頁面的 CSS 變數走。
 const FIG = {
   screen(l) {
@@ -20,7 +20,7 @@ const FIG = {
 <text x="417" y="150" text-anchor="middle" font-size="11">${T.bits.split(' ').map((w, i) => `<tspan x="417" dy="${i ? 13 : 0}">${w}</tspan>`).join('')}</text>
 <text x="452" y="50" class="gold">size</text><text x="452" y="110" class="gold">targets</text><text x="452" y="170" class="gold">steps</text>
 <text x="452" y="128">★ ★★ ★★★</text><text x="452" y="146">raw</text><text x="452" y="188">limit</text>
-<text x="10" y="259">${T.run}</text><text x="550" y="259" text-anchor="end" class="hi">run</text>
+<text x="10" y="259">${T.run}</text><text x="500" y="259" text-anchor="end">best</text><text x="550" y="259" text-anchor="end" class="hi">run</text>
 </svg>`;
   },
   // 一排 bits；groups 是 [長度, 說明]，一組一行往下排；cursor 為 true 時在最後標出 p[0]
@@ -74,6 +74,7 @@ ${FIG.screen('zh')}
 <p><b>pack</b>：壓縮後的資料。可以手寫（照 UTF-8 算，每個 byte 8 bits：英文字母 8，多數中文字 24），也可以讓 encoder 產生 0 和 1（每個 1 bit）。</p>
 <p><b>size</b> 是 decoder 加 pack，也就是你的分數。<b>targets</b> 是一到三星的門檻，<b>raw</b> 是完全不壓的大小。</p>
 <p><b>steps</b> 是 decoder 跑了幾步，不能超過 <b>limit</b>。</p>
+<p>現在的程式不是你最好的那一版時，run 旁邊會出現 <b>best</b>，按下去載回最好的解；原本寫到一半的會留著，按 <b>draft</b> 換回來。</p>
 <p>有好幾筆 data 的題目，data 上面那排數字切換第幾筆。decoder 只有一支，每一筆各跑一次；每一筆的 pack 不同。</p>` },
     en:{ title:'The screen', body:`
 ${FIG.screen('en')}
@@ -84,27 +85,42 @@ ${FIG.screen('en')}
 <p><b>pack</b>: the compressed data. Type it by hand (counted in UTF-8, 8 bits per byte: 8 for a letter, 24 for most Chinese characters) or have the encoder produce 0s and 1s (1 bit each).</p>
 <p><b>size</b> is decoder plus pack: your score. <b>targets</b> are the one- to three-star marks; <b>raw</b> is the size with no compression at all.</p>
 <p><b>steps</b> counts how long the decoder ran; it must stay under <b>limit</b>.</p>
+<p>When your current code isn't your best version, <b>best</b> appears next to run and loads your best solution; what you were writing is kept, and <b>draft</b> brings it back.</p>
 <p>When a level has several data sets, the numbers above data switch between them. There is one decoder, run once per set; each set has its own pack.</p>` } },
+
+  { id:'quick', quick:true,
+    zh:{ title:'快速體驗', body:`
+<p>框裡的程式空著，換你寫；框外的已經寫好，不能改。</p>
+<p>框底下淡淡的底線是作者自己寫了幾行、每行大約多長，只是參考，寫長寫短都可以。</p>
+<p>pack 不用手寫。有 encoder 的題目，pack 由寫好的 encoder 產生，在 encoder 分頁看得到它怎麼做。</p>
+<p>不算星星，輸出符合這一題的要求就過關。</p>` },
+    en:{ title:'Quick play', body:`
+<p>The lines in the boxes are blank for you to write; everything outside the boxes is already written and can't be changed.</p>
+<p>The faint lines under a box show how many lines the author wrote there and about how long each one was. They are only a hint: write as much or as little as you need.</p>
+<p>There is no pack to type. Where a level has an encoder, it is already written and produces the pack; the encoder tab shows how.</p>
+<p>There are no stars: the level is cleared once your output meets its requirements.</p>` } },
 
   { id:'size',
     zh:{ title:'大小怎麼算', body:`
 <p>decoder 不是照字數算，而是照程式的結構算：每個敘述、運算、名字、數字都有自己的價錢。空白、縮排、名字取多長都不影響。</p>
-<p>常用的東西便宜：一個 for 3 bits，一個 + 2 bits。名字第一次出現比較貴，之後用越多次越划算。數字大約是位數的兩倍：7 是 7 bits，1000 是 19 bits。字串裡每個字的價錢和 data 的一個字一樣。</p>
+<p>常用的東西便宜：一個 for 3 bits，一個 + 2 bits。名字第一次出現比較貴，之後用越多次越划算。數字大約是位數的兩倍：7 是 7 bits，1000 是 19 bits。字串裡每個字的價錢和 data 的一個字一樣（圖片題沒有符號表，一個字 8 bits）。</p>
 <p>手寫的 pack 照 UTF-8 算，每個 byte 8 bits：英文字母 8，多數中文字 24。encoder 產生的 pack 見 encoder 那一頁。</p>
 <p>一星：用上一個基本的壓縮方法。二星：用對方法。三星：作者找到的最好的解，容許多一點點（約 5%，最少 32 bits）。</p>` },
     en:{ title:'How size is counted', body:`
 <p>The decoder isn't priced by its characters but by its structure: every statement, operator, name and number has a price. Spaces, indentation and name length don't matter.</p>
-<p>Common things are cheap: a for is 3 bits, a + is 2. A name costs more the first time and gets cheaper the more you reuse it. A number costs about twice its bit length: 7 is 7 bits, 1000 is 19. Each character in a string costs the same as one character of data.</p>
+<p>Common things are cheap: a for is 3 bits, a + is 2. A name costs more the first time and gets cheaper the more you reuse it. A number costs about twice its bit length: 7 is 7 bits, 1000 is 19. Each character in a string costs the same as one character of data (8 bits on picture levels, which have no symbol table).</p>
 <p>A hand-typed pack is counted in UTF-8, 8 bits per byte: 8 for a letter, 24 for most Chinese characters. For an encoder's pack, see the encoder page.</p>
 <p>One star: a basic compression method. Two stars: the right method. Three stars: the best solution the author found, with a little room to spare (about 5%, at least 32 bits).</p>` } },
 
-  { id:'steps', cleared:3,
+  { id:'steps',
     zh:{ title:'步數', body:`
-<p>每執行一行算 1 步，每做一次運算再加 1 步；數字很大時，每 64 bits 再多 1 步。很長的 list 或字串也一樣：接起來（+）、重複（*）每 64 個元素多 1 步；in、==、max、min 這種要一個一個比的，每 16 個元素多 1 步。</p>
-<p>上限是為了擋掉「把整份資料當成一個超大整數來算」這種萬用解，一般的寫法碰不到。有好幾筆 data 的題目，是所有筆加起來算。</p>` },
+<p>每執行一行算 1 步，每做一次算術或位元運算再加 1 步（比大小不另外算）；數字很大時，每 64 bits 再多 1 步。很長的 list 或字串也一樣：接起來（+）、重複（*）每 64 個元素多 1 步；in、==、max、min 這種要一個一個比的，每 16 個元素多 1 步。</p>
+<p>上限是為了擋掉「把整份資料當成一個超大整數來算」這種萬用解，一般的寫法碰不到。有好幾筆 data 的題目，是所有筆加起來算。</p>
+<p>encoder 也有上限，但寬得多（圖片和影片題的 steps 底下寫著 enc limit），可以放心慢慢找最好的壓法。</p>` },
     en:{ title:'Steps', body:`
-<p>Each line executed is 1 step and each operation adds 1 more; very large numbers add 1 step per 64 bits. Long lists and strings too: joining (+) or repeating (*) adds 1 step per 64 elements, and anything that compares them one by one (in, ==, max, min) adds 1 step per 16 elements.</p>
-<p>The limit is there to stop catch-all solutions that treat the whole data as one huge integer. Ordinary programs never get near it. With several data sets, the steps of all of them are added up.</p>` } },
+<p>Each line executed is 1 step and each arithmetic or bit operation adds 1 more (comparisons are free); very large numbers add 1 step per 64 bits. Long lists and strings too: joining (+) or repeating (*) adds 1 step per 64 elements, and anything that compares them one by one (in, ==, max, min) adds 1 step per 16 elements.</p>
+<p>The limit is there to stop catch-all solutions that treat the whole data as one huge integer. Ordinary programs never get near it. With several data sets, the steps of all of them are added up.</p>
+<p>The encoder has a limit too, but a much wider one (picture and video levels show it under steps as enc limit), so it can take its time searching for the best packing.</p>` } },
 
   { id:'write', group:{ zh:'寫程式', en:'Programming' },
     zh:{ title:'第一支 decoder', body:`
@@ -256,7 +272,10 @@ def next():
 for c in data:
     pack.append(c)</pre>
 <p>pack 是數字的 list 時，每個數字都用「最大那個數要幾個 bits」來存：只有 0 和 1 就是每個 1 bit，最大是 3 就是每個 2 bits。decoder 拿到的也是同一個 list。</p>
-<p>有好幾筆 data 時，encoder 的 data 是每一筆的 list，pack 也要給每一筆一份。</p>` },
+<p>有好幾筆 data 時，encoder 的 data 是每一筆的 list，pack 也要給每一筆一份。最前面可以多一份共用的，每一筆讀到的是「共用的接上這一筆的」。</p>
+<p>encoder 還拿得到 <b>program</b>：你寫的 decoder，是一段文字。可以在 encoder 裡改寫它，例如把算好的數字寫進去：</p>
+<pre>program = 'n = ' + str(len(data)) + '\\n' + program</pre>
+<p>encoder 跑完時的 program 才是真正拿去執行、算大小的 decoder，decoder 分頁會顯示它。str() 只有 encoder 能用。</p>` },
     en:{ title:'The encoder', body:`
 <p>A hand-typed pack costs 8 bits per character (24 for a Chinese one). To really compress, let the encoder produce 0s and 1s.</p>
 <p>The encoder starts with <b>data</b>, each character already turned into its position in symbols. It must leave <b>pack</b>:</p>
@@ -264,17 +283,24 @@ for c in data:
 for c in data:
     pack.append(c)</pre>
 <p>When pack is a list of numbers, each number is stored with as many bits as the largest one needs: just 0s and 1s cost 1 bit each, and a largest value of 3 costs 2 bits each. The decoder gets the same list.</p>
-<p>With several data sets, the encoder's data is a list of the sets, and pack needs one part per set.</p>` } },
+<p>With several data sets, the encoder's data is a list of the sets, and pack needs one part per set. It may start with one extra shared part: each set reads the shared part followed by its own.</p>
+<p>The encoder also gets <b>program</b>: your decoder, as text. The encoder can rewrite it, for example to write a number it worked out into the decoder:</p>
+<pre>program = 'n = ' + str(len(data)) + '\\n' + program</pre>
+<p>The program as it stands when the encoder ends is the decoder that actually runs and is paid for; the decoder tab shows it. Only the encoder can use str().</p>` } },
 
   { id:'lang',
     zh:{ title:'可以用的東西', body:`
 <p>現成的函式：range、len、abs、min、max、int 不用錢；read、huffman、rice、gamma、copy 用到才算錢。</p>
-<p>list 用 <b>.append</b> 加東西。</p>
-<p>位元運算：&lt;&lt; &gt;&gt; &amp; | ^ ~。</p>` },
+<p>list 用 <b>.append</b> 加東西，這是唯一能用的「點」。</p>
+<p>位元運算：&lt;&lt; &gt;&gt; &amp; | ^ ~。</p>
+<p>也可以一次給好幾個名字：a, b = b, a。一行裡的選擇：x = 1 if b else 0。比較可以連著寫：0 &lt;= x &lt; 8。函式可以呼叫自己。</p>
+<p>沒有的：小數和 /、切片 x[1:3]、字典、str()、print、pass、其他的「點」（.pop、.index…），名字也不能用底線開頭。</p>` },
     en:{ title:'What you can use', body:`
 <p>Ready-made functions: range, len, abs, min, max and int are free; read, huffman, rice, gamma and copy are charged only when used.</p>
-<p>Add to a list with <b>.append</b>.</p>
-<p>Bit operations: &lt;&lt; &gt;&gt; &amp; | ^ ~.</p>` } },
+<p>Add to a list with <b>.append</b>; it is the only method there is.</p>
+<p>Bit operations: &lt;&lt; &gt;&gt; &amp; | ^ ~.</p>
+<p>You can assign several names at once: a, b = b, a. Choose inside a line: x = 1 if b else 0. Comparisons can be chained: 0 &lt;= x &lt; 8. Functions may call themselves.</p>
+<p>Not available: decimals and /, slices like x[1:3], dictionaries, str(), print, pass, other methods (.pop, .index…), and names that start with an underscore.</p>` } },
 
   { id:'read', group:{ zh:'讀 bits 和函式', en:'Bits and functions' },
     zh:{ title:'讀 pack', body:`
@@ -310,7 +336,7 @@ def read(n):
     return v</pre>
 <p>If that is too expensive, write a leaner one: once you def read yourself, yours is used and this charge goes away.</p>` } },
 
-  { id:'lib-huffman', cleared:8,
+  { id:'lib-huffman', open:'2',
     zh:{ title:'函式：huffman', body:`
 <p><b>huffman(c, s)</b> 讀一個 Huffman 碼，回傳符號的編號。碼表用 JPEG 的寫法：c[L] 是碼長 L 的符號有幾個（c[0] 不用），s 是依碼長排好的符號；同樣長的碼照 s 的順序從小排到大。</p>
 <pre>c = [0, 1, 1, 2]      # 長 1 的 1 個、長 2 的 1 個、長 3 的 2 個
@@ -350,7 +376,7 @@ ${FIG.tree()}
         k += c[L]</pre>
 <p>Short codes for common symbols is an old idea: designing the telegraph code in the 1830s, Alfred Vail is said to have counted the pieces of type for each letter in a print shop, which is why E is one dot and Q is dash dash dot dash. Over a century later, Huffman proved how to assign codes so the total is as short as possible.</p>` } },
 
-  { id:'lib-rice', cleared:8,
+  { id:'lib-rice', open:'2',
     zh:{ title:'函式：rice', body:`
 <p><b>rice(k)</b> 讀一個 Rice 碼：先數有幾個 1（遇到 0 停），這是商 q；再讀 k 個 bits，這是餘數。回傳 q × 2<sup>k</sup> + 餘數。</p>
 <pre>rice(2)   # pack 是 1 1 0 0 1 → 2×4 + 1 = 9</pre>
@@ -372,7 +398,7 @@ ${FIG.bits('11001', [[3, 'two 1s → q = 2'], [2, '01 = 1']])}
         q += 1 &lt;&lt; k
     return q + read(k)</pre>` } },
 
-  { id:'lib-gamma', cleared:8,
+  { id:'lib-gamma', open:'2',
     zh:{ title:'函式：gamma', body:`
 <p><b>gamma()</b> 讀一個 Elias gamma 碼：先數有幾個 0（遇到 1 停），假設是 z 個；那個 1 和後面 z 個 bits 合起來就是答案。最小是 1。</p>
 <pre>gamma()   # pack 是 0 0 1 0 1 → 101 = 5</pre>
@@ -394,7 +420,7 @@ ${FIG.bits('00101', [[2, 'two 0s → z = 2'], [3, '101 = 5']])}
         z += 1
     return (1 &lt;&lt; z) + read(z)</pre>` } },
 
-  { id:'lib-copy', cleared:8,
+  { id:'lib-copy', open:'2',
     zh:{ title:'函式：copy', body:`
 <p><b>copy(data, back, n)</b>：往回數 back 個，抄 n 個接到 data 後面。n 可以比 back 大，抄到的東西會接著被抄。data 要是 list。</p>
 <pre>data = [0, 1]
@@ -416,7 +442,7 @@ ${FIG.copy()}
         data.append(data[-back])</pre>
 <p>This is the idea Abraham Lempel and Jacob Ziv published in 1977. zip, gzip and PNG still use its descendants.</p>` } },
 
-  { id:'image', cleared:20, group:{ zh:'圖片和影片', en:'Pictures and video' },
+  { id:'image', open:'3', group:{ zh:'圖片和影片', en:'Pictures and video' },
     zh:{ title:'圖片題', body:`
 <p><b>target</b> 是要還原的圖。下面那格點 <b>output</b> 看你還原的結果，點 <b>difference</b> 看哪裡不一樣，越亮差越多。指著一個像素會寫出它的數值。</p>
 <p>decoder 讀 pack，最後留下 <b>img</b>：一串整數，一個像素接一個像素，由上到下、由左到右。img 可以是多層的 list（例如一列一個 list），判定時會攤平。</p>
@@ -438,7 +464,7 @@ RGB      3 values per pixel, R,G,B,R,G,B…</pre>
 <p><b>tolerance</b>, on the right under targets, is how much error is allowed: <b>lossless</b> means identical; <b>psnr ≥ 32</b> means the whole picture's PSNR is at least 32 dB; <b>maxerr ≤ 1</b> means no value is off by more than 1.</p>
 <p>PSNR = 10·log₁₀(255² ÷ mean squared error). Higher is closer; around 30 the eye can hardly tell. For RGB332, red, green and blue are each scaled to 0–255 before comparing.</p>` } },
 
-  { id:'video', cleared:32,
+  { id:'video', open:'4',
     zh:{ title:'影片題', body:`
 <p>影片有好幾幀。上面的 ▶ 播放，‹ › 是上一幀、下一幀，數字是現在第幾幀和最後一幀，從 0 數。</p>
 <p>decoder 留下的 img 是所有幀接起來：一幀接一幀，每一幀裡由上到下、由左到右。也可以一幀一個 list。</p>

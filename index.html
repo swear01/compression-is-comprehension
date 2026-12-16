@@ -1079,17 +1079,19 @@ function progress() {
 function cleared(L) { return starCount(L, bestOf(L)) > 0; }
 function lockOf(g, p = progress()) {   // 還沒解鎖時回傳 [訊息, 替換值...]
   if (quickMode || godMode) return null;   // 快速體驗、上帝模式全部開放，跟章節一樣
+  if (g.open) { const gate = gateOf(CHAPTERS.find(c => c.id === g.open)); if (gate) return ['needClear', ...gate]; }   // 跟著章節的門檻一起開
   if ((g.stars ?? 0) > p.stars) return ['needStars', g.stars, p.stars];
   if ((g.cleared ?? 0) > p.cleared) return ['needClear', g.cleared, p.cleared];
   if (g.chapter && !LEVELS[g.chapter].every(L => L.challenge || cleared(L))) return ['needChapter', g.chapter];
   if (g.level) { const L = Object.values(LEVELS).flat().find(L => L.id === g.level); if (!cleared(L)) return ['needLevel', levelName(L)]; }
   return null;
 }
+const guidePages = () => GUIDE.filter(g => !g.quick || quickMode);   // 「快速體驗」那頁只在快速體驗裡列出
 function renderGuide() {   // 每一頁都列在目錄；還沒解鎖的點進去寫要多少星（或過幾題）
-  const p = progress();
-  if (!GUIDE.some(g => g.id === save.opts.guidePage)) save.opts.guidePage = GUIDE[0].id;
+  const p = progress(), pages = guidePages();
+  if (!pages.some(g => g.id === save.opts.guidePage)) save.opts.guidePage = pages[0].id;
   $('toc').innerHTML = '';
-  for (const g of GUIDE) {
+  for (const g of pages) {
     if (g.group) { const h = document.createElement('h3'); h.textContent = g.group[save.opts.lang]; $('toc').append(h); }
     const b = document.createElement('button'); b.textContent = g[save.opts.lang].title;
     b.setAttribute('aria-current', g.id === save.opts.guidePage); if (lockOf(g, p)) b.className = 'locked';
