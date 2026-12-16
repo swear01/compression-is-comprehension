@@ -90,6 +90,20 @@ def make(id, dec=None, blob=None):   # 給瀏覽器：回傳 JSON {packed: [...]
     return json.dumps({'packed': [pack(c) for c in cs], 'sha': [sha(c) for c in cs]})
 
 
+# 快速體驗第三章：題目給的 pack 不存在 easy.js，由 encoder 分頁顯示的那份 encoder（encView）跑這一題的圖片產生（不計步，和 run_plain 一樣），
+# 和 easy.js 記下的指紋（packSha）比對。回傳 JSON {given: pack 的 JSON 文字（多筆時是 [共用, 每筆…]）, sha}。
+def easy_pack(enc, packed, multi):   # packed：這一題每一筆的 base64(zlib)（JSON 字串）；multi：多筆
+    import engine
+    cs = [list(engine.load_target(x)) for x in json.loads(packed)]
+    g = {'__builtins__': {}, 'range': range, 'len': len, 'abs': abs, 'int': int, 'min': min, 'max': max, 'str': str, 'program': '', 'img': cs if multi else cs[0]}
+    exec(''.join(engine.LIBSRC.values()).replace('p = [0]', '_p = [0]').replace('p[0]', '_p[0]'), g)
+    exec(enc, g)
+    b = g['pack']
+    if multi and len(b) == len(cs): b = [[]] + b
+    t = json.dumps(b, separators=(',', ':'))
+    return json.dumps({'given': t, 'sha': hashlib.sha256(t.encode('ascii')).hexdigest()[:16]})
+
+
 def fill(L):   # 給 Python 工具：levels.js 讀進來的一題，有 gen 就補上 data／cases（打包過的字串），並核對指紋
     if 'blob64' in L: L['blob'] = bits_unpack(L.pop('blob64'), L.pop('blobN'))
     if 'gen' in L and 'image' not in L:   # 文字題：跑作者解，或劇情題自己的 dec

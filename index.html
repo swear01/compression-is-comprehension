@@ -928,6 +928,12 @@ for (const L of Object.values(LEVELS).flat()) {
   if (L.blob64) { L.blob = blobText(L.blob64, L.blobN); delete L.blob64; }
   if (L.gen && L.image) { if (L.gen.multi) L.cases = L.gen.sha.map(() => ''); else L.data = ''; }   // 圖片還沒算之前先放空的，筆數照舊（isMulti、rawBits 用得到）；文字題等解好才開
 }
+// 快速體驗第三章：題目給的 pack 由 encoder 分頁那份 encoder（encView）跑這一題的圖片產生（gen-worker 裡，不計步），和 easy.js 記下的 packSha 比對
+const easyGiven = L => L.givenP ??= loadPixels(L).then(async () => {
+  const multi = !!L.cases, out = JSON.parse(await genCall('easy_pack', L.encView, JSON.stringify(multi ? L.cases : [L.data]), multi));
+  if (out.sha !== L.packSha) throw new Error(`${L.id}: generated pack does not match (${out.sha} ≠ ${L.packSha})`);
+  return L.given = out.given;
+});
 const loadPixels = async L => Array.isArray(L.px) ? L.px : await (L.pxp ??= genFill(L).then(() => Promise.all((L.cases ?? [L.data]).map(inflate))).then(a => L.px = a));   // 解一次就留著；再進同一題、或還在解的時候進來都拿得到
 
 function openLevel(L) {
@@ -1264,7 +1270,7 @@ function renderOutput() {
 function measureNow() {
   if (!measure || !lv) return;
   const s = slot(); live = JSON.parse(measure(last?.generated ?? s.decoder, s.pack, isMulti(), lv.image ? 256 : lv.sym.length, lv.id));   // 圖片題的字串一個字 8 bits
-  if (s.encoder.trim() || lv.pack) live.pack = last?.pack ?? null;   // 快速體驗第三章的 pack 是題目給的，跑過才知道大小
+  if (s.encoder.trim() || lv.packSha) live.pack = last?.pack ?? null;   // 快速體驗第三章的 pack 是題目給的，跑過才知道大小
 }
 let measureTimer;
 function measureSoon() { clearTimeout(measureTimer); measureTimer = setTimeout(() => { measureNow(); renderSizes(); renderGutter(); }, 120); }
@@ -1292,7 +1298,7 @@ function renderResult() {
   // 多筆時逐筆列出，再加總；跑到一半出錯的筆和後面的筆顯示 —
   const over = r?.over && r.stage !== 'encoder' ? `> ${fmt(lv.limit ?? STEP_LIMIT)}` : null;   // 超過上限：跑到一半停下的那一筆和合計寫「> 上限」
   const rows = isMulti() ? lv.cases.map((_, k) => [k + 1, over && k === r.case ? over : r?.caseSteps?.[k]]).concat([['total', over ?? r?.steps]]) : [['steps', over ?? r?.steps]];
-  $('stepList').innerHTML = rows.concat([['limit', lv.limit ?? STEP_LIMIT]], lv.image && !lv.pack ? [['encoder', r?.esteps], ['enc limit', encLimit()]] : []).map(([k, v]) => `<dt>${k}</dt><dd>${typeof v === 'string' ? v : fmt(v)}</dd>`).join('');
+  $('stepList').innerHTML = rows.concat([['limit', lv.limit ?? STEP_LIMIT]], lv.image && !lv.packSha ? [['encoder', r?.esteps], ['enc limit', encLimit()]] : []).map(([k, v]) => `<dt>${k}</dt><dd>${typeof v === 'string' ? v : fmt(v)}</dd>`).join('');
   const ok = r?.ok ? total : null;
   $('stars').innerHTML = (lv.holes ? [] : lv.stars ?? []).map((t, i) => {
     const c = ok != null && t != null && ok <= t ? ' class="got"' : '';
@@ -1921,13 +1927,14 @@ function run() {
   if (lv?.draw?.kind === 'targets') targets.prime();
   if (!lv || (!judge && !worker)) return;
   if (lv.image && lv.gen && !Array.isArray(lv.px)) { const L = lv; loadPixels(L).then(() => { if (lv === L) run(); }, () => {}); return; }   // 即時產生的題目：資料算好再判定
+  if (lv.packSha && lv.given == null) { const L = lv; easyGiven(L).then(() => { if (lv === L) run(); }, e => { L.givenP = null; if (lv === L) { $('msg').className = 'bad'; $('msg').textContent = String(e.message ?? e); } }); return; }   // 快速體驗第三章：pack 產生好再判定
   const noisy = loud; loud = 0;   // 這次執行要不要出聲，跟著這次執行走，舊的結果拿不走
   if (job) {   // 已經在跑：剛開始跑的就排在後面；跑超過一秒的是舊程式，直接停掉換新的
     if (performance.now() - job.t0 < 1000) { pending = lv; pendingLoud = Math.max(pendingLoud, noisy); return; }
     clearInterval(job.tick); job = null; worker?.terminate(); startWorker();
   }
   const s = slot(), L = lv, level = { id:lv.id, sym:lv.sym, limit:lv.limit ?? STEP_LIMIT, elimit:lv.elimit, image:lv.image, tol:lv.tol, ...(isMulti() ? { cases:lv.cases } : { data:lv.data }) };
-  const given = lv.pack ? (lv.givenJSON ??= JSON.stringify(easyPack(lv.pack))) : '';   // 快速體驗第三章：題目給好的 pack
+  const given = lv.packSha ? lv.given : '';   // 快速體驗第三章：題目給的 pack（easyGiven 產生的）
   const args = [JSON.stringify(level), s.encoder, s.decoder, s.pack, save.opts.lang, given], code = { encoder:s.encoder, decoder:s.decoder, pack:s.pack };   // code：跑的那一份，破紀錄時存成最佳解
   if (!worker) {   // 沒有 worker：在畫面上判定（會凍住）
     $('msg').className = ''; $('msg').textContent = '…';
