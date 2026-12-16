@@ -3049,7 +3049,7 @@ t = table(r, 3)
 for v in r:
     put(t[0][v], t[1][v])
 `,
-    packSha:'ff9897afc0b68664' },
+    packSha:'46cd9cc6f03e4844' },
 
   { id:'e3-11', from:'3-11', name:'儀表板', en:'The Dashboard', limit:20000000,
     holes:[
