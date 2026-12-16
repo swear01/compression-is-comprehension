@@ -227,7 +227,7 @@ def encode(SCENE=SCENE, MATS=MATS):
     B.w(len(MN), 5)
     for k in MN:
         s, b, r, d, e = MATS[k]; B.w(s, 8); B.w(b, 8); B.w(r, 8); B.w(d, 3); B.w(e, 2)
-    names = list(OBJ); B.w(len(names), 6)
+    names = [k for k in OBJ if any(k == o for o, _ in SCENE)]; B.w(len(names), 6)   # 只送這張圖用到的物件
     for nm in names:
         B.w(len(OBJ[nm]), 5)
         for m, c, pts in OBJ[nm]:
