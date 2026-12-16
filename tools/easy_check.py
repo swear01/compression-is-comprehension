@@ -1,7 +1,7 @@
 # 核對 easy.js：每一題把作者的寫法（holes[k].answer）放進洞裡用 engine 判定，要過關（快速體驗沒有星數）。
-# 第三章的題目有 pack（題目給好的 pack），用 easyPack 解開後交給 judge。
+# 第三章的題目：pack 由 encView 跑圖片產生（levelgen.easy_pack，和瀏覽器同一個函式），指紋要和 packSha 一樣，再交給 judge。
 # 題目有 refs（別的寫法，每一個是各洞的字串）時也一起判定，要能過關。
-# 題目有 encView（第三章 encoder 分頁顯示的 encoder）時跑它，產生的 pack 要和題目給的一樣。
+# 也用遊戲的 engine（計步）跑 encView，產生的 pack 要和不計步跑出來的一樣。
 # 用法：python3 -I tools/easy_check.py [只看的題號，例如 1-4 …]
 # （要有 node，用來讀 easy.js 和它的 easyFill，填法只有 easy.js 一份）。
 import sys, os, re, json, subprocess
@@ -14,10 +14,10 @@ js = re.sub(r"^  '(\d)':", r'  "\1":', js[js.index('{'):js.rindex('}') + 1], fla
 LV = {L['id']: L for ch in levelgen.levels_json(js).values() for L in ch}
 
 node = subprocess.run(['node', '-e', '''
-const fs = require('fs'); eval(fs.readFileSync(process.argv[1], 'utf8') + ';globalThis.EASY = EASY; globalThis.easyFill = easyFill; globalThis.easyPack = easyPack');
+const fs = require('fs'); eval(fs.readFileSync(process.argv[1], 'utf8') + ';globalThis.EASY = EASY; globalThis.easyFill = easyFill');
 console.log(JSON.stringify(EASY.map(L => {
   const answer = L.holes.map(h => h.answer);
-  return { id:L.id, from:L.from, limit:L.limit, enc:L.enc, view:L.encView ?? '', givenRaw:L.pack ? easyPack(L.pack) : null, dec:easyFill(L, answer, 'dec'), given:L.pack ? JSON.stringify(easyPack(L.pack)) : '',
+  return { id:L.id, from:L.from, limit:L.limit, enc:L.enc, view:L.encView ?? '', packSha:L.packSha ?? null, dec:easyFill(L, answer, 'dec'),
     refs:(L.refs ?? []).map(r => easyFill(L, r, 'dec')) };
 })));
 ''', os.path.join(ROOT, 'easy.js')], capture_output=True, text=True)
@@ -29,7 +29,12 @@ if missing or not levels: sys.exit(f'no such level: {sorted(missing) or only}')
 
 bad = 0
 for L in levels:
-    src = LV[L['from']]; level = json.dumps({'sym': src.get('sym'), 'limit': L['limit'], **{k: src[k] for k in ('cases', 'data', 'image', 'tol', 'elimit') if k in src}})
+    src = LV[L['from']]; L['given'] = ''
+    if L['packSha']:   # 第三章：題目給的 pack 由 encView 產生
+        multi = 'cases' in src; out = json.loads(levelgen.easy_pack(L['view'], json.dumps(src['cases'] if multi else [src['data']]), multi))
+        if out['sha'] != L['packSha']: print(L['id'], 'packSha MISMATCH', out['sha'], L['packSha']); bad += 1; continue
+        L['given'] = out['given']; L['givenRaw'] = json.loads(out['given'])
+    level = json.dumps({'sym': src.get('sym'), 'limit': L['limit'], **{k: src[k] for k in ('cases', 'data', 'image', 'tol', 'elimit') if k in src}})
     r = json.loads(judge(level, L['enc'], L['dec'], '', 'en', L['given']))
     if not r.get('ok'):
         print(L['id'], 'answer FAILS:', r.get('line'), r.get('error', '')[:100]); bad += 1; continue
@@ -38,7 +43,7 @@ for L in levels:
         rr = json.loads(judge(level, L['enc'], dec, '', 'en', L['given']))
         print(L['id'], f'ref {i + 1}', 'ok' if rr.get('ok') else 'FAILS: ' + rr.get('error', '')[:80])
         ok = ok and rr.get('ok')
-    if L['view']:   # 第三章：encoder 分頁顯示的 encView 要產生和題目給的一樣的 pack
+    if L['view']:   # 第三章：用 engine（計步）跑 encView，要和不計步產生的 pack 一樣
         multi = 'cases' in src; spec = src['image']
         ein = [(split_frames(c, spec) if spec.get('frames', 1) > 1 else list(c)) for c in (load_target(x) for x in (src['cases'] if multi else [src['data']]))]
         try:

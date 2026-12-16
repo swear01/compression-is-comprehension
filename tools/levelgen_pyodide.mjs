@@ -1,4 +1,5 @@
-// 在 Pyodide（瀏覽器用的同一個版本）裡跑 levelgen.make／make_text，逐題和 levels.js 記下的指紋（gen.sha）比對。
+// 在 Pyodide（瀏覽器用的同一個版本）裡跑 levelgen.make／make_text，逐題和 levels.js 記下的指紋（gen.sha）比對；
+// 再跑 levelgen.easy_pack（快速體驗第三章的 pack），和 easy.js 記下的 packSha 比對。
 // 用法（在專案根目錄）：npm install pyodide@0.27.2（裝在哪裡都可以，NODE_PATH 指過去），node tools/levelgen_pyodide.mjs
 // tests/test_levelgen.py 會呼叫這支；找不到 pyodide 時那個測試略過。
 import { createRequire } from 'module';
@@ -13,13 +14,22 @@ for (const f of ['engine.py', 'tools/levelgen.py', 'tools/ch3/gen.py', 'tools/ch
 }
 py.runPython("import sys\nsys.path[:0] = ['/game', '/game/tools']\nimport levelgen");
 const lg = py.globals.get('levelgen');
-let bad = 0;
+let bad = 0; const PACKED = {};
 for (const L of Object.values(LEVELS).flat()) {
   if (!L.gen) continue;
   const blob = L.blob64 ? blobText(L.blob64, L.blobN) : L.blob;
   const out = JSON.parse(L.image ? lg.make(L.id, L.gen.dec ? L.dec : null, L.gen.dec ? blob : null)   // 和 index.html 的 genPacked 一樣
     : lg.make_text(JSON.stringify(L.src ?? { dec:L.dec, blob }), JSON.stringify(L.sym)));
+  if (out.packed) PACKED[L.id] = out.packed;
   const ok = JSON.stringify(out.sha) === JSON.stringify(L.gen.sha); bad += !ok;
   console.log(L.id, ok ? 'OK' : `MISMATCH ${out.sha} ≠ ${L.gen.sha}`);
+}
+const EASY = new Function(fs.readFileSync('easy.js', 'utf8') + ';return EASY')();
+for (const E of EASY) {
+  if (!E.packSha) continue;
+  const S = Object.values(LEVELS).flat().find(x => x.id === E.from), multi = S.gen ? !!S.gen.multi : !!S.cases;
+  const out = JSON.parse(lg.easy_pack(E.encView, JSON.stringify(PACKED[S.id] ?? (multi ? S.cases : [S.data])), multi));   // 和 index.html 的 easyGiven 一樣
+  const ok = out.sha === E.packSha; bad += !ok;
+  console.log(E.id, 'pack', ok ? 'OK' : `MISMATCH ${out.sha} ≠ ${E.packSha}`);
 }
 console.log(bad ? `${bad} mismatch(es)` : 'all ok'); process.exit(bad ? 1 : 0);
