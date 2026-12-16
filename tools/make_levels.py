@@ -294,7 +294,7 @@ for G in ch3gen.build():
     if 'cases' in G: L['cases'] = [_engine.pack_target(c) for c in G['cases']]; L['shared'] = True
     else: L['data'] = _engine.pack_target(G['data'])
     LV3.append(L)
-from attach import build as attach_build
+from lowpoly import build as attach_build
 AT = attach_build(); AT['data'] = _engine.pack_target(AT['data']); AT.update(stars=[None, None, None], challenge=False)
 LV3.append(AT)   # 3-19：第三章結尾的劇情題，主線全過才開
 # ================= Chapter 4（影片） =================
