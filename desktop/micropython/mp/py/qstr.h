@@ -98,6 +98,7 @@ void qstr_init(void);
 size_t qstr_compute_hash(const byte *data, size_t len);
 
 qstr qstr_find_strn(const char *str, size_t str_len); // returns MP_QSTRnull if not found
+qstr cic_qstr_find_strn_hash(const char *str, size_t str_len, size_t *hash_out);
 
 qstr qstr_from_str(const char *str);
 qstr qstr_from_strn(const char *str, size_t len);

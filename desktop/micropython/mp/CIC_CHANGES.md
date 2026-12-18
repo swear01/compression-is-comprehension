@@ -16,7 +16,16 @@
 - py: extended slices (step != 1) for str, bytes, tuple, bytearray; cached char index makes str s[i], len, find O(1) on long strings
 - ports/unix/cic: freeze nothing and drop ssl/btree/ffi/socket/vfs so the branch builds without submodules (600 KB stripped)
 
-改過的檔案：
+之後直接改 repo 裡的 mp/（2026-12-18 起）：
+
+- 直譯器迴圈裡的快速路徑（參考 PocketPy）：小整數和小整數、浮點數和浮點數（或可精確換算的小整數）的加減乘除、比較、位元運算、`//`、`%` 不再呼叫 mp_binary_op；串列／tuple 用小整數索引直接取值、存值（vm.c）
+- 浮點數物件配置走一塊的快速路徑（gc.c cic_gc_alloc1）
+- 全域／內建名字查詢快取（runtime.c mp_load_global，256 格；只在當作 globals 用的字典增刪名字、重排、gc 時失效）
+- 名字雜湊直接查表（qstr.c）；新字串只算一次雜湊，太長的字串不查 qstr
+- 多塊配置：每種大小記住「之前沒有夠長的空位」的位置；heap 摘要表（每 256 塊一個 byte）讓搜尋跳過整段已滿的區域（gc.c）
+- 和 CPython 一樣：2 的次方附近的浮點數 repr 取最短（例如 2**-24）；bool & | ^ bool 是 bool；移位次數超大時 `>>` 給 0／-1、負的給 ValueError
+
+分支時期改過的檔案（之後的見 git log desktop/micropython/mp）：
 
      ports/unix/variants/cic/mpconfigvariant.h  |    8 +
      ports/unix/variants/cic/mpconfigvariant.mk |   18 +

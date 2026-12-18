@@ -195,7 +195,31 @@ static void cic_qtab_put(qstr q, size_t hash) {
 
 static const qstr_pool_t *find_qstr(qstr *q);
 
+// CIC: qstr -> hash, so qstr_hash() (every dict/globals lookup with a name key) needs no pool walk
+static qstr_hash_t *cic_qh;
+static size_t cic_qh_n, cic_qh_alloc;
+
+static void cic_qh_set(qstr q, size_t hash) {
+    if (q >= cic_qh_alloc) {
+        size_t n = cic_qh_alloc ? cic_qh_alloc : 1024;
+        while (n <= q) {
+            n *= 2;
+        }
+        qstr_hash_t *t = realloc(cic_qh, n * sizeof(qstr_hash_t));
+        if (t == NULL) {
+            m_malloc_fail(n * sizeof(qstr_hash_t));
+        }
+        cic_qh = t;
+        cic_qh_alloc = n;
+    }
+    cic_qh[q] = (qstr_hash_t)hash;
+    if (q >= cic_qh_n) {
+        cic_qh_n = q + 1;
+    }
+}
+
 static void cic_qtab_add(qstr q, size_t hash) {
+    cic_qh_set(q, hash);
     if (cic_qtab == NULL || (cic_qcount + 1) * 2 > cic_qmask + 1) {
         size_t n = cic_qtab ? (cic_qmask + 1) * 2 : 1024;
         uint32_t *old = cic_qtab;
@@ -226,6 +250,7 @@ void qstr_init(void) {
     free(cic_qtab);
     cic_qtab = NULL;
     cic_qcount = 0;
+    cic_qh_n = 0;
     // the static pools (built-in and frozen qstrs) go in the index too
     for (const qstr_pool_t *pool = MP_STATE_VM(last_pool); pool != NULL; pool = pool->prev) {
         for (size_t at = 0; at < pool->len; at++) {
@@ -315,6 +340,37 @@ static qstr qstr_add(mp_uint_t len, const char *q_ptr) {
     return MP_STATE_VM(last_pool)->total_prev_len + at;
 }
 
+#if MICROPY_QSTR_BYTES_IN_HASH
+// CIC: look a string up in the qstr hash index when its hash is already known
+static qstr cic_qstr_find_hashed(const char *str, size_t str_len, size_t str_hash) {
+    if (str_len >= ((size_t)1 << (MICROPY_QSTR_BYTES_IN_LEN * 8))) {
+        return MP_QSTRnull; // longer than any qstr
+    }
+    size_t i = str_hash & cic_qmask;
+    while (cic_qtab[i]) {
+        qstr id = cic_qtab[i], at = id;
+        if (id >= cic_qh_n || cic_qh[id] == (qstr_hash_t)str_hash) {
+            const qstr_pool_t *pool = find_qstr(&at);
+            if (pool->hashes[at] == str_hash && pool->lengths[at] == str_len && memcmp(pool->qstrs[at], str, str_len) == 0) {
+                return id;
+            }
+        }
+        i = (i + 1) & cic_qmask;
+    }
+    return MP_QSTRnull;
+}
+
+// like qstr_find_strn, also giving the string's hash (CIC: so new str objects need not hash again)
+qstr cic_qstr_find_strn_hash(const char *str, size_t str_len, size_t *hash_out) {
+    size_t str_hash = qstr_compute_hash((const byte *)str, str_len);
+    *hash_out = str_hash;
+    if (str_len == 0) {
+        return MP_QSTR_;
+    }
+    return cic_qstr_find_hashed(str, str_len, str_hash);
+}
+#endif
+
 qstr qstr_find_strn(const char *str, size_t str_len) {
     if (str_len == 0) {
         // strncmp behaviour is undefined for str==NULL.
@@ -322,23 +378,11 @@ qstr qstr_find_strn(const char *str, size_t str_len) {
     }
 
     #if MICROPY_QSTR_BYTES_IN_HASH
-    // work out hash of str
-    size_t str_hash = qstr_compute_hash((const byte *)str, str_len);
-    #endif
-
-    #if MICROPY_QSTR_BYTES_IN_HASH
     // CIC: every qstr is in the hash index
-    {
-        size_t i = str_hash & cic_qmask;
-        while (cic_qtab[i]) {
-            qstr id = cic_qtab[i], at = id;
-            const qstr_pool_t *pool = find_qstr(&at);
-            if (pool->hashes[at] == str_hash && pool->lengths[at] == str_len && memcmp(pool->qstrs[at], str, str_len) == 0) {
-                return id;
-            }
-            i = (i + 1) & cic_qmask;
-        }
+    if (str_len >= ((size_t)1 << (MICROPY_QSTR_BYTES_IN_LEN * 8))) {
+        return MP_QSTRnull;
     }
+    return cic_qstr_find_hashed(str, str_len, qstr_compute_hash((const byte *)str, str_len));
     #endif
 
     #if !MICROPY_QSTR_BYTES_IN_HASH
@@ -465,6 +509,11 @@ qstr qstr_from_strn_static(const char *str, size_t len) {
 #endif
 
 mp_uint_t qstr_hash(qstr q) {
+    #if MICROPY_QSTR_BYTES_IN_HASH
+    if (q < cic_qh_n) {
+        return cic_qh[q];
+    }
+    #endif
     const qstr_pool_t *pool = find_qstr(&q);
     #if MICROPY_QSTR_BYTES_IN_HASH
     return pool->hashes[q];

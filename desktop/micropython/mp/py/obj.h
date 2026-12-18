@@ -482,7 +482,8 @@ typedef struct _mp_map_t {
     size_t all_keys_are_qstrs : 1;
     size_t is_fixed : 1;    // if set, table is fixed/read-only and can't be modified
     size_t is_ordered : 1;  // if set, table is an ordered array, not a hash map
-    size_t used : (8 * sizeof(size_t) - 3);
+    size_t is_ns : 1;       // CIC: used as globals or as the builtins override dict (see mp_load_global's cache)
+    size_t used : (8 * sizeof(size_t) - 4);
     size_t alloc;
     mp_map_elem_t *table;
 } mp_map_t;
@@ -500,6 +501,7 @@ static inline bool mp_map_slot_is_filled(const mp_map_t *map, size_t pos) {
     return (map)->table[pos].key != MP_OBJ_NULL && (map)->table[pos].key != MP_OBJ_SENTINEL;
 }
 
+extern size_t cic_map_epoch;
 void mp_map_init(mp_map_t *map, size_t n);
 size_t mp_map_hash_table_bytes(size_t alloc); // CIC: bytes in a hash map's table block
 void mp_map_init_fixed_table(mp_map_t *map, size_t n, const mp_obj_t *table);

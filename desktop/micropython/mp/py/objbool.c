@@ -81,6 +81,16 @@ static mp_obj_t bool_unary_op(mp_unary_op_t op, mp_obj_t o_in) {
 
 static mp_obj_t bool_binary_op(mp_binary_op_t op, mp_obj_t lhs_in, mp_obj_t rhs_in) {
     bool value = BOOL_VALUE(lhs_in);
+    // CIC: as CPython, bool & | ^ bool gives a bool
+    if (mp_obj_is_bool(rhs_in)) {
+        bool r = BOOL_VALUE(rhs_in);
+        switch (op) {
+            case MP_BINARY_OP_AND: case MP_BINARY_OP_INPLACE_AND: return mp_obj_new_bool(value & r);
+            case MP_BINARY_OP_OR: case MP_BINARY_OP_INPLACE_OR: return mp_obj_new_bool(value | r);
+            case MP_BINARY_OP_XOR: case MP_BINARY_OP_INPLACE_XOR: return mp_obj_new_bool(value ^ r);
+            default: break;
+        }
+    }
     return mp_binary_op(op, MP_OBJ_NEW_SMALL_INT(value), rhs_in);
 }
 

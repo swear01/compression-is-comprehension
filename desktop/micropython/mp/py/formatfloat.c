@@ -308,10 +308,43 @@ static int cic_format_float(double f, char *buf, size_t buf_size, char fmt, int 
         return (s - buf) + n;
     }
     // repr: shortest round-trip digits, then CPython's layout (fixed for -4 < decpt <= 16)
+    // At each length try the correctly rounded digits, then the neighbour on the other side of f:
+    // next to a power of two the gap below f is half the gap above, so the nearest p-digit
+    // decimal may not round-trip while the other one does (CPython's repr(2**-24) has 16 digits).
     char tmp[40];
     for (int p = 1; p <= 17; p++) {
         snprintf(tmp, sizeof(tmp), "%.*e", p - 1, f);
-        if (strtod(tmp, NULL) == f) {
+        double r = strtod(tmp, NULL);
+        if (r == f) {
+            break;
+        }
+        uint64_t m = 0, top = 1;
+        char *t = tmp;
+        for (; *t && *t != 'e'; t++) {
+            if (*t >= '0' && *t <= '9') {
+                m = m * 10 + (uint64_t)(*t - '0');
+            }
+        }
+        int ex = atoi(t + 1);
+        for (int i = 1; i < p; i++) {
+            top *= 10; // 10^(p-1)
+        }
+        if (r < f) {
+            if (++m == top * 10) {
+                m = top;
+                ex++;
+            }
+        } else {
+            if (--m < top) {
+                m = top * 10 - 1;
+                ex--;
+            }
+        }
+        char alt[40], md[24];
+        snprintf(md, sizeof(md), "%llu", (unsigned long long)m);
+        snprintf(alt, sizeof(alt), "%c%s%se%d", md[0], p > 1 ? "." : "", md + 1, ex);
+        if (strtod(alt, NULL) == f) {
+            memcpy(tmp, alt, sizeof(alt));
             break;
         }
     }

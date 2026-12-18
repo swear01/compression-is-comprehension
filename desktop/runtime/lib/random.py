@@ -134,5 +134,9 @@ class Random:
 
 
 _inst = Random()
-seed = _inst.seed; random = _inst.random; randint = _inst.randint; randrange = _inst.randrange; choice = _inst.choice
-uniform = _inst.uniform; gauss = _inst.gauss; getrandbits = _inst.getrandbits; shuffle = _inst.shuffle; sample = _inst.sample
+# seed() 會換掉 _inst.random／gauss／getrandbits（C 核心的新物件），所以模組層的函式每次都要從 _inst 拿，不能在載入時綁死
+seed = _inst.seed; randint = _inst.randint; randrange = _inst.randrange; choice = _inst.choice
+uniform = _inst.uniform; shuffle = _inst.shuffle; sample = _inst.sample
+def random(): return _inst.random()
+def gauss(mu=0.0, sigma=1.0): return _inst.gauss(mu, sigma)
+def getrandbits(k): return _inst.getrandbits(k)

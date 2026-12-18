@@ -31,6 +31,7 @@
 
 #include "py/parsenum.h"
 #include "py/runtime.h"
+#include "py/gc.h"
 #include "py/objint.h"
 
 #if MICROPY_PY_BUILTINS_FLOAT
@@ -184,7 +185,16 @@ MP_DEFINE_CONST_OBJ_TYPE(
 
 mp_obj_t mp_obj_new_float(mp_float_t value) {
     // Don't use mp_obj_malloc here to avoid extra function call overhead.
+    #if MICROPY_ENABLE_GC
+    // CIC: floats are the most allocated object; one GC block, short path
+    MP_STATIC_ASSERT(sizeof(mp_obj_float_t) <= MICROPY_BYTES_PER_GC_BLOCK);
+    mp_obj_float_t *o = cic_gc_alloc1();
+    if (o == NULL) {
+        m_malloc_fail(sizeof(mp_obj_float_t));
+    }
+    #else
     mp_obj_float_t *o = m_new_obj(mp_obj_float_t);
+    #endif
     o->base.type = &mp_type_float;
     o->value = value;
     return MP_OBJ_FROM_PTR(o);

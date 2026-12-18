@@ -370,6 +370,7 @@ static mp_obj_t dict_popitem(mp_obj_t self_in) {
     self->map.used--;
     mp_obj_t items[] = {next->key, next->value};
     next->key = MP_OBJ_SENTINEL; // must mark key as sentinel to indicate that it was deleted
+    cic_map_epoch += self->map.is_ns;
     next->value = MP_OBJ_NULL;
     mp_obj_t tuple = mp_obj_new_tuple(2, items);
 

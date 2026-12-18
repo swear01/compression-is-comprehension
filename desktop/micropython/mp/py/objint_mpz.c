@@ -380,6 +380,17 @@ mp_obj_t mp_obj_int_binary_op(mp_binary_op_t op, mp_obj_t lhs_in, mp_obj_t rhs_i
             case MP_BINARY_OP_INPLACE_LSHIFT:
             case MP_BINARY_OP_RSHIFT:
             case MP_BINARY_OP_INPLACE_RSHIFT: {
+                // CIC: as CPython: a negative count is ValueError however large, and x >> huge is 0 or -1
+                if (mp_obj_is_exact_type(rhs_in, &mp_type_int)) {
+                    const mpz_t *zr = &((mp_obj_int_t *)MP_OBJ_TO_PTR(rhs_in))->mpz;
+                    mp_int_t tmp;
+                    if (zr->neg) {
+                        mp_raise_ValueError(MP_ERROR_TEXT("negative shift count"));
+                    }
+                    if (!mpz_as_int_checked(zr, &tmp) && (op == MP_BINARY_OP_RSHIFT || op == MP_BINARY_OP_INPLACE_RSHIFT)) {
+                        return MP_OBJ_NEW_SMALL_INT(zlhs->neg ? -1 : 0);
+                    }
+                }
                 mp_int_t irhs = mp_obj_int_get_checked(rhs_in);
                 if (irhs < 0) {
                     mp_raise_ValueError(MP_ERROR_TEXT("negative shift count"));

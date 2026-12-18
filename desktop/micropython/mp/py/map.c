@@ -72,6 +72,15 @@ static const uint16_t hash_allocation_sizes[] = {
     3229, 4831, 7243, 10861, 16273, 24407, 36607, 54907, // *1.5
 };
 
+// CIC: bumped whenever map entries may move or a str key is added/removed (see mp_load_global's cache)
+size_t cic_map_epoch;
+
+static inline void cic_map_key_added(mp_map_t *map, mp_obj_t key) {
+    if (map->is_ns && mp_obj_is_str(key)) {
+        cic_map_epoch++;
+    }
+}
+
 static size_t get_hash_alloc_greater_or_equal_to(size_t x) {
     for (size_t i = 0; i < MP_ARRAY_SIZE(hash_allocation_sizes); i++) {
         if (hash_allocation_sizes[i] >= x) {
@@ -123,6 +132,7 @@ void mp_map_init(mp_map_t *map, size_t n) {
     map->all_keys_are_qstrs = 1;
     map->is_fixed = 0;
     map->is_ordered = 0;
+    map->is_ns = 0;
 }
 
 void mp_map_init_fixed_table(mp_map_t *map, size_t n, const mp_obj_t *table) {
@@ -131,11 +141,13 @@ void mp_map_init_fixed_table(mp_map_t *map, size_t n, const mp_obj_t *table) {
     map->all_keys_are_qstrs = 1;
     map->is_fixed = 1;
     map->is_ordered = 1;
+    map->is_ns = 0;
     map->table = (mp_map_elem_t *)table;
 }
 
 // Differentiate from mp_map_clear() - semantics is different
 void mp_map_deinit(mp_map_t *map) {
+    cic_map_epoch += map->is_ns;
     if (!map->is_fixed) {
         m_del(byte, map->table, mp_map_hash_table_bytes(map->alloc));
     }
@@ -143,6 +155,7 @@ void mp_map_deinit(mp_map_t *map) {
 }
 
 void mp_map_clear(mp_map_t *map) {
+    cic_map_epoch += map->is_ns;
     if (!map->is_fixed) {
         m_del(byte, map->table, mp_map_hash_table_bytes(map->alloc));
     }
@@ -163,6 +176,7 @@ static mp_uint_t map_hash(mp_obj_t index) {
 
 // Copy the live entries, in order, into a new table with room for at least `want` entries.
 static void mp_map_rehash(mp_map_t *map, size_t want) {
+    cic_map_epoch += map->is_ns;
     size_t old_alloc = map->alloc;
     size_t old_nent = old_alloc ? *map_nent(map) : 0;
     size_t new_alloc = want < 4 ? 4 : want;
@@ -239,6 +253,7 @@ mp_map_elem_t *MICROPY_WRAP_MP_MAP_LOOKUP(mp_map_lookup)(mp_map_t * map, mp_obj_
                 if (MP_UNLIKELY(lookup_kind == MP_MAP_LOOKUP_REMOVE_IF_FOUND)) {
                     // remove the found element by moving the rest of the array down
                     mp_obj_t value = elem->value;
+                    cic_map_epoch += map->is_ns;
                     --map->used;
                     memmove(elem, elem + 1, (top - elem - 1) * sizeof(*elem));
                     // put the found element after the end so the caller can access it if needed
@@ -256,6 +271,7 @@ mp_map_elem_t *MICROPY_WRAP_MP_MAP_LOOKUP(mp_map_lookup)(mp_map_t * map, mp_obj_
         if (MP_LIKELY(lookup_kind != MP_MAP_LOOKUP_ADD_IF_NOT_FOUND)) {
             return NULL;
         }
+        cic_map_epoch += map->is_ns;
         if (map->used == map->alloc) {
             // TODO: Alloc policy
             map->alloc += 4;
@@ -306,6 +322,7 @@ mp_map_elem_t *MICROPY_WRAP_MP_MAP_LOOKUP(mp_map_lookup)(mp_map_t * map, mp_obj_
                     // keep slot->value so that caller can access it if needed
                     map->used--;
                     slot->key = MP_OBJ_SENTINEL;
+                    cic_map_epoch += map->is_ns;
                 } else {
                     MAP_CACHE_SET(index, ix - 1);
                 }
@@ -325,6 +342,7 @@ mp_map_elem_t *MICROPY_WRAP_MP_MAP_LOOKUP(mp_map_lookup)(mp_map_t * map, mp_obj_
             map->used += 1;
             slot->key = index;
             slot->value = MP_OBJ_NULL;
+            cic_map_key_added(map, index);
             if (!mp_obj_is_qstr(index)) {
                 map->all_keys_are_qstrs = 0;
             }

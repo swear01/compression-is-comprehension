@@ -2423,8 +2423,15 @@ mp_obj_t mp_obj_new_str_via_qstr(const char *data, size_t len) {
 // is cleared and can safely be passed to vstr_free if it was heap allocated.
 static mp_obj_t mp_obj_new_str_type_from_vstr(const mp_obj_type_t *type, vstr_t *vstr) {
     // if not a bytes object, look if a qstr with this data already exists
+    size_t str_hash = 0;
+    bool have_hash = false;
     if (type == &mp_type_str) {
+        #if MICROPY_QSTR_BYTES_IN_HASH
+        qstr q = cic_qstr_find_strn_hash(vstr->buf, vstr->len, &str_hash);
+        have_hash = true;
+        #else
         qstr q = qstr_find_strn(vstr->buf, vstr->len);
+        #endif
         if (q != MP_QSTRnull) {
             vstr_clear(vstr);
             vstr->alloc = 0;
@@ -2448,7 +2455,7 @@ static mp_obj_t mp_obj_new_str_type_from_vstr(const mp_obj_type_t *type, vstr_t 
     #endif
     mp_obj_str_t *o = mp_obj_malloc(mp_obj_str_t, type);
     o->len = vstr->len;
-    o->hash = qstr_compute_hash(data, vstr->len);
+    o->hash = have_hash ? str_hash : qstr_compute_hash(data, vstr->len);
     o->data = data;
     return MP_OBJ_FROM_PTR(o);
 }

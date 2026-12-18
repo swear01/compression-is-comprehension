@@ -158,6 +158,9 @@ static inline mp_obj_dict_t *mp_globals_get(void) {
 }
 static inline void mp_globals_set(mp_obj_dict_t *d) {
     MP_STATE_THREAD(dict_globals) = d;
+    if (d != NULL) {
+        d->map.is_ns = 1; // CIC: name lookups in it are cached (mp_load_global)
+    }
 }
 
 void mp_globals_locals_set_from_nlr_jump_callback(void *ctx_in);

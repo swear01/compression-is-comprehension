@@ -28,6 +28,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 #include "py/gc.h"
 #include "py/runtime.h"
@@ -85,8 +86,43 @@
 #endif
 
 #define BLOCK_SHIFT(block) (2 * ((block) & (BLOCKS_PER_ATB - 1)))
+
+// CIC: per-size search hints for allocations of 2..8+ blocks (single blocks use gc_last_free_atb_index).
+// cic_run_hint[k] is an ATB byte index such that no free run of k or more blocks starts in an earlier
+// byte. Sizes above CIC_HINT_MAX start from cic_run_hint[CIC_HINT_MAX] but never update it. Without it every multi-block allocation rescans the
+// heap from the first free block, which on a big, fragmented heap took most of the run time.
+#define CIC_HINT_MAX (8)
+#if !MICROPY_GC_SPLIT_HEAP
+static size_t cic_run_hint[CIC_HINT_MAX + 1];
+static inline void cic_hints_reset(void) {
+    for (size_t k = 0; k <= CIC_HINT_MAX; k++) {
+        cic_run_hint[k] = 0;
+    }
+}
+// block b became free: a run of k blocks through it starts no earlier than b - k + 1
+static inline void cic_hints_freed(size_t b) {
+    for (size_t k = 2; k <= CIC_HINT_MAX; k++) {
+        size_t at = b >= k - 1 ? (b - k + 1) / BLOCKS_PER_ATB : 0;
+        if (at < cic_run_hint[k]) {
+            cic_run_hint[k] = at;
+        }
+    }
+}
+#else
+#define cic_hints_reset()
+#define cic_hints_freed(b)
+#endif
 #define ATB_GET_KIND(area, block) (((area)->gc_alloc_table_start[(block) / BLOCKS_PER_ATB] >> BLOCK_SHIFT(block)) & 3)
-#define ATB_ANY_TO_FREE(area, block) do { area->gc_alloc_table_start[(block) / BLOCKS_PER_ATB] &= (~(AT_MARK << BLOCK_SHIFT(block))); } while (0)
+// CIC: cic_sum has one byte per CIC_SUM_ATB ATB bytes (256 blocks); 0 means "no free block there",
+// so allocation scans skip whole full regions. Set whenever a block is freed, cleared lazily by scans.
+#define CIC_SUM_ATB (64)
+#if !MICROPY_GC_SPLIT_HEAP
+static byte *cic_sum;
+#define CIC_SUM_FREED(block) do { if (cic_sum) { cic_sum[(block) / (BLOCKS_PER_ATB * CIC_SUM_ATB)] = 1; } } while (0)
+#else
+#define CIC_SUM_FREED(block)
+#endif
+#define ATB_ANY_TO_FREE(area, block) do { area->gc_alloc_table_start[(block) / BLOCKS_PER_ATB] &= (~(AT_MARK << BLOCK_SHIFT(block))); CIC_SUM_FREED(block); } while (0)
 #define ATB_FREE_TO_HEAD(area, block) do { area->gc_alloc_table_start[(block) / BLOCKS_PER_ATB] |= (AT_HEAD << BLOCK_SHIFT(block)); } while (0)
 #define ATB_FREE_TO_TAIL(area, block) do { area->gc_alloc_table_start[(block) / BLOCKS_PER_ATB] |= (AT_TAIL << BLOCK_SHIFT(block)); } while (0)
 #define ATB_HEAD_TO_MARK(area, block) do { area->gc_alloc_table_start[(block) / BLOCKS_PER_ATB] |= (AT_MARK << BLOCK_SHIFT(block)); } while (0)
@@ -203,6 +239,14 @@ static void gc_setup_area(mp_state_mem_area_t *area, void *start, void *end) {
 
     area->gc_last_free_atb_index = 0;
     area->gc_last_used_block = 0;
+    cic_hints_reset();
+    #if !MICROPY_GC_SPLIT_HEAP
+    free(cic_sum);
+    cic_sum = calloc(area->gc_alloc_table_byte_len / CIC_SUM_ATB + 1, 1);
+    if (cic_sum) {
+        memset(cic_sum, 1, area->gc_alloc_table_byte_len / CIC_SUM_ATB + 1);
+    }
+    #endif
 
     #if MICROPY_GC_SPLIT_HEAP
     area->next = NULL;
@@ -602,6 +646,7 @@ void gc_sweep_all(void) {
 }
 
 void gc_collect_end(void) {
+    cic_map_epoch++; // CIC: freed maps may be reused at the same address
     gc_deal_with_stack_overflow();
     gc_sweep_run_finalisers();
     gc_sweep_free_blocks();
@@ -611,6 +656,7 @@ void gc_collect_end(void) {
     for (mp_state_mem_area_t *area = &MP_STATE_MEM(area); area != NULL; area = NEXT_AREA(area)) {
         area->gc_last_free_atb_index = 0;
     }
+    cic_hints_reset();
     MP_STATE_THREAD(gc_lock_depth) &= ~GC_COLLECT_FLAG;
     GC_EXIT();
     #if MICROPY_PY_WEAKREF
@@ -888,6 +934,53 @@ void gc_weakref_mark(void *ptr) {
 }
 #endif
 
+// CIC: one block without finaliser (floats, small tuples, bound methods...): the common case, kept short.
+// Gives the same block gc_alloc would; NULL when the slow path is needed (collection due, heap locked, no free block).
+static inline void *cic_try_alloc1(void) {
+    #if !MICROPY_GC_SPLIT_HEAP && !MICROPY_PY_THREAD && MICROPY_GC_ALLOC_THRESHOLD && !EXTENSIVE_HEAP_PROFILING
+    mp_state_mem_area_t *area = &MP_STATE_MEM(area);
+    if (MP_STATE_THREAD(gc_lock_depth) == 0
+        && !(MP_STATE_MEM(gc_auto_collect_enabled) && MP_STATE_MEM(gc_alloc_amount) >= MP_STATE_MEM(gc_alloc_threshold))) {
+        byte *atb = area->gc_alloc_table_start;
+        for (size_t i = area->gc_last_free_atb_index, n = area->gc_alloc_table_byte_len; i < n; i++) {
+            if ((i % CIC_SUM_ATB) == 0 && cic_sum) {
+                // whole region: skip it if known full (no free block before gc_last_free_atb_index,
+                // so reaching a region's end without finding one means the region is full)
+                if (i > area->gc_last_free_atb_index) {
+                    cic_sum[i / CIC_SUM_ATB - 1] = 0;
+                }
+                while (i < n && !cic_sum[i / CIC_SUM_ATB]) {
+                    i += CIC_SUM_ATB;
+                }
+                if (i >= n) {
+                    break;
+                }
+            }
+            byte a = atb[i];
+            unsigned int fm = ~(unsigned int)(a | (a >> 1)) & 0x55;
+            if (fm) {
+                size_t b = i * BLOCKS_PER_ATB + (__builtin_ctz(fm) >> 1);
+                area->gc_last_free_atb_index = (b + 1) / BLOCKS_PER_ATB;
+                if (b > area->gc_last_used_block) {
+                    area->gc_last_used_block = b;
+                }
+                atb[i] = a | (AT_HEAD << BLOCK_SHIFT(b));
+                MP_STATE_MEM(gc_alloc_amount) += 1;
+                void *p = (void *)(area->gc_pool_start + b * BYTES_PER_BLOCK);
+                memset(p, 0, BYTES_PER_BLOCK);
+                return p;
+            }
+        }
+    }
+    #endif
+    return NULL;
+}
+
+void *cic_gc_alloc1(void) {
+    void *p = cic_try_alloc1();
+    return p ? p : gc_alloc(BYTES_PER_BLOCK, 0);
+}
+
 void *gc_alloc(size_t n_bytes, unsigned int alloc_flags) {
     bool has_finaliser = alloc_flags & GC_ALLOC_FLAG_HAS_FINALISER;
     size_t n_blocks = ((n_bytes + BYTES_PER_BLOCK - 1) & (~(BYTES_PER_BLOCK - 1))) / BYTES_PER_BLOCK;
@@ -896,6 +989,13 @@ void *gc_alloc(size_t n_bytes, unsigned int alloc_flags) {
     // check for 0 allocation
     if (n_blocks == 0) {
         return NULL;
+    }
+
+    if (n_blocks == 1 && !has_finaliser) {
+        void *p = cic_try_alloc1();
+        if (p) {
+            return p;
+        }
     }
 
     // check if GC is locked
@@ -948,8 +1048,23 @@ void *gc_alloc(size_t n_bytes, unsigned int alloc_flags) {
                 }
                 continue;
             }
-            for (i = area->gc_last_free_atb_index; i < area->gc_alloc_table_byte_len; i++) {
+            i = area->gc_last_free_atb_index;
+            #if !MICROPY_GC_SPLIT_HEAP
+            size_t hk = n_blocks < CIC_HINT_MAX ? n_blocks : CIC_HINT_MAX;
+            if (cic_run_hint[hk] > i) {
+                i = cic_run_hint[hk];
+            }
+            #endif
+            for (; i < area->gc_alloc_table_byte_len; i++) {
                 MICROPY_GC_HOOK_LOOP(i);
+                #if !MICROPY_GC_SPLIT_HEAP
+                if ((i % CIC_SUM_ATB) == 0 && cic_sum && !cic_sum[i / CIC_SUM_ATB]) {
+                    // region has no free block: a run cannot continue through it
+                    n_free = 0;
+                    i += CIC_SUM_ATB - 1;
+                    continue;
+                }
+                #endif
                 byte a = area->gc_alloc_table_start[i];
                 // *FORMAT-OFF*
                 if (ATB_0_IS_FREE(a)) { if (++n_free >= n_blocks) { i = i * BLOCKS_PER_ATB + 0; goto found; } } else { n_free = 0; }
@@ -959,6 +1074,11 @@ void *gc_alloc(size_t n_bytes, unsigned int alloc_flags) {
                 // *FORMAT-ON*
             }
 
+            #if !MICROPY_GC_SPLIT_HEAP
+            if (n_blocks <= CIC_HINT_MAX) {
+                cic_run_hint[hk] = area->gc_alloc_table_byte_len;
+            }
+            #endif
             // No free blocks found on this heap. Mark this heap as
             // filled, so we won't try to find free space here again until
             // space is freed.
@@ -991,6 +1111,12 @@ found:
     // get starting and end blocks, both inclusive
     end_block = i;
     start_block = i - n_free + 1;
+    #if !MICROPY_GC_SPLIT_HEAP
+    if (n_blocks > 1 && n_blocks <= CIC_HINT_MAX) {
+        // first fit from the hint: no run of n_blocks or more starts before start_block
+        cic_run_hint[n_blocks] = start_block / BLOCKS_PER_ATB;
+    }
+    #endif
 
     // Set last free ATB index to block after last block we found, for start of
     // next scan.  To reduce fragmentation, we only do this if we were looking
@@ -1123,6 +1249,7 @@ void gc_free(void *ptr) {
     if (block / BLOCKS_PER_ATB < area->gc_last_free_atb_index) {
         area->gc_last_free_atb_index = block / BLOCKS_PER_ATB;
     }
+    cic_hints_freed(block);
 
     // free head and all of its tail blocks
     do {
@@ -1269,6 +1396,7 @@ void *gc_realloc(void *ptr_in, size_t n_bytes, bool allow_move) {
         if ((block + new_blocks) / BLOCKS_PER_ATB < area->gc_last_free_atb_index) {
             area->gc_last_free_atb_index = (block + new_blocks) / BLOCKS_PER_ATB;
         }
+        cic_hints_freed(block + new_blocks);
 
         GC_EXIT();
 

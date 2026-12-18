@@ -32,6 +32,9 @@
 #include "py/emitglue.h"
 #include "py/objtype.h"
 #include "py/objfun.h"
+#include "py/objlist.h"
+#include "py/smallint.h"
+#include "py/objtuple.h"
 #include "py/runtime.h"
 #include "py/bc0.h"
 #include "py/profile.h"
@@ -210,6 +213,119 @@ MP_NOINLINE static mp_obj_t *build_slice_stack_allocated(byte op, mp_obj_t *sp, 
     return sp;
 }
 #endif
+
+
+// CIC: fast paths run inside the bytecode loop (no call into mp_binary_op / mp_obj_subscr) for the
+// common cases: small int with small int, float with float (or with a small int that converts exactly),
+// list/tuple indexed by a small int. Anything else returns MP_OBJ_NULL and takes the normal path,
+// so results are always the same as mp_binary_op's.
+typedef struct { mp_obj_base_t base; mp_float_t value; } cic_vm_float_t;
+
+static inline mp_obj_t cic_vm_binop(mp_uint_t op, mp_obj_t lhs, mp_obj_t rhs) {
+    if (mp_obj_is_small_int(lhs) && mp_obj_is_small_int(rhs)) {
+        mp_int_t a = MP_OBJ_SMALL_INT_VALUE(lhs), b = MP_OBJ_SMALL_INT_VALUE(rhs), r;
+        switch (op) {
+            case MP_BINARY_OP_LESS: return mp_obj_new_bool(a < b);
+            case MP_BINARY_OP_MORE: return mp_obj_new_bool(a > b);
+            case MP_BINARY_OP_EQUAL: return mp_obj_new_bool(a == b);
+            case MP_BINARY_OP_LESS_EQUAL: return mp_obj_new_bool(a <= b);
+            case MP_BINARY_OP_MORE_EQUAL: return mp_obj_new_bool(a >= b);
+            case MP_BINARY_OP_NOT_EQUAL: return mp_obj_new_bool(a != b);
+            case MP_BINARY_OP_ADD: case MP_BINARY_OP_INPLACE_ADD: r = a + b; break;
+            case MP_BINARY_OP_SUBTRACT: case MP_BINARY_OP_INPLACE_SUBTRACT: r = a - b; break;
+            case MP_BINARY_OP_MULTIPLY: case MP_BINARY_OP_INPLACE_MULTIPLY:
+                if (__builtin_mul_overflow(a, b, &r)) {
+                    return MP_OBJ_NULL;
+                }
+                break;
+            case MP_BINARY_OP_AND: case MP_BINARY_OP_INPLACE_AND: return MP_OBJ_NEW_SMALL_INT(a & b);
+            case MP_BINARY_OP_OR: case MP_BINARY_OP_INPLACE_OR: return MP_OBJ_NEW_SMALL_INT(a | b);
+            case MP_BINARY_OP_XOR: case MP_BINARY_OP_INPLACE_XOR: return MP_OBJ_NEW_SMALL_INT(a ^ b);
+            case MP_BINARY_OP_RSHIFT: case MP_BINARY_OP_INPLACE_RSHIFT:
+                if (b < 0) {
+                    return MP_OBJ_NULL;
+                }
+                return MP_OBJ_NEW_SMALL_INT(b >= (mp_int_t)(sizeof(mp_int_t) * 8 - 1) ? (a < 0 ? -1 : 0) : (a >> b));
+            case MP_BINARY_OP_FLOOR_DIVIDE: case MP_BINARY_OP_INPLACE_FLOOR_DIVIDE:
+            case MP_BINARY_OP_MODULO: case MP_BINARY_OP_INPLACE_MODULO: {
+                if (b <= 0) {
+                    return MP_OBJ_NULL;
+                }
+                mp_int_t q = a / b, m = a % b;
+                if (m < 0) {
+                    q--;
+                    m += b;
+                }
+                return MP_OBJ_NEW_SMALL_INT((op == MP_BINARY_OP_MODULO || op == MP_BINARY_OP_INPLACE_MODULO) ? m : q);
+            }
+            default: return MP_OBJ_NULL;
+        }
+        return MP_SMALL_INT_FITS(r) ? MP_OBJ_NEW_SMALL_INT(r) : MP_OBJ_NULL;
+    }
+    #if MICROPY_PY_BUILTINS_FLOAT && MICROPY_OBJ_REPR == MICROPY_OBJ_REPR_A
+    mp_float_t a, b;
+    if (mp_obj_is_float(lhs)) {
+        a = ((cic_vm_float_t *)MP_OBJ_TO_PTR(lhs))->value;
+        if (mp_obj_is_float(rhs)) {
+            b = ((cic_vm_float_t *)MP_OBJ_TO_PTR(rhs))->value;
+        } else if (mp_obj_is_small_int(rhs) && MP_OBJ_SMALL_INT_VALUE(rhs) <= ((mp_int_t)1 << 53) && MP_OBJ_SMALL_INT_VALUE(rhs) >= -((mp_int_t)1 << 53)) {
+            b = (mp_float_t)MP_OBJ_SMALL_INT_VALUE(rhs);
+        } else {
+            return MP_OBJ_NULL;
+        }
+    } else if (mp_obj_is_float(rhs) && mp_obj_is_small_int(lhs) && MP_OBJ_SMALL_INT_VALUE(lhs) <= ((mp_int_t)1 << 53) && MP_OBJ_SMALL_INT_VALUE(lhs) >= -((mp_int_t)1 << 53)) {
+        a = (mp_float_t)MP_OBJ_SMALL_INT_VALUE(lhs);
+        b = ((cic_vm_float_t *)MP_OBJ_TO_PTR(rhs))->value;
+    } else {
+        return MP_OBJ_NULL;
+    }
+    switch (op) {
+        case MP_BINARY_OP_LESS: return mp_obj_new_bool(a < b);
+        case MP_BINARY_OP_MORE: return mp_obj_new_bool(a > b);
+        case MP_BINARY_OP_EQUAL: return mp_obj_new_bool(a == b);
+        case MP_BINARY_OP_LESS_EQUAL: return mp_obj_new_bool(a <= b);
+        case MP_BINARY_OP_MORE_EQUAL: return mp_obj_new_bool(a >= b);
+        case MP_BINARY_OP_NOT_EQUAL: return mp_obj_new_bool(a != b);
+        case MP_BINARY_OP_ADD: case MP_BINARY_OP_INPLACE_ADD: return mp_obj_new_float(a + b);
+        case MP_BINARY_OP_SUBTRACT: case MP_BINARY_OP_INPLACE_SUBTRACT: return mp_obj_new_float(a - b);
+        case MP_BINARY_OP_MULTIPLY: case MP_BINARY_OP_INPLACE_MULTIPLY: return mp_obj_new_float(a * b);
+        case MP_BINARY_OP_TRUE_DIVIDE: case MP_BINARY_OP_INPLACE_TRUE_DIVIDE:
+            return b == 0 ? MP_OBJ_NULL : mp_obj_new_float(a / b);
+        default: return MP_OBJ_NULL;
+    }
+    #else
+    return MP_OBJ_NULL;
+    #endif
+}
+
+// item of a list or tuple for a small int index in range, else MP_OBJ_NULL
+static inline mp_obj_t *cic_vm_item(mp_obj_t base, mp_obj_t index) {
+    if (!mp_obj_is_small_int(index) || !mp_obj_is_obj(base)) {
+        return NULL;
+    }
+    const mp_obj_type_t *t = ((mp_obj_base_t *)MP_OBJ_TO_PTR(base))->type;
+    size_t len;
+    mp_obj_t *items;
+    if (t == &mp_type_list) {
+        mp_obj_list_t *l = MP_OBJ_TO_PTR(base);
+        len = l->len;
+        items = l->items;
+    } else if (t == &mp_type_tuple) {
+        mp_obj_tuple_t *tu = MP_OBJ_TO_PTR(base);
+        len = tu->len;
+        items = tu->items;
+    } else {
+        return NULL;
+    }
+    mp_int_t i = MP_OBJ_SMALL_INT_VALUE(index);
+    if (i < 0) {
+        i += len;
+    }
+    if (i < 0 || (size_t)i >= len) {
+        return NULL;
+    }
+    return &items[i];
+}
 
 // fastn has items in reverse order (fastn[0] is local[0], fastn[-1] is local[1], etc)
 // sp points to bottom of stack which grows up
@@ -459,7 +575,8 @@ dispatch_loop:
                 ENTRY(MP_BC_LOAD_SUBSCR): {
                     MARK_EXC_IP_SELECTIVE();
                     mp_obj_t index = POP();
-                    SET_TOP(mp_obj_subscr(TOP(), index, MP_OBJ_SENTINEL));
+                    mp_obj_t *item = cic_vm_item(TOP(), index);
+                    SET_TOP(item ? *item : mp_obj_subscr(TOP(), index, MP_OBJ_SENTINEL));
                     DISPATCH();
                 }
 
@@ -500,6 +617,15 @@ dispatch_loop:
 
                 ENTRY(MP_BC_STORE_SUBSCR):
                     MARK_EXC_IP_SELECTIVE();
+                    // (value MP_OBJ_NULL means `del x[i]`, which takes the normal path)
+                    if (sp[-2] != MP_OBJ_NULL && mp_obj_is_exact_type(sp[-1], &mp_type_list)) {
+                        mp_obj_t *item = cic_vm_item(sp[-1], sp[0]);
+                        if (item) {
+                            *item = sp[-2];
+                            sp -= 3;
+                            DISPATCH();
+                        }
+                    }
                     mp_obj_subscr(sp[-1], sp[0], sp[-2]);
                     sp -= 3;
                     DISPATCH();
@@ -1299,7 +1425,9 @@ yield:
                     MARK_EXC_IP_SELECTIVE();
                     mp_obj_t rhs = POP();
                     mp_obj_t lhs = TOP();
-                    SET_TOP(mp_binary_op(ip[-1] - MP_BC_BINARY_OP_MULTI, lhs, rhs));
+                    mp_uint_t bop = ip[-1] - MP_BC_BINARY_OP_MULTI;
+                    mp_obj_t res = cic_vm_binop(bop, lhs, rhs);
+                    SET_TOP(res != MP_OBJ_NULL ? res : mp_binary_op(bop, lhs, rhs));
                     DISPATCH();
                 }
 
