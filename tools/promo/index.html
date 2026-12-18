@@ -713,7 +713,7 @@ loadGame(s => $('status').textContent = s).catch(e => { $('status').textContent 
   $('status').textContent = '準備好了';
   $('play').disabled = $('rec').disabled = false;
 });
-$('play').onclick = film;
+$('play').onclick = () => film();   // 不能直接給 film：點擊事件會被當成「從第幾段開始」
 $('rec').onclick = () => recordFilm().catch(e => { $('status').textContent = String(e); stage.classList.remove('play'); $('ui').hidden = false; });
 </script>
 </body></html>
