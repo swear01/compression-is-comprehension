@@ -935,6 +935,19 @@ void *gc_alloc(size_t n_bytes, unsigned int alloc_flags) {
         // look for a run of n_blocks available blocks
         for (; area != NULL; area = NEXT_AREA(area), i = 0) {
             n_free = 0;
+            if (n_blocks == 1) {
+                // CIC: one block (e.g. a float): find the first free 2-bit entry a whole ATB byte at a time
+                for (i = area->gc_last_free_atb_index; i < area->gc_alloc_table_byte_len; i++) {
+                    byte a = area->gc_alloc_table_start[i];
+                    unsigned int fm = ~(unsigned int)(a | (a >> 1)) & 0x55;
+                    if (fm) {
+                        n_free = 1;
+                        i = i * BLOCKS_PER_ATB + (__builtin_ctz(fm) >> 1);
+                        goto found;
+                    }
+                }
+                continue;
+            }
             for (i = area->gc_last_free_atb_index; i < area->gc_alloc_table_byte_len; i++) {
                 MICROPY_GC_HOOK_LOOP(i);
                 byte a = area->gc_alloc_table_start[i];
@@ -1122,6 +1135,21 @@ void gc_free(void *ptr) {
     #if EXTENSIVE_HEAP_PROFILING
     gc_dump_alloc_table(&mp_plat_print);
     #endif
+}
+
+// CIC: true when ptr is outside the GC heap or is the head of a heap block,
+// so holding it as a root keeps the memory it points at alive and unchanged.
+bool cic_gc_ptr_stable(const void *ptr) {
+    mp_state_mem_area_t *area;
+    #if MICROPY_GC_SPLIT_HEAP
+    area = gc_get_ptr_area(ptr);
+    #else
+    area = VERIFY_PTR(ptr) ? &MP_STATE_MEM(area) : NULL;
+    #endif
+    if (area == NULL) {
+        return true;
+    }
+    return ATB_GET_KIND(area, BLOCK_FROM_PTR(area, ptr)) == AT_HEAD;
 }
 
 size_t gc_nbytes(const void *ptr) {
