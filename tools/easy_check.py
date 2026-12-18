@@ -31,7 +31,7 @@ bad = 0
 for L in levels:
     src = LV[L['from']]; L['given'] = ''
     if L['packSha']:   # 第三章：題目給的 pack 由 encView 產生
-        multi = 'cases' in src; out = json.loads(levelgen.easy_pack(L['view'], json.dumps(src['cases'] if multi else [src['data']]), multi))
+        multi = 'cases' in src; out = json.loads(levelgen.easy_pack(L['view'], json.dumps(src['cases'] if multi else [src['data']]), multi, json.dumps(src.get('image', {}))))
         if out['sha'] != L['packSha']: print(L['id'], 'packSha MISMATCH', out['sha'], L['packSha']); bad += 1; continue
         L['given'] = out['given']; L['givenRaw'] = json.loads(out['given'])
     level = json.dumps({'sym': src.get('sym'), 'limit': L['limit'], **{k: src[k] for k in ('cases', 'data', 'image', 'tol', 'elimit') if k in src}})
