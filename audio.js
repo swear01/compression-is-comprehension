@@ -322,21 +322,21 @@ const Sound = (() => {
     }
   }
   // 太空裡的輻射雜訊：安靜了很久，突然一陣。三種輪流：劈啪的靜電、往下滑的哨聲（電漿波的 whistler）、一陣湧上來又退掉的嘶聲
-  function radiation(t, to) {
+  function radiation(t, to) {   // 比原本小 4 dB、嘶聲湧上來更慢：寫程式時不要突然被打斷（Gemini 4 Hydrogen 試聽建議）
     const kind = Math.floor(Math.random() * 3);
     if (kind === 0) {   // 靜電：一串密密麻麻、大小不一的劈啪
       const n = 20 + Math.floor(Math.random() * 40), len = .4 + Math.random() * 1.2;
-      for (let i = 0; i < n; i++) burst(t + Math.random() * len, { f: 1500 + Math.random() * 5000, q: .8, d: .001 + Math.random() * .004, v: .02 + Math.random() * .08, to });
+      for (let i = 0; i < n; i++) burst(t + Math.random() * len, { f: 1500 + Math.random() * 5000, q: .8, d: .001 + Math.random() * .004, v: .013 + Math.random() * .05, to });
     } else if (kind === 1) {   // 哨聲：從高頻往下滑，帶一點雜訊
       const o = C.createOscillator(), g = C.createGain(), f0 = 4000 + Math.random() * 3000, d = 1.2 + Math.random() * 1.5;
       o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(300 + Math.random() * 300, t + d);
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.012, t + .1); g.gain.exponentialRampToValueAtTime(1e-4, t + d);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.0075, t + .2); g.gain.exponentialRampToValueAtTime(1e-4, t + d);
       o.connect(g); g.connect(to); o.start(t); o.stop(t + d + .05);
-      burst(t, { f: f0 * .7, q: 1, d: .3, v: .015, to });
+      burst(t, { f: f0 * .7, q: 1, d: .3, v: .0095, to });
     } else {   // 嘶聲：一陣雜訊湧上來，抖幾下，又退掉
       const n = noise(), b = C.createBiquadFilter(), g = C.createGain(), d = 1.5 + Math.random() * 2.5;
       b.type = 'bandpass'; b.frequency.setValueAtTime(800 + Math.random() * 2000, t); b.frequency.linearRampToValueAtTime(400 + Math.random() * 3000, t + d); b.Q.value = .6;
-      g.gain.setValueAtTime(0, t); for (let k = 1; k <= 8; k++) g.gain.linearRampToValueAtTime(.05 * Math.sin(Math.PI * k / 9) * (.4 + Math.random() * .6), t + d * k / 9); g.gain.linearRampToValueAtTime(0, t + d);
+      g.gain.setValueAtTime(0, t); for (let k = 1; k <= 8; k++) g.gain.linearRampToValueAtTime(.032 * Math.sin(Math.PI * k / 9) ** 1.5 * (.4 + Math.random() * .6), t + d * k / 9); g.gain.linearRampToValueAtTime(0, t + d);
       n.connect(b); b.connect(g); g.connect(to); n.start(t, Math.random()); n.stop(t + d + .05);
     }
   }
