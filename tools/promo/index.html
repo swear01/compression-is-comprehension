@@ -606,8 +606,8 @@ function driver() {   // 這個函式整個搬進遊戲的 window 裡跑
     warp(s) { v0 = vnow(); r0 = pn(); k = s; if (D.held) D.held.k = s; },
     held: null, pacc: 0, pat: 0,
     pause(on) {   // 宣傳片暫停：遊戲的時鐘停住、打字停住、聲音停住、CSS 轉場停住
-      if (on && !D.held) { D.held = { k }; D.pat = Date.now(); v0 = vnow(); r0 = pn(); k = 0; for (const c of acs) c.suspend(); document.getAnimations().forEach(a => a.pause()); }
-      if (!on && D.held) { const s = D.held.k; D.held = null; D.pacc += Date.now() - D.pat; v0 = vnow(); r0 = pn(); k = s; for (const c of acs) c.resume(); document.getAnimations().forEach(a => a.play()); }
+      if (on && !D.held) { D.held = { k, pt: !!playTimer }; playFrames(false); D.pat = Date.now(); v0 = vnow(); r0 = pn(); k = 0; for (const c of acs) c.suspend(); document.getAnimations().forEach(a => a.pause()); }
+      if (!on && D.held) { const s = D.held.k, pt = D.held.pt; D.held = null; if (pt) playFrames(true); D.pacc += Date.now() - D.pat; v0 = vnow(); r0 = pn(); k = s; for (const c of acs) c.resume(); document.getAnimations().forEach(a => a.play()); }
     },
     now: () => (D.held ? D.pat : Date.now()) - D.pacc,
     sleep: ms => new Promise(r => { const end = D.now() + ms; const f = () => { const w = end - D.now(); if (w <= 0 && !D.held) return r(); setTimeout(f, D.held ? 50 : Math.min(w, 50)); }; f(); }),
@@ -693,7 +693,7 @@ async function mech37() {
   // 3-7 行星的明暗：同一個規則，換成圖片。原圖 131,072 bits → 預測＋Rice → 預測（左、上、左上）＋Huffman
   const r1 = await sol('3-7', 1), r3 = await sol('3-7', 3);
   const enc = s => `pack = [${[...s.blob[0]].join(', ')}]`;
-  await cut(async () => { GE(`D.open('3-7'); D.raw()`); await G.D.waitReady(); GE('D.run()'); });   // 展開時結果已經在跑
+  await cut(async () => { GE(`D.open('3-7'); D.raw()`); await G.D.waitReady(); GE('D.run()'); show('game'); });   // 展開時結果已經在跑
   await sleep(1400);
   off = note(['#total'], '# raw image', { pad: 10, below: true }); await sleep(1300); off();
   GE(`slot().encoder = ${JSON.stringify(enc(r1))}`);
@@ -856,7 +856,7 @@ async function recordFilm() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(chunks, { type: mime })); a.download = '小即是曉_宣傳片.' + (mime.includes('mp4') ? 'mp4' : 'webm'); a.click();
 }
 let recording = false;
-const onKey = e => { if (e.key === 'Escape') stopped = true; };
+const onKey = e => { if (e.key === 'Escape') { stopped = true; setPause(false); } };   // 暫停中按 Esc：先放開遊戲裡的等待，影片才停得下來
 addEventListener('keydown', onKey);
 window.film = film;
 loadGame(s => $('status').textContent = s).catch(e => { $('status').textContent = '載入失敗：' + e; throw e; }).then(() => {
