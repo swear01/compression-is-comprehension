@@ -334,7 +334,7 @@ from ch6.reply import build as ch6_reply
 LV6 = ch6_story() + [ch6_reply()]
 for L in LV6:
     L['gzip'] = gz(L['data'])
-    rl = _engine.Relay(HEARD, L['sym']) if L.get('relay') else None   # 題目自己的 decoder 解自己的 blob，要得到 data
+    rl = _engine.Relay(HEARD + L.get('taught', ''), L['sym']) if L.get('relay') else None   # 6-6：加上地球教節點的   # 題目自己的 decoder 解自己的 blob，要得到 data
     out, _ = _engine.run_program(L['dec'], [int(c) for c in ''.join(L['blob'].split())], L['sym'], L.get('limit', 5_000_000), relay=rl)
     assert ''.join(L['sym'][i] for i in out) == L['data'], L['id']
 LV6[0]['heard'] = HEARD   # 節點聽過的東西只存一份，畫面判定 relay 題時帶上
@@ -396,8 +396,9 @@ for L in LV3:   # 3-19：照片由這一題自己的 dec 解 blob 得到；blob 
     L['gen'] = {'sha': [levelgen.sha(px)], 'dec': True}
     L['blob64'], L['blobN'] = b64, n; L.pop('blob'); L.pop('data')
 for L in LV1 + LV2 + LV3 + LV4 + LV5 + LV6:   # 文字的劇情題：資料就是自己的 dec 解自己的 blob
-    if 'dec' not in L or 'blob' not in L or 'data' not in L or 'image' in L or 'lang' in L or 'relay' in L: continue   # 分語言的（2-23）換語言時整份資料跟著換，照舊存
-    assert levelgen.text_cases({'dec': L['dec'], 'blob': L['blob']}, L['sym']) == [L['data']], L['id']
+    if 'dec' not in L or 'blob' not in L or 'data' not in L or 'image' in L or 'lang' in L: continue   # 分語言的（2-23）換語言時整份資料跟著換，照舊存
+    rl = {'relay': HEARD + L.get('taught', '')} if L.get('relay') else {}   # 第六章：瀏覽器帶上節點聽過的（index.html genPacked 一樣）
+    assert levelgen.text_cases({'dec': L['dec'], 'blob': L['blob'], **rl}, L['sym']) == [L['data']], L['id']
     L['gen'] = {'sha': [levelgen.sha_text(L['data'])], 'dec': True}; L.pop('data')
 def dump(L): return '    ' + json.dumps(L, ensure_ascii=False, separators=(',', ':'))
 from ch0 import build as ch0_build
