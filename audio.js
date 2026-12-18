@@ -111,7 +111,7 @@ const Sound = (() => {
     title: { chords: D, pool: PENTA, dens: 4, cut: 800, hum: .5, pad: .7, blips: 1, rad: [20, 60] },   // 深夜的通訊室
     '0': { chords: D, pool: PENTA, dens: 5, cut: 2400, hum: 0, air: 1, pad: .9, arp: 76, rest: .08, rad: 0 },   // 發射場：地上，有風，沒有輻射
     '1': { vol: .88, chords: D, pool: PENTA, dens: 4, cut: 1500, hum: .35, pad: .85, arp: 40, rest: .35, blips: .4, rad: [40, 80] },   // 剛上船：琶音慢了一半，開始缺音
-    '2': { vol: .84, floor: .25, chords: BM, pool: [59, 62, 64, 66, 69, 71, 74, 76], dens: 2.5, cut: 1100, hum: .45, pad: .75, gaps: 1, hiss: 1, motif: [71, 69, 66, 64], rad: [25, 50] },   // 限電；有一段四個音一直重複
+    '2': { vol: .84, floor: .25, chords: BM, pool: [59, 62, 64, 66, 69, 71, 74, 76], dens: 2.5, cut: 1100, hum: .45, pad: .75, gaps: 1, hiss: .3, motif: [71, 69, 66, 64], rad: [25, 50] },   // 限電；有一段四個音一直重複
     '3': { vol: .6, floor: .3, chords: EF, dur: 16, pool: [64, 65, 71, 72, 76, 77], dens: 1.5, cut: 900, hum: .55, pad: .6, hiss: .5, pulse: 1, signal: 1, rad: [30, 60] },   // 望遠鏡：反應爐的脈動，雜訊裡的長短音
     '4': { vol: .4, floor: .4, chords: [[33, 40, 45]], dur: 28, pool: [69, 76, 81], dens: .6, cut: 550, hum: .6, pad: .5, occult: 1, wet: .9, rad: [30, 70] },   // 錄影：只有一個高音，會突然被遮住
     '5': { vol: .3, floor: .5, chords: [[38, 45, 50]], dur: 32, pool: [], dens: 0, cut: 500, hum: .7, pad: .3, echo: 1, wet: .9, rad: [20, 50] },   // 只剩低鳴、輻射，和很遠的回音
@@ -158,7 +158,7 @@ const Sound = (() => {
       a.connect(ag); ag.connect(og.gain);
       d.start(); a.start(); s.nodes.push(d, a); toFloor(o, og);
     }
-    if (p.hiss) { const b = C.createBiquadFilter(), g = C.createGain(); b.type = 'highpass'; b.frequency.value = 3000; g.gain.value = .01 * p.hiss; loop(noise(), b, g); }
+    if (p.hiss) { const b = C.createBiquadFilter(), b2 = C.createBiquadFilter(), g = C.createGain(); b.type = 'highpass'; b.frequency.value = 3000; b2.type = 'lowpass'; b2.frequency.value = 6000; g.gain.value = .01 * p.hiss; loop(noise(), b, b2, g); }   // 上面切掉，嘶聲才不刺
     s.timer = setInterval(() => tick(s), 200); tick(s);
     return s;
   }
