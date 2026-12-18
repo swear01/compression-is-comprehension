@@ -94,3 +94,450 @@
      { MP_ROM_QSTR(MP_QSTR_ceil), MP_ROM_PTR(&mp_math_ceil_obj) },
      { MP_ROM_QSTR(MP_QSTR_copysign), MP_ROM_PTR(&mp_math_copysign_obj) },
      { MP_ROM_QSTR(MP_QSTR_fabs), MP_ROM_PTR(&mp_math_fabs_obj) },
+--- a/py/obj.h
++++ b/py/obj.h
+@@ -501,6 +501,7 @@
+ }
+ 
+ void mp_map_init(mp_map_t *map, size_t n);
++size_t mp_map_hash_table_bytes(size_t alloc); // CIC: bytes in a hash map's table block
+ void mp_map_init_fixed_table(mp_map_t *map, size_t n, const mp_obj_t *table);
+ void mp_map_deinit(mp_map_t *map);
+ mp_map_elem_t *mp_map_lookup(mp_map_t *map, mp_obj_t index, mp_map_lookup_kind_t lookup_kind);
+--- a/py/map.c
++++ b/py/map.c
+@@ -86,13 +86,38 @@
+ /******************************************************************************/
+ /* map                                                                        */
+ 
++// CIC: hash maps (dicts, module globals, instance members) keep insertion order like CPython 3.7+.
++// table[0..alloc) holds the entries in insertion order (a deleted one gets key MP_OBJ_SENTINEL), so every
++// existing "for i < alloc: if slot filled" loop iterates in insertion order. The same allocation then holds
++// the number of entries written so far and an open-addressing index (power-of-two size, at most 2/3 full)
++// of uint32 entry numbers + 1 (0 = empty).
++static inline size_t map_idx_size(size_t alloc) {
++    size_t n = 8;
++    while (n * 2 < alloc * 3) {
++        n *= 2;
++    }
++    return n;
++}
++static inline size_t map_table_bytes(size_t alloc) {
++    return alloc * sizeof(mp_map_elem_t) + sizeof(size_t) + map_idx_size(alloc) * sizeof(uint32_t);
++}
++static inline size_t *map_nent(mp_map_t *map) {
++    return (size_t *)&map->table[map->alloc];
++}
++static inline uint32_t *map_idx(mp_map_t *map) {
++    return (uint32_t *)(map_nent(map) + 1);
++}
++size_t mp_map_hash_table_bytes(size_t alloc) {
++    return alloc ? map_table_bytes(alloc) : 0;
++}
++
+ void mp_map_init(mp_map_t *map, size_t n) {
+     if (n == 0) {
+         map->alloc = 0;
+         map->table = NULL;
+     } else {
+         map->alloc = n;
+-        map->table = m_new0(mp_map_elem_t, map->alloc);
++        map->table = (mp_map_elem_t *)m_malloc0(map_table_bytes(n));
+     }
+     map->used = 0;
+     map->all_keys_are_qstrs = 1;
+@@ -112,14 +137,14 @@
+ // Differentiate from mp_map_clear() - semantics is different
+ void mp_map_deinit(mp_map_t *map) {
+     if (!map->is_fixed) {
+-        m_del(mp_map_elem_t, map->table, map->alloc);
++        m_del(byte, map->table, mp_map_hash_table_bytes(map->alloc));
+     }
+     map->used = map->alloc = 0;
+ }
+ 
+ void mp_map_clear(mp_map_t *map) {
+     if (!map->is_fixed) {
+-        m_del(mp_map_elem_t, map->table, map->alloc);
++        m_del(byte, map->table, mp_map_hash_table_bytes(map->alloc));
+     }
+     map->alloc = 0;
+     map->used = 0;
+@@ -128,23 +153,41 @@
+     map->table = NULL;
+ }
+ 
+-static void mp_map_rehash(mp_map_t *map) {
++static mp_uint_t map_hash(mp_obj_t index) {
++    if (mp_obj_is_qstr(index)) {
++        return qstr_hash(MP_OBJ_QSTR_VALUE(index));
++    } else {
++        return MP_OBJ_SMALL_INT_VALUE(mp_unary_op(MP_UNARY_OP_HASH, index));
++    }
++}
++
++// Copy the live entries, in order, into a new table with room for at least `want` entries.
++static void mp_map_rehash(mp_map_t *map, size_t want) {
+     size_t old_alloc = map->alloc;
+-    size_t new_alloc = get_hash_alloc_greater_or_equal_to(map->alloc + 1);
++    size_t old_nent = old_alloc ? *map_nent(map) : 0;
++    size_t new_alloc = want < 4 ? 4 : want;
+     DEBUG_printf("mp_map_rehash(%p): " UINT_FMT " -> " UINT_FMT "\n", map, old_alloc, new_alloc);
+     mp_map_elem_t *old_table = map->table;
+-    mp_map_elem_t *new_table = m_new0(mp_map_elem_t, new_alloc);
++    mp_map_elem_t *new_table = (mp_map_elem_t *)m_malloc0(map_table_bytes(new_alloc));
+     // If we reach this point, table resizing succeeded, now we can edit the old map.
+     map->alloc = new_alloc;
+-    map->used = 0;
+-    map->all_keys_are_qstrs = 1;
+     map->table = new_table;
+-    for (size_t i = 0; i < old_alloc; i++) {
+-        if (old_table[i].key != MP_OBJ_NULL && old_table[i].key != MP_OBJ_SENTINEL) {
+-            mp_map_lookup(map, old_table[i].key, MP_MAP_LOOKUP_ADD_IF_NOT_FOUND)->value = old_table[i].value;
++    size_t mask = map_idx_size(new_alloc) - 1, n = 0;
++    uint32_t *idx = map_idx(map);
++    for (size_t i = 0; i < old_nent; i++) {
++        mp_obj_t key = old_table[i].key;
++        if (key != MP_OBJ_NULL && key != MP_OBJ_SENTINEL) {
++            size_t pos = map_hash(key) & mask;
++            while (idx[pos]) {
++                pos = (pos + 1) & mask;
++            }
++            idx[pos] = n + 1;
++            new_table[n++] = old_table[i];
+         }
+     }
+-    m_del(mp_map_elem_t, old_table, old_alloc);
++    *map_nent(map) = n;
++    map->used = n;
++    m_del(byte, old_table, mp_map_hash_table_bytes(old_alloc));
+ }
+ 
+ // MP_MAP_LOOKUP behaviour:
+@@ -235,89 +278,60 @@
+ 
+     if (map->alloc == 0) {
+         if (lookup_kind == MP_MAP_LOOKUP_ADD_IF_NOT_FOUND) {
+-            mp_map_rehash(map);
++            mp_map_rehash(map, 4);
+         } else {
+             return NULL;
+         }
+     }
+ 
+     // get hash of index, with fast path for common case of qstr
+-    mp_uint_t hash;
+-    if (mp_obj_is_qstr(index)) {
+-        hash = qstr_hash(MP_OBJ_QSTR_VALUE(index));
+-    } else {
+-        hash = MP_OBJ_SMALL_INT_VALUE(mp_unary_op(MP_UNARY_OP_HASH, index));
+-    }
++    mp_uint_t hash = map_hash(index);
+ 
+-    size_t pos = hash % map->alloc;
+-    size_t start_pos = pos;
+-    mp_map_elem_t *avail_slot = NULL;
+     for (;;) {
+-        mp_map_elem_t *slot = &map->table[pos];
+-        if (slot->key == MP_OBJ_NULL) {
+-            // found NULL slot, so index is not in table
+-            if (lookup_kind == MP_MAP_LOOKUP_ADD_IF_NOT_FOUND) {
+-                map->used += 1;
+-                if (avail_slot == NULL) {
+-                    avail_slot = slot;
+-                }
+-                avail_slot->key = index;
+-                avail_slot->value = MP_OBJ_NULL;
+-                if (!mp_obj_is_qstr(index)) {
+-                    map->all_keys_are_qstrs = 0;
+-                }
+-                return avail_slot;
+-            } else {
+-                return NULL;
++        size_t mask = map_idx_size(map->alloc) - 1;
++        uint32_t *idx = map_idx(map);
++        size_t pos = hash & mask;
++        for (;;) {
++            uint32_t ix = idx[pos];
++            if (ix == 0) {
++                break;
+             }
+-        } else if (slot->key == MP_OBJ_SENTINEL) {
+-            // found deleted slot, remember for later
+-            if (avail_slot == NULL) {
+-                avail_slot = slot;
+-            }
+-        } else if (slot->key == index || (!compare_only_ptrs && mp_obj_equal(slot->key, index))) {
+-            // found index
+-            // Note: CPython does not replace the index; try x={True:'true'};x[1]='one';x
+-            if (lookup_kind == MP_MAP_LOOKUP_REMOVE_IF_FOUND) {
+-                // delete element in this slot
+-                map->used--;
+-                if (map->table[(pos + 1) % map->alloc].key == MP_OBJ_NULL) {
+-                    // optimisation if next slot is empty
+-                    slot->key = MP_OBJ_NULL;
+-                } else {
++            mp_map_elem_t *slot = &map->table[ix - 1];
++            if (slot->key != MP_OBJ_SENTINEL
++                && (slot->key == index || (!compare_only_ptrs && mp_obj_equal(slot->key, index)))) {
++                // found index
++                // Note: CPython does not replace the index; try x={True:'true'};x[1]='one';x
++                if (lookup_kind == MP_MAP_LOOKUP_REMOVE_IF_FOUND) {
++                    // delete element: the entry stays as a tombstone until the next rehash
++                    // keep slot->value so that caller can access it if needed
++                    map->used--;
+                     slot->key = MP_OBJ_SENTINEL;
++                } else {
++                    MAP_CACHE_SET(index, ix - 1);
+                 }
+-                // keep slot->value so that caller can access it if needed
++                return slot;
+             }
+-            MAP_CACHE_SET(index, pos);
+-            return slot;
++            pos = (pos + 1) & mask;
+         }
+-
+-        // not yet found, keep searching in this table
+-        pos = (pos + 1) % map->alloc;
+-
+-        if (pos == start_pos) {
+-            // search got back to starting position, so index is not in table
+-            if (lookup_kind == MP_MAP_LOOKUP_ADD_IF_NOT_FOUND) {
+-                if (avail_slot != NULL) {
+-                    // there was an available slot, so use that
+-                    map->used++;
+-                    avail_slot->key = index;
+-                    avail_slot->value = MP_OBJ_NULL;
+-                    if (!mp_obj_is_qstr(index)) {
+-                        map->all_keys_are_qstrs = 0;
+-                    }
+-                    return avail_slot;
+-                } else {
+-                    // not enough room in table, rehash it
+-                    mp_map_rehash(map);
+-                    // restart the search for the new element
+-                    start_pos = pos = hash % map->alloc;
+-                }
+-            } else {
+-                return NULL;
++        // index is not in table
++        if (lookup_kind != MP_MAP_LOOKUP_ADD_IF_NOT_FOUND) {
++            return NULL;
++        }
++        size_t *nent = map_nent(map);
++        if (*nent < map->alloc) {
++            size_t n = (*nent)++;
++            idx[pos] = n + 1;
++            mp_map_elem_t *slot = &map->table[n];
++            map->used += 1;
++            slot->key = index;
++            slot->value = MP_OBJ_NULL;
++            if (!mp_obj_is_qstr(index)) {
++                map->all_keys_are_qstrs = 0;
+             }
++            return slot;
+         }
++        // no room for another entry: compact (and grow) the table, then search again
++        mp_map_rehash(map, map->used * 2 + 1);
+     }
+ }
+ 
+--- a/py/objdict.c
++++ b/py/objdict.c
+@@ -269,7 +269,8 @@
+     other->map.all_keys_are_qstrs = self->map.all_keys_are_qstrs;
+     other->map.is_fixed = 0;
+     other->map.is_ordered = self->map.is_ordered;
+-    memcpy(other->map.table, self->map.table, self->map.alloc * sizeof(mp_map_elem_t));
++    // CIC: a hash map's table also holds its entry count and index (see map.c)
++    memcpy(other->map.table, self->map.table, self->map.is_ordered ? self->map.alloc * sizeof(mp_map_elem_t) : mp_map_hash_table_bytes(self->map.alloc));
+     return other_out;
+ }
+ static MP_DEFINE_CONST_FUN_OBJ_1(dict_copy_obj, mp_obj_dict_copy);
+@@ -358,12 +359,12 @@
+     if (self->map.used == 0) {
+         mp_raise_msg(&mp_type_KeyError, MP_ERROR_TEXT("popitem(): dictionary is empty"));
+     }
+-    size_t cur = 0;
+-    #if MICROPY_PY_COLLECTIONS_ORDEREDDICT
+-    if (self->map.is_ordered) {
+-        cur = self->map.used - 1;
++    // CIC: like CPython, pop the most recently inserted item
++    size_t cur = self->map.alloc;
++    while (cur > 0 && !mp_map_slot_is_filled(&self->map, cur - 1)) {
++        cur--;
+     }
+-    #endif
++    cur--;
+     mp_map_elem_t *next = dict_iter_next(self, &cur);
+     assert(next);
+     self->map.used--;
+--- a/py/objlist.c
++++ b/py/objlist.c
+@@ -244,9 +244,13 @@
+         mp_obj_list_t *arg = MP_OBJ_TO_PTR(arg_in);
+ 
+         if (self->len + arg->len > self->alloc) {
+-            // TODO: use alloc policy for "4"
+-            self->items = m_renew(mp_obj_t, self->items, self->alloc, self->len + arg->len + 4);
+-            self->alloc = self->len + arg->len + 4;
++            // CIC: grow geometrically so repeated `lst += [...]` stays linear
++            size_t new_alloc = self->len + arg->len + 4;
++            if (new_alloc < self->alloc * 2) {
++                new_alloc = self->alloc * 2;
++            }
++            self->items = m_renew(mp_obj_t, self->items, self->alloc, new_alloc);
++            self->alloc = new_alloc;
+             mp_seq_clear(self->items, self->len + arg->len, self->alloc, sizeof(*self->items));
+         }
+ 
+@@ -287,38 +291,54 @@
+ // These unusual choices allows structuring the partitioning
+ // process as a do/while loop, which generates smaller code than the equivalent
+ // code with usual C bounds & a while or for loop.
+-static void mp_quicksort(mp_obj_t *head, mp_obj_t *tail, mp_obj_t key_fn, mp_obj_t binop_less_result) {
+-    mp_cstack_check();
+-    while (tail - head > 1) { // So long as at least 2 elements remain
+-        mp_obj_t *h = head;
+-        mp_obj_t *t = tail;
+-        mp_obj_t v = key_fn == MP_OBJ_NULL ? tail[0] : mp_call_function_1(key_fn, tail[0]); // get pivot using key_fn
+-        for (;;) {
+-            do {++h;
+-            } while (h < t && mp_binary_op(MP_BINARY_OP_LESS, key_fn == MP_OBJ_NULL ? h[0] : mp_call_function_1(key_fn, h[0]), v) == binop_less_result);
+-            do {--t;
+-            } while (h < t && mp_binary_op(MP_BINARY_OP_LESS, v, key_fn == MP_OBJ_NULL ? t[0] : mp_call_function_1(key_fn, t[0])) == binop_less_result);
+-            if (h >= t) {
+-                break;
++// CIC: stable merge sort that calls key() once per item, like CPython (upstream uses an unstable quicksort
++// and calls key() on every comparison). k/v are the keys/items, tk/tv scratch space of the same size.
++// desc sorts descending while keeping equal items in their original order (what CPython's reverse=True gives).
++static inline bool cic_sort_before(mp_obj_t a, mp_obj_t b, bool desc) {
++    // true if a must come before b (strictly)
++    return desc ? mp_obj_is_true(mp_binary_op(MP_BINARY_OP_LESS, b, a)) : mp_obj_is_true(mp_binary_op(MP_BINARY_OP_LESS, a, b));
++}
++static void cic_merge_sort(mp_obj_t *k, mp_obj_t *v, mp_obj_t *tk, mp_obj_t *tv, size_t n, bool desc) {
++    if (n < 2) {
++        return;
++    }
++    if (n <= 8) { // insertion sort for short runs (stable)
++        for (size_t i = 1; i < n; i++) {
++            mp_obj_t kk = k[i], vv = v[i];
++            size_t j = i;
++            while (j > 0 && cic_sort_before(kk, k[j - 1], desc)) {
++                k[j] = k[j - 1];
++                v[j] = v[j - 1];
++                j--;
+             }
+-            // A pair of objects must be swapped to the other side of the partition
+-            mp_obj_t x = h[0];
+-            h[0] = t[0];
+-            t[0] = x;
++            k[j] = kk;
++            v[j] = vv;
+         }
+-        // Place the pivot element in the proper position
+-        mp_obj_t x = h[0];
+-        h[0] = tail[0];
+-        tail[0] = x;
+-        // do the smaller recursive call first, to keep stack within O(log(N))
+-        if (t - head < tail - h) {
+-            mp_quicksort(head, t, key_fn, binop_less_result);
+-            head = h;
++        return;
++    }
++    mp_cstack_check();
++    size_t h = n / 2;
++    cic_merge_sort(k, v, tk, tv, h, desc);
++    cic_merge_sort(k + h, v + h, tk + h, tv + h, n - h, desc);
++    if (!cic_sort_before(k[h], k[h - 1], desc)) {
++        return; // already in order
++    }
++    memcpy(tk, k, h * sizeof(mp_obj_t));
++    memcpy(tv, v, h * sizeof(mp_obj_t));
++    size_t i = 0, j = h, o = 0;
++    while (i < h && j < n) {
++        if (cic_sort_before(k[j], tk[i], desc)) {
++            k[o] = k[j];
++            v[o++] = v[j++];
+         } else {
+-            mp_quicksort(h, tail, key_fn, binop_less_result);
+-            tail = t;
++            k[o] = tk[i];
++            v[o++] = tv[i++];
+         }
+     }
++    while (i < h) {
++        k[o] = tk[i];
++        v[o++] = tv[i++];
++    }
+ }
+ 
+ // TODO Python defines sort to be stable but ours is not
+@@ -339,9 +359,24 @@
+     mp_obj_list_t *self = MP_OBJ_TO_PTR(pos_args[0]);
+ 
+     if (self->len > 1) {
+-        mp_quicksort(self->items - 1, self->items + self->len - 1,
+-            args.key.u_obj == mp_const_none ? MP_OBJ_NULL : args.key.u_obj,
+-            args.reverse.u_bool ? mp_const_false : mp_const_true);
++        // sort a copy so a key() or comparison that raises (or looks at the list) never sees it half-sorted
++        size_t n = self->len;
++        mp_obj_t *buf = m_new(mp_obj_t, 4 * n);
++        mp_obj_t *k = buf, *v = buf + n;
++        memcpy(v, self->items, n * sizeof(mp_obj_t));
++        if (args.key.u_obj == mp_const_none) {
++            memcpy(k, v, n * sizeof(mp_obj_t));
++        } else {
++            for (size_t i = 0; i < n; i++) {
++                k[i] = mp_call_function_1(args.key.u_obj, v[i]);
++            }
++        }
++        cic_merge_sort(k, v, buf + 2 * n, buf + 3 * n, n, args.reverse.u_bool);
++        if (self->len != n) {
++            mp_raise_ValueError(MP_ERROR_TEXT("list modified during sort"));
++        }
++        memcpy(self->items, v, n * sizeof(mp_obj_t));
++        m_del(mp_obj_t, buf, 4 * n);
+     }
+ 
+     return mp_const_none;
+--- a/py/objarray.c
++++ b/py/objarray.c
+@@ -397,7 +397,7 @@
+     if (self->free == 0) {
+         size_t item_sz = mp_binary_get_size('@', self->typecode, NULL);
+         // TODO: alloc policy
+-        size_t add_cnt = 8;
++        size_t add_cnt = self->len / 2 > 8 ? self->len / 2 : 8; // CIC: geometric growth
+         self->items = m_renew(byte, self->items, item_sz * self->len, item_sz * (self->len + add_cnt));
+         self->free = add_cnt;
+         mp_seq_clear(self->items, self->len + 1, self->len + self->free, item_sz);
+@@ -431,8 +431,10 @@
+     // make sure we have enough room to extend
+     // TODO: alloc policy; at the moment we go conservative
+     if (self->free < len) {
+-        self->items = m_renew(byte, self->items, (self->len + self->free) * sz, (self->len + len) * sz);
+-        self->free = 0;
++        // CIC: grow geometrically so repeated `ba += ...` stays linear
++        size_t extra = len > self->len / 2 ? len : self->len / 2;
++        self->items = m_renew(byte, self->items, (self->len + self->free) * sz, (self->len + extra) * sz);
++        self->free = extra - len;
+ 
+         if (self_in == arg_in) {
+             // Get arg_bufinfo again in case self->items has moved
+--- a/py/vstr.c
++++ b/py/vstr.c
+@@ -111,7 +111,11 @@
+             // be there, so the only safe option is to raise an exception.
+             mp_raise_msg(&mp_type_RuntimeError, NULL);
+         }
+-        size_t new_alloc = ROUND_ALLOC((vstr->len + size) + 16);
++        size_t new_alloc = (vstr->len + size) + 16;
++        if (new_alloc < vstr->alloc + vstr->alloc / 2) {
++            new_alloc = vstr->alloc + vstr->alloc / 2; // CIC: geometric growth, so building a long string stays linear
++        }
++        new_alloc = ROUND_ALLOC(new_alloc);
+         char *new_buf = m_renew(char, vstr->buf, vstr->alloc, new_alloc);
+         vstr->alloc = new_alloc;
+         vstr->buf = new_buf;
