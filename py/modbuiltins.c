@@ -195,9 +195,17 @@ static mp_obj_t mp_builtin_divmod(mp_obj_t o1_in, mp_obj_t o2_in) {
 }
 MP_DEFINE_CONST_FUN_OBJ_2(mp_builtin_divmod_obj, mp_builtin_divmod);
 
+#if MICROPY_PY_BUILTINS_SET
+int32_t cic_py_hash(mp_obj_t o); // objset.c
+#endif
 static mp_obj_t mp_builtin_hash(mp_obj_t o_in) {
+    #if MICROPY_PY_BUILTINS_SET
+    // CIC: the same value as CPython on a 32-bit build (the web version runs Pyodide, wasm32)
+    return MP_OBJ_NEW_SMALL_INT(cic_py_hash(o_in));
+    #else
     // result is guaranteed to be a (small) int
     return mp_unary_op(MP_UNARY_OP_HASH, o_in);
+    #endif
 }
 MP_DEFINE_CONST_FUN_OBJ_1(mp_builtin_hash_obj, mp_builtin_hash);
 
