@@ -88,9 +88,32 @@ class Review(unittest.TestCase):
 class Bytecode(unittest.TestCase):
     def test_no_uncharged_opcode(self):   # 插樁之後不能再有直接的 BINARY_OP、COMPARE_OP、CONTAINS_OP……
         src = 'a = 1\nb = [1, 2]\nc = -a < a + 1 <= 9 and 2 in b and a is not b\ndef f(x):\n    x += 1\n    b[0] -= x\n    return ~x if x != 3 else -1\n'
-        tree = engine.ast.fix_missing_locations(engine._Instrument().visit(engine.parse(src)))
+        tree = engine.ast.fix_missing_locations(engine._Instrument(fast=False).visit(engine.parse(src)))   # 計價檢查看的是舊的寫法
         engine.check_bytecode(compile(tree, '<program>', 'exec'))
-        engine.check_bytecode(engine._LIBCODE)
+        engine.check_bytecode(engine._LIBGUARD)
+
+    def test_fast_mode_checked(self):   # fast／lean：原地算的運算都是插樁產生的，其他照舊檢查
+        src = 'a = 1\nb = [1, 2]\nc = -a < a + 1 <= 9 and 2 in b and a is not b\ndef f(x):\n    x += 1\n    b[0] -= x\n    return ~x if x != 3 else -1\n'
+        for lean in (False, True):
+            tree = engine.ast.fix_missing_locations(engine._Instrument(lean=lean).visit(engine.parse(src)))
+            engine.check_fast(tree); engine.check_bytecode(compile(tree, '<program>', 'exec'), engine.FAST_OK)
+        with self.assertRaises(AssertionError): engine.check_fast(engine.ast.parse('a = 1 + 2'))
+
+    def test_lean_matches_fast(self):   # 判定用的 lean 和回放用的 fast 步數一樣（沒有中途跳出時）
+        src = 'x = 0\nfor i in range(50):\n    x += i * 3 % 7\n    if x > 9:\n        x -= 9\nwhile x < 100:\n    x += 13\n'
+        lean = engine._exec(src, {}, 10 ** 6)[1]; fast = engine._exec(src, {}, 10 ** 6, watch={'lo': 10 ** 9, 'hi': 10 ** 9 + 1})[1]
+        self.assertEqual(lean, fast)
+
+    def test_lean_size_charge_hits_limit(self):   # 直線程式裡大小補收的錢也要擋上限（不能等到下一段）
+        with self.assertRaises(engine.StepLimit) as e:
+            engine._exec('a = 1\nx = [0] * 100000\nb = 2\n', {}, 10)
+        self.assertEqual(e.exception.line, 2)
+
+    def test_nested_compare_compiles_small(self):   # 比較的右邊不能抄兩份：巢狀時程式會指數變大
+        import time
+        src = 'x = 1\ny = ' + '(x < ' * 40 + '2' + ')' * 40 + '\n'
+        t = time.perf_counter(); engine._exec(src, {}, 10 ** 6)
+        self.assertLess(time.perf_counter() - t, 2)
 
     def test_guard_catches_raw_ops(self):   # 沒插樁的程式一定會被抓到
         with self.assertRaises(AssertionError):
