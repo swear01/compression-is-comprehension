@@ -204,6 +204,7 @@ typedef struct _mp_module_constants_t {
     qstr source_file;
     #endif
     mp_obj_t *obj_table;
+    mp_obj_t cic_lmap; // CIC: line map of this compiled source (see sys._linemap), or NULL
 } mp_module_constants_t;
 
 // State associated with a module.
@@ -250,6 +251,7 @@ typedef struct _mp_code_state_t {
     struct _mp_obj_frame_t *frame;
     #endif
     struct _mp_code_state_t *cic_prev; // CIC: caller's running code state (for sys._getframe)
+    size_t cic_depth; // CIC: Python frames on the stack including this one (RecursionError like CPython)
     // Variable-length
     mp_obj_t state[0];
     // Variable-length, never accessed by name, only as (void*)(state + n_state)
@@ -349,5 +351,27 @@ static inline size_t mp_bytecode_get_source_line(const byte *line_info, const by
 
 // CIC: innermost running bytecode frame, linked through cic_prev
 extern struct _mp_code_state_t *cic_cur_state;
+// CIC: the original line of a line of code compiled from rewritten source (sys._linemap)
+size_t cic_map_line(const mp_module_context_t *ctx, size_t line);
+// CIC: sys.setrecursionlimit; a call that would put more than this many Python frames on the stack raises RecursionError
+extern size_t cic_recursion_limit;
+// CIC: link code_state as the innermost frame, raising RecursionError past the limit (CPython 3.12 rule)
+// Depth check alone: callers run it before they change any state (globals, a generator's running mark),
+// so a RecursionError leaves the caller exactly as it was.
+static inline void cic_frame_check(void) {
+    if (cic_cur_state && cic_cur_state->cic_depth + 1 > cic_recursion_limit) {
+        mp_raise_recursion_depth();
+    }
+}
+
+static inline void cic_frame_enter(struct _mp_code_state_t *cs) {
+    size_t d = cic_cur_state ? cic_cur_state->cic_depth + 1 : 1;
+    if (d > cic_recursion_limit) {
+        mp_raise_recursion_depth();
+    }
+    cs->cic_depth = d;
+    cs->cic_prev = cic_cur_state;
+    cic_cur_state = cs;
+}
 
 #endif // MICROPY_INCLUDED_PY_BC_H

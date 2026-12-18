@@ -840,6 +840,8 @@ size_t mpz_set_from_str(mpz_t *z, const char *str, size_t len, bool neg, unsigne
             v -= 'A' - 10;
         } else if ('a' <= v && v <= 'z') {
             v -= 'a' - 10;
+        } else if (v == '_') {
+            continue; // CIC: digit separators, as the small-int parser allows (int("1_" * 30 + "1"))
         } else {
             break;
         }

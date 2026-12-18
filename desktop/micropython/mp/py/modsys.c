@@ -224,15 +224,26 @@ MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mp_sys_print_exception_obj, 1, 2, mp_sys_pri
 #if MICROPY_PY_SYS_EXC_INFO
 
 // CIC: sys._getframe(depth=0): frame objects with f_lineno, f_code (co_name, co_filename) and f_back,
-// enough for engine.py to find which line of the player's program is running. No f_locals.
+// enough for engine.py to find which line of the player's program is running, and f_locals for the replay debugger.
 mp_code_state_t *cic_cur_state;
 
 // CIC: sys._linemap(file, lines): the desktop compile() writes the instrumented AST back as source, where
 // statements can land on other lines. lines[i] = the original line of written line i; frames and tracebacks
 // of that file report the original line, like CPython does when compiling the AST directly.
-size_t cic_map_line(qstr file, size_t line) {
+// The map belongs to the code compiled next from that file (kept with its constants), so a program compiled
+// while another one runs (engine measuring a library function) doesn't change the other's line numbers.
+mp_obj_t cic_take_linemap(qstr file) {
     mp_obj_t m = MP_STATE_VM(cic_lmap);
-    if (m != MP_OBJ_NULL && m != mp_const_none && file == MP_STATE_VM(cic_lmap_file)) {
+    if (m == MP_OBJ_NULL || m == mp_const_none || file != MP_STATE_VM(cic_lmap_file)) {
+        return MP_OBJ_NULL;
+    }
+    MP_STATE_VM(cic_lmap) = MP_OBJ_NULL;
+    return m;
+}
+
+size_t cic_map_line(const mp_module_context_t *ctx, size_t line) {
+    mp_obj_t m = ctx->constants.cic_lmap;
+    if (m != MP_OBJ_NULL) {
         size_t n;
         mp_obj_t *items;
         mp_obj_tuple_get(m, &n, &items);
@@ -257,6 +268,27 @@ static mp_obj_t mp_sys__linemap(mp_obj_t file, mp_obj_t lines) {
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(mp_sys__linemap_obj, mp_sys__linemap);
+
+// CIC: sys.setrecursionlimit / getrecursionlimit, counted in Python frames like CPython (default 1000)
+size_t cic_recursion_limit = 1000;
+static mp_obj_t mp_sys_setrecursionlimit(mp_obj_t lim) {
+    mp_int_t n = mp_obj_get_int(lim);
+    if (n < 1) {
+        mp_raise_ValueError(MP_ERROR_TEXT("recursion limit must be greater or equal than 1"));
+    }
+    size_t d = cic_cur_state ? cic_cur_state->cic_depth : 0;
+    if ((size_t)n <= d) {
+        mp_raise_msg_varg(&mp_type_RecursionError,
+            MP_ERROR_TEXT("cannot set the recursion limit to %d at the recursion depth %d: the limit is too low"), (int)n, (int)d);
+    }
+    cic_recursion_limit = n;
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(mp_sys_setrecursionlimit_obj, mp_sys_setrecursionlimit);
+static mp_obj_t mp_sys_getrecursionlimit(void) {
+    return MP_OBJ_NEW_SMALL_INT(cic_recursion_limit);
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(mp_sys_getrecursionlimit_obj, mp_sys_getrecursionlimit);
 
 typedef struct { mp_obj_base_t base; qstr name; qstr file; } cic_code_obj_t;
 typedef struct { mp_obj_base_t base; mp_code_state_t *cs; size_t lineno; qstr name; qstr file; } cic_frame_obj_t;
@@ -297,8 +329,49 @@ static mp_obj_t cic_make_frame(mp_code_state_t *cs) {
     f->file = cs->fun_bc->context->constants.source_file;
     #endif
     (void)n_state; (void)n_exc_stack; (void)scope_flags; (void)n_def_pos_args;
-    f->lineno = cic_map_line(f->file, mp_bytecode_get_source_line(ip, line_info_top, bc));
+    f->lineno = cic_map_line(cs->fun_bc->context, mp_bytecode_get_source_line(ip, line_info_top, bc));
     return MP_OBJ_FROM_PTR(f);
+}
+
+// f_locals: the module frame gives its globals dict (as CPython does); a function frame gives a new dict of the
+// local slots that have a value, named from the table the compiler keeps (cic_set_local_names), cells unwrapped.
+// Only while the frame is still running (the replay debugger reads it right away); otherwise an empty dict.
+static mp_obj_t cic_frame_locals(cic_frame_obj_t *self) {
+    mp_code_state_t *cs = cic_cur_state;
+    while (cs != NULL && cs != self->cs) {
+        cs = cs->cic_prev;
+    }
+    if (cs == NULL) {
+        return mp_obj_new_dict(0);
+    }
+    if (self->name == MP_QSTR__lt_module_gt_) {
+        return MP_OBJ_FROM_PTR(cs->fun_bc->context->module.globals);
+    }
+    mp_obj_t d = mp_obj_new_dict(0);
+    mp_obj_t m = MP_STATE_VM(cic_local_names);
+    mp_map_elem_t *e = m == MP_OBJ_NULL ? NULL
+        : mp_map_lookup(mp_obj_dict_get_map(m), MP_OBJ_NEW_SMALL_INT((uintptr_t)cs->fun_bc->bytecode >> 2), MP_MAP_LOOKUP);
+    if (e == NULL) {
+        return d;
+    }
+    size_t n;
+    mp_obj_t *items;
+    mp_obj_tuple_get(e->value, &n, &items);
+    mp_obj_t *fastn = &cs->state[cs->n_state - 1];
+    for (size_t k = 0; k < n && k < cs->n_state; k++) {
+        if (!mp_obj_is_small_int(items[k])) {
+            continue;
+        }
+        mp_int_t tag = MP_OBJ_SMALL_INT_VALUE(items[k]);
+        mp_obj_t v = fastn[-(mp_int_t)k];
+        if (v != MP_OBJ_NULL && (tag & 3)) {   // cell or free variable: the slot holds a cell
+            v = mp_obj_cell_get(v);
+        }
+        if (v != MP_OBJ_NULL) {
+            mp_obj_dict_store(d, MP_OBJ_NEW_QSTR((qstr)(tag >> 2)), v);
+        }
+    }
+    return d;
 }
 
 static void cic_frame_attr(mp_obj_t self_in, qstr attr, mp_obj_t *dest) {
@@ -325,7 +398,7 @@ static void cic_frame_attr(mp_obj_t self_in, qstr attr, mp_obj_t *dest) {
             }
         }
     } else if (attr == MP_QSTR_f_locals) {
-        dest[0] = mp_obj_new_dict(0);
+        dest[0] = cic_frame_locals(self);
     }
 }
 static MP_DEFINE_CONST_OBJ_TYPE(cic_type_frame, MP_QSTR_frame, MP_TYPE_FLAG_NONE, attr, cic_frame_attr);
@@ -485,6 +558,8 @@ static const mp_rom_map_elem_t mp_module_sys_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_exc_info), MP_ROM_PTR(&mp_sys_exc_info_obj) },
     { MP_ROM_QSTR(MP_QSTR__getframe), MP_ROM_PTR(&mp_sys__getframe_obj) },
     { MP_ROM_QSTR(MP_QSTR__linemap), MP_ROM_PTR(&mp_sys__linemap_obj) },
+    { MP_ROM_QSTR(MP_QSTR_setrecursionlimit), MP_ROM_PTR(&mp_sys_setrecursionlimit_obj) },
+    { MP_ROM_QSTR(MP_QSTR_getrecursionlimit), MP_ROM_PTR(&mp_sys_getrecursionlimit_obj) },
     #endif
     #if MICROPY_PY_SYS_GETSIZEOF
     { MP_ROM_QSTR(MP_QSTR_getsizeof), MP_ROM_PTR(&mp_sys_getsizeof_obj) },

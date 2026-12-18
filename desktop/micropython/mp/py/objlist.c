@@ -210,6 +210,8 @@ static mp_obj_t list_subscr(mp_obj_t self_in, mp_obj_t index, mp_obj_t value) {
     #endif
     if (value == MP_OBJ_NULL) {
         // delete
+        mp_obj_list_t *self = MP_OBJ_TO_PTR(self_in);
+        cic_list_assign_index(self->base.type, self->len, index);
         mp_obj_t args[2] = {self_in, index};
         list_pop(2, args);
         return mp_const_none;
@@ -271,7 +273,7 @@ static mp_obj_t list_pop(size_t n_args, const mp_obj_t *args) {
     if (self->len == 0) {
         mp_raise_msg(&mp_type_IndexError, MP_ERROR_TEXT("pop from empty list"));
     }
-    size_t index = mp_get_index(self->base.type, self->len, n_args == 1 ? MP_OBJ_NEW_SMALL_INT(-1) : args[1], false);
+    size_t index = cic_get_index(self->base.type, self->len, n_args == 1 ? MP_OBJ_NEW_SMALL_INT(-1) : args[1], false, MP_ERROR_TEXT("pop index out of range"));
     mp_obj_t ret = self->items[index];
     self->len -= 1;
     memmove(self->items + index, self->items + index + 1, (self->len - index) * sizeof(mp_obj_t));
@@ -461,7 +463,14 @@ static mp_obj_t list_reverse(mp_obj_t self_in) {
     return mp_const_none;
 }
 
-static MP_DEFINE_CONST_FUN_OBJ_2(list_append_obj, mp_obj_list_append);
+// CIC: list.append with CPython's message for a wrong number of arguments
+static mp_obj_t cic_list_append(size_t n_args, const mp_obj_t *args) {
+    if (n_args != 2) {
+        mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("list.append() takes exactly one argument (%d given)"), (int)n_args - 1);
+    }
+    return mp_obj_list_append(args[0], args[1]);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR(list_append_obj, 1, cic_list_append);
 static MP_DEFINE_CONST_FUN_OBJ_2(list_extend_obj, list_extend);
 static MP_DEFINE_CONST_FUN_OBJ_1(list_clear_obj, list_clear);
 static MP_DEFINE_CONST_FUN_OBJ_1(list_copy_obj, list_copy);

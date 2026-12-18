@@ -542,7 +542,8 @@ mp_obj_t mp_obj_str_binary_op(mp_binary_op_t op, mp_obj_t lhs_in, mp_obj_t rhs_i
         // CONTAINS must fail with a bad-implicit-conversion exception, because
         // otherwise mp_binary_op() will fallback to `list(lhs).__contains__(rhs)`.
         if (op == MP_BINARY_OP_CONTAINS) {
-            bad_implicit_conversion(rhs_in);
+            // CIC: CPython's wording
+            mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("'in <string>' requires string as left operand, not %s"), mp_obj_get_type_str(rhs_in));
         }
 
         // All other operations are not supported, and may be handled by another

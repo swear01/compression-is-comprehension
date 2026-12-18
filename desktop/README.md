@@ -45,8 +45,18 @@ engine.py、tools/levelgen.py 和產生器兩邊共用同一份；MicroPython �
     MICROPYPATH=desktop/runtime/lib:. micropython -X heapsize=1024M desktop/tests/run_cases.py cases.jsonl
     node desktop/tests/levelgen_calls.mjs > calls.jsonl
     MICROPYPATH=desktop/runtime/lib:. micropython -X heapsize=1024M desktop/tests/levelgen_check.py calls.jsonl
+    python3 -I desktop/tests/ast_mp_check.py corpus.json > a.txt               # 剖析器自己在 MicroPython 上也要一樣
+    MICROPYPATH=desktop/runtime/lib:desktop/runtime micropython -X heapsize=1024M desktop/tests/ast_mp_check.py corpus.json > b.txt
+    python3 -I desktop/tests/replay_check.py cases.jsonl > a.txt               # 回放除錯：把作者解改錯一個數字再回放
+    MICROPYPATH=desktop/runtime/lib:. micropython -X heapsize=1024M desktop/tests/replay_check.py cases.jsonl > b.txt
 
-2026-12-18 深夜結果（Linux x64，main 的新版計步）：201 筆判題的大小、步數、每行步數、錯誤行號、輸出、誤差全部和 CPython 一樣；
+關卡改過以後 cases.jsonl、calls.jsonl 要重新產生（舊的會報假的不一樣）。
+
+2026-12-18 午夜結果（上架前補齊，Linux x64）：201 筆判題全部一樣（CPython 38.5 秒、MicroPython 38.2 秒）；產生器全部一樣；
+剖析器 499 段程式樹和錯誤訊息都和 CPython 一樣，在 MicroPython 上跑也一樣；回放除錯 149 次（改錯的作者解）結果逐字一樣；
+38 種會出錯的玩家程式，錯誤訊息和網頁版 Pyodide 逐字一樣。
+
+2026-12-18 深夜（PR 115 時）：201 筆判題的大小、步數、每行步數、錯誤行號、輸出、誤差全部和 CPython 一樣；
 99 筆產生器和快速體驗 pack 的指紋全部一樣；
 MicroPython 自己的測試 849 個過 843 個（沒過的見下面，另一個 select_poll_fd 是這台機器的環境問題，原版也不過）。
 速度：201 筆作者解 CPython 3.13 約 41 秒、MicroPython 約 45 秒（合併新版計步時是 60 秒）。
@@ -105,13 +115,17 @@ MicroPython 要做到同樣得改整個物件表示法，目前不划算。
 所以不是主因。剩下的差距是直譯器本身（CPython 3.12 之後有專門化的指令），產生器的計算 MicroPython 仍約是 CPython 的 2 倍。
 桌面版之後第一次產生完就存檔（用指紋檢查），之後直接讀。
 
-## 已知和網頁版不同的地方（還沒修，2026-12-18）
+## 和網頁版對齊的細節（2026-12-18 上架前補齊）
 
-- 錯誤訊息的字句：約 25 種和 CPython 不同（`divide by zero`、`unsupported types for __add__`、遞迴太深是 RuntimeError 不是 RecursionError……），
-  例外種類和行號一樣。比對腳本：用 engine._exec 跑會出錯的小程式，兩邊印出 str(e) 比較。
-- `int()`、`float()` 不認得非 ASCII 的十進位數字（`"١٢"`）和 Unicode 空白。
-- 不可見字元（如 `\u200b`）的 repr 沒有跳脫。
-- `range` 的邊界超出 64 位元時丟 OverflowError（CPython 可以）。
+玩家碰得到的地方都和網頁版（Pyodide，CPython 3.12）一樣，之前列的差異都修了：
+
+- 錯誤訊息：除以零、型別不合、索引超出、解包數量、參數個數、沒有值的區域變數、`int()`／`float()` 轉不過、超過 4300 位數的整數轉字串……字句和 CPython 一樣。
+  浮點數次方溢位照 Pyodide 印 `(68, 'Result not representable')`（原生 CPython 是 34）。
+- 遞迴：上限 1000、超過是 RecursionError，`sys.setrecursionlimit` 可用。主程式跑在 64 MB 堆疊的執行緒上（unix 的 main.c），
+  很深的巢狀 list 比較、印出也不會撐爆 C 堆疊。Windows 版的主執行緒只有 1 MB，所以一定要保留這個執行緒（MinGW 的 winpthreads）。
+- `int()`、`float()` 認得 Unicode 的十進位數字和空白；repr 會跳脫不可見字元；`range` 可以超過 64 位元。
+- 回放除錯要的 `frame.f_locals` 有了（函式的區域變數從編譯器留下的名字表讀）；剖析器能寫回 try/finally，不再用 re 的 `\b`、`str.isalnum`（MicroPython 沒有）。
+- 還不一樣但玩家碰不到的：list.remove／dict／set／str 方法的錯誤字句、`format()`、類別的 qualname（玩家只能用 `.append`，沒有 class）。
 
 ## 接下來的路線（還沒做）
 

@@ -57,13 +57,20 @@ static mp_obj_t code_execute(mp_obj_code_t *self, mp_obj_dict_t *globals, mp_obj
     // The call to mp_parse_compile_execute() in mp_builtin_compile() below passes
     // NULL for the globals, so repopulate that entry now with the correct globals.
     mp_obj_t module_fun = self->module_fun;
-    if (mp_obj_is_type(self->module_fun, &mp_type_fun_bc)
-        #if MICROPY_EMIT_NATIVE
-        || mp_obj_is_type(self->module_fun, &mp_type_fun_native)
-        #endif
-        ) {
+    if (mp_obj_is_type(self->module_fun, &mp_type_fun_bc)) {
+        // CIC: every exec gets its own module context, like CPython: functions defined by an earlier exec of the
+        // same code object keep their own globals (engine.py runs the compiled library in a nested program
+        // while the player's program, which uses the same library code, is still running)
+        mp_obj_fun_bc_t *fun_bc = MP_OBJ_TO_PTR(module_fun);
+        mp_module_context_t *ctx = m_new_obj(mp_module_context_t);
+        *ctx = *fun_bc->context;
+        ctx->module.globals = globals;
+        module_fun = mp_obj_new_fun_bc(NULL, fun_bc->bytecode, ctx, fun_bc->child_table);
+    #if MICROPY_EMIT_NATIVE
+    } else if (mp_obj_is_type(self->module_fun, &mp_type_fun_native)) {
         mp_obj_fun_bc_t *fun_bc = MP_OBJ_TO_PTR(module_fun);
         ((mp_module_context_t *)fun_bc->context)->module.globals = globals;
+    #endif
     }
     #endif
 

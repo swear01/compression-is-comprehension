@@ -1,7 +1,11 @@
 # MicroPython 的 collections 加上 Counter（engine.price 用：沒有的 key 當 0）。
 from _builtin import builtin
 _c = builtin('collections')
-OrderedDict = _c.OrderedDict; deque = _c.deque; namedtuple = _c.namedtuple
+OrderedDict = _c.OrderedDict; namedtuple = _c.namedtuple
+
+
+def deque(iterable=(), maxlen=None):   # MicroPython 的 deque 只收位置參數，而且一定要 maxlen（engine 的回放用 deque(maxlen=…)）
+    return _c.deque(iterable, (1 << 16) if maxlen is None else maxlen)
 
 
 class Counter:

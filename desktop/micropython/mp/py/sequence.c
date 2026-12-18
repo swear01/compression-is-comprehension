@@ -145,6 +145,7 @@ bool mp_seq_cmp_objs(mp_uint_t op, const mp_obj_t *items1, size_t len1, const mp
     }
 
     // Let's deal only with > & >=
+    mp_uint_t op0 = op; // CIC: elements are compared with the original operator and order, like CPython (same result, CPython's error message)
     if (op == MP_BINARY_OP_LESS || op == MP_BINARY_OP_LESS_EQUAL) {
         SWAP(const mp_obj_t *, items1, items2);
         SWAP(size_t, len1, len2);
@@ -169,6 +170,9 @@ bool mp_seq_cmp_objs(mp_uint_t op, const mp_obj_t *items1, size_t len1, const mp
         }
 
         // Otherwise, application of relation op gives the answer
+        if (op0 != op) {
+            return mp_binary_op(op0, items2[i], items1[i]) == mp_const_true;
+        }
         return mp_binary_op(op, items1[i], items2[i]) == mp_const_true;
     }
 

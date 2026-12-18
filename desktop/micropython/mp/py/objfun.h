@@ -52,6 +52,8 @@ typedef struct _mp_obj_fun_asm_t {
 
 mp_obj_t mp_obj_new_fun_bc(const mp_obj_t *def_args, const byte *code, const mp_module_context_t *cm, struct _mp_raw_code_t *const *raw_code_table);
 qstr mp_obj_fun_bc_get_name(const mp_obj_fun_bc_t *fun);
+mp_obj_t cic_unbound_local(const mp_obj_fun_bc_t *f, size_t slot);
+void cic_set_local_names(const byte *code, mp_obj_t names);
 void mp_obj_fun_bc_attr(mp_obj_t self_in, qstr attr, mp_obj_t *dest);
 
 #if MICROPY_ENABLE_NATIVE_CODE

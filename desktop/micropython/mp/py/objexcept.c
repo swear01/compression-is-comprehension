@@ -349,6 +349,8 @@ MP_DEFINE_EXCEPTION(Exception, BaseException)
     */
   MP_DEFINE_EXCEPTION(RuntimeError, Exception)
     MP_DEFINE_EXCEPTION(NotImplementedError, RuntimeError)
+    MP_DEFINE_EXCEPTION(RecursionError, RuntimeError) // CIC
+    MP_DEFINE_EXCEPTION(UnboundLocalError, NameError) // CIC
   MP_DEFINE_EXCEPTION(SyntaxError, Exception)
     MP_DEFINE_EXCEPTION(IndentationError, SyntaxError)
     /*
@@ -583,12 +585,8 @@ void mp_obj_exception_clear_traceback(mp_obj_t self_in) {
     self->traceback_data = NULL;
 }
 
-size_t cic_map_line(qstr file, size_t line);
 void mp_obj_exception_add_traceback(mp_obj_t self_in, qstr file, size_t line, qstr block) {
     mp_obj_exception_t *self = get_native_exception(self_in);
-    #if MICROPY_PY_SYS_EXC_INFO
-    line = cic_map_line(file, line);
-    #endif
 
     // append this traceback info to traceback data
     // if memory allocation fails (eg because gc is locked), just return

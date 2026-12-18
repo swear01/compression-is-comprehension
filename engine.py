@@ -1,6 +1,6 @@
 # 判定引擎：計價（語法樹寫成 bits 的長度）、執行（計步、步數上限）、encoder。
 # 瀏覽器裡由 Pyodide 執行，命令列用一般的 CPython，同一份。
-import ast, math, collections, json, base64, zlib, sys, re
+import ast, math, collections, json, base64, zlib, sys
 
 T = json.loads('{"stmt": {"Expr": 2, "Assign": 2, "AugAssign": 3, "For": 3, "While": 3, "If": 4, "Break": 7, "Continue": 7, "FunctionDef": 5, "Return": 6}, "expr": {"Call": 4, "Name": 2, "Int": 2, "Str": 4, "BinOp": 2, "UnaryOp": 7, "BoolOp": 7, "Compare": 5, "IfExp": 6, "Subscript": 5, "List": 6, "Tuple": 6}, "target": {"Name": 1, "Subscript": 2, "Tuple": 2}, "binop": {"Add": 2, "Sub": 3, "Mult": 2, "Mod": 3, "Pow": 6, "LShift": 6, "RShift": 6, "BitOr": 6, "BitXor": 5, "BitAnd": 5, "FloorDiv": 3}, "cmpop": {"Eq": 3, "NotEq": 4, "Lt": 2, "LtE": 3, "Gt": 3, "GtE": 4, "Is": 4, "IsNot": 4, "In": 4, "NotIn": 4}, "unop": {"USub": 2, "Not": 2, "Invert": 2, "UAdd": 2}, "boolop": {"And": 1, "Or": 1}}')
 STMTS = (ast.Expr, ast.Assign, ast.AugAssign, ast.For, ast.While, ast.If, ast.Break, ast.Continue, ast.FunctionDef, ast.Return)
@@ -366,6 +366,18 @@ def _short(v, deep=0):
         return o + ', '.join(_short(x, 1) for x in v[:3]) + ', …, ' + ', '.join(_short(x, 1) for x in v[-4:]) + f'{c} ({n})'
     if t is range: return f'range({v.start}, {v.stop})' if v.step == 1 else f'range({v.start}, {v.stop}, {v.step})'
     return ''
+
+
+def _has_word(w, s):   # w 在 s 裡是一個完整的名字（前後不是名字的字）；不用 re 的 \b：桌面版 MicroPython 的 re 沒有 \b
+    i = s.find(w)
+    while i >= 0:
+        j = i + len(w)
+        if (i == 0 or not _namechar(s[i - 1])) and (j >= len(s) or not _namechar(s[j])): return True
+        i = s.find(w, i + 1)
+    return False
+
+
+def _namechar(c): return c == '_' or c.isalpha() or c.isdigit() or ord(c) > 127
 
 
 def _vars(d):
@@ -1189,7 +1201,7 @@ def _replay(d, src, packs, cases, sym, spec, limit, card, relay=None):
                 while j > 0 and dep[j] > want: j -= 1
                 if dep[j] != want: break
                 cands.append(j)
-            pick = next((c for c in cands if re.search(rf'\b{name}\b', lines[ev[c][0] - 1] if 0 < ev[c][0] <= len(lines) else '')), t - 1)
+            pick = next((c for c in cands if _has_word(name, lines[ev[c][0] - 1] if 0 < ev[c][0] <= len(lines) else '')), t - 1)
             mark = pick; cut = min(len(ev), t + 10)   # 留到它後面幾步就好
         elif ev and not r['back']: mark = len(ev) - 1
     lo = max(0, cut - REPLAY)

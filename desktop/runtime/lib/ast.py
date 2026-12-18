@@ -344,7 +344,7 @@ def tokenize(src):
             j = i
             if c == '0' and i + 1 < n and S[i + 1] in 'xXoObB':
                 j = i + 2
-                while j < n and (S[j].isalnum() or S[j] == '_'): j += 1
+                while j < n and _idchar(S[j]): j += 1   # MicroPython 的 str 沒有 isalnum
             else:
                 while j < n and (S[j].isdigit() or S[j] == '_'): j += 1
                 if j < n and S[j] == '.':
@@ -354,6 +354,9 @@ def tokenize(src):
                     j += 2
                     while j < n and (S[j].isdigit() or S[j] == '_'): j += 1
                 if j < n and S[j] in 'jJ': j += 1
+            t = _sub(S, i, j)
+            if t[0] == '0' and t[-1] != '_' and '__' not in t and t.strip('0_') and all(ch in '0123456789_' for ch in t):   # 和 CPython 一樣：012 先報前導零
+                raise _err('leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers', line)
             if j < n and _idchar(S[j]) and not any(_sub(S, j, j + len(w)) == w for w in ('and', 'else', 'for', 'if', 'in', 'is', 'not', 'or')):
                 raise _err('invalid decimal literal', line)
             if '__' in _sub(S, i, j) or S[j - 1] == '_' or '_.' in _sub(S, i, j) or '._' in _sub(S, i, j): raise _err('invalid decimal literal', line)
@@ -947,7 +950,8 @@ def parse(source, filename='<unknown>', mode='exec'):
     try:   # 和 CPython 一樣：剖析失敗時把後面斷詞完，斷詞的錯誤（沒關的字串、括號……）優先回報
         for _ in p.gen: pass
     except SyntaxError as e2:
-        if 'unindent' not in e2.msg: err = e2
+        # 沒關的括號：CPython 只在錯誤出在括號後面的行時才這樣報（def f(: 同一行還是 invalid syntax）
+        if 'unindent' not in e2.msg and not ('was never closed' in e2.msg and e2.lineno >= err.lineno): err = e2
     raise err
 
 
@@ -1083,6 +1087,16 @@ def _stmts(body, ind, W, first=False):
             if s.decorator_list or a.defaults or a.vararg or a.kwarg or a.kwonlyargs: raise ValueError('unparse: def')
             # def f(a, /)：MicroPython 不認得 /；遊戲的呼叫不能用關鍵字參數，所以寫成一般參數意思一樣
             W.w(f'def {s.name}(' + ', '.join([x.arg for x in a.posonlyargs] + [x.arg for x in a.args]) + '):'); _suite(s.body, ind + 1, W, head); continue
+        elif k == 'Try':   # 回放時 engine 把函式內容包進 try/finally（離開函式時記下變數）
+            W.w('try:'); _suite(s.body, ind + 1, W, head)
+            for h in s.handlers:
+                W.nl(W.cur); W.w(p + 'except')
+                if h.type is not None: W.w(' '); _x(h.type, W)
+                if h.name: W.w(' as ' + h.name)
+                W.w(':'); _suite(h.body, ind + 1, W, W.cur)
+            if s.orelse: W.nl(W.cur); W.w(p + 'else:'); _suite(s.orelse, ind + 1, W, W.cur)
+            if s.finalbody: W.nl(W.cur); W.w(p + 'finally:'); _suite(s.finalbody, ind + 1, W, W.cur)
+            continue
         else: raise ValueError(f'unparse: {k}')
         if s.orelse:
             W.nl(W.cur); W.w(p + 'else:'); _suite(s.orelse, ind + 1, W, W.cur)

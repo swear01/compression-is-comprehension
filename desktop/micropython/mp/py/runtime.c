@@ -405,14 +405,34 @@ mp_obj_t mp_unary_op(mp_unary_op_t op, mp_obj_t arg) {
             // These operators may return MP_OBJ_NULL if they are not supported by the type.
             return MP_OBJ_NULL;
         }
-        #if MICROPY_ERROR_REPORTING <= MICROPY_ERROR_REPORTING_TERSE
-        mp_raise_TypeError(MP_ERROR_TEXT("unsupported type for operator"));
-        #else
-        mp_raise_msg_varg(&mp_type_TypeError,
-            MP_ERROR_TEXT("unsupported type for %q: '%s'"),
-            mp_unary_op_method_name[op], mp_obj_get_type_str(arg));
-        #endif
+        // CIC: CPython 3.12's wording
+        const char *ts = mp_obj_get_type_str(arg);
+        switch (op) {
+            case MP_UNARY_OP_NEGATIVE:
+                mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("bad operand type for unary -: '%s'"), ts);
+            case MP_UNARY_OP_POSITIVE:
+                mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("bad operand type for unary +: '%s'"), ts);
+            case MP_UNARY_OP_INVERT:
+                mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("bad operand type for unary ~: '%s'"), ts);
+            case MP_UNARY_OP_ABS:
+                mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("bad operand type for abs(): '%s'"), ts);
+            case MP_UNARY_OP_HASH:
+                mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("unhashable type: '%s'"), ts);
+            default:
+                mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("unsupported type for %q: '%s'"), mp_unary_op_method_name[op], ts);
+        }
     }
+}
+
+// CIC: would mp_getiter succeed? (to raise CPython's message for `in` and unpacking instead of its own)
+static bool cic_iterable(mp_obj_t o) {
+    const mp_obj_type_t *t = mp_obj_get_type(o);
+    if ((t->flags & (MP_TYPE_FLAG_ITER_IS_ITERNEXT | MP_TYPE_FLAG_ITER_IS_STREAM)) || MP_OBJ_TYPE_HAS_SLOT(t, iter)) {
+        return true;
+    }
+    mp_obj_t dest[2];
+    mp_load_method_maybe(o, MP_QSTR___getitem__, dest);
+    return dest[0] != MP_OBJ_NULL;
 }
 
 mp_obj_t MICROPY_WRAP_MP_BINARY_OP(mp_binary_op)(mp_binary_op_t op, mp_obj_t lhs, mp_obj_t rhs) {
@@ -756,6 +776,10 @@ generic_binary_op:
     if (op == MP_BINARY_OP_CONTAINS) {
         // If type didn't support containment then explicitly walk the iterator.
         // mp_getiter will raise the appropriate exception if lhs is not iterable.
+        // CIC: ... but in CPython's words for `in`
+        if (!cic_iterable(lhs)) {
+            mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("argument of type '%s' is not iterable"), mp_obj_get_type_str(lhs));
+        }
         mp_obj_iter_buf_t iter_buf;
         mp_obj_t iter = mp_getiter(lhs, &iter_buf);
         mp_obj_t next;
@@ -768,16 +792,75 @@ generic_binary_op:
     }
 
 unsupported_op:
-    #if MICROPY_ERROR_REPORTING <= MICROPY_ERROR_REPORTING_TERSE
-    mp_raise_TypeError(MP_ERROR_TEXT("unsupported type for operator"));
-    #else
-    mp_raise_msg_varg(&mp_type_TypeError,
-        MP_ERROR_TEXT("unsupported types for %q: '%s', '%s'"),
-        mp_binary_op_method_name[op], mp_obj_get_type_str(lhs), mp_obj_get_type_str(rhs));
-    #endif
+    cic_raise_binop_type(op, lhs, rhs);
 
 zero_division:
-    mp_raise_msg(&mp_type_ZeroDivisionError, MP_ERROR_TEXT("divide by zero"));
+    cic_raise_zero_division(op, false);
+}
+
+// CIC: CPython 3.12's wording for a binary operator the operands don't support
+static bool cic_is_seq(mp_obj_t o) {
+    return mp_obj_is_str(o) || mp_obj_is_type(o, &mp_type_list) || mp_obj_is_type(o, &mp_type_tuple)
+           || mp_obj_is_type(o, &mp_type_bytes)
+           #if MICROPY_PY_BUILTINS_BYTEARRAY
+           || mp_obj_is_type(o, &mp_type_bytearray)
+           #endif
+    ;
+}
+
+MP_NORETURN void cic_raise_binop_type(mp_uint_t op, mp_obj_t lhs, mp_obj_t rhs) {
+    static const char *const sym[] = {"|", "^", "&", "<<", ">>", "+", "-", "*", "@", "//", "/", "%", "**"};
+    bool inplace = op >= MP_BINARY_OP_INPLACE_OR && op <= MP_BINARY_OP_INPLACE_POWER;
+    mp_uint_t base = inplace ? op - MP_BINARY_OP_INPLACE_OR + MP_BINARY_OP_OR : op;
+    const char *ls = mp_obj_get_type_str(lhs), *rs = mp_obj_get_type_str(rhs);
+    if (op == MP_BINARY_OP_CONTAINS) {
+        mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("argument of type '%s' is not iterable"), ls);
+    }
+    if (op == MP_BINARY_OP_IN) {
+        mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("argument of type '%s' is not iterable"), rs);
+    }
+    if (op <= MP_BINARY_OP_NOT_EQUAL) {
+        static const char *const cmp[] = {"<", ">", "==", "<=", ">=", "!="};
+        mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("'%s' not supported between instances of '%s' and '%s'"), cmp[op - MP_BINARY_OP_LESS], ls, rs);
+    }
+    if (base == MP_BINARY_OP_ADD && cic_is_seq(lhs) && !mp_obj_is_type(lhs, &mp_type_bytes)) {
+        mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("can only concatenate %s (not \"%s\") to %s"), ls, rs, ls);
+    }
+    if (base == MP_BINARY_OP_MULTIPLY && (cic_is_seq(lhs) || cic_is_seq(rhs))) {
+        mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("can't multiply sequence by non-int of type '%s'"), cic_is_seq(lhs) ? rs : ls);
+    }
+    if (base == MP_BINARY_OP_DIVMOD) {
+        mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("unsupported operand type(s) for divmod(): '%s' and '%s'"), ls, rs);
+    }
+    if (base >= MP_BINARY_OP_OR && base <= MP_BINARY_OP_POWER) {
+        const char *s = sym[base - MP_BINARY_OP_OR];
+        if (base == MP_BINARY_OP_POWER && !inplace) {
+            s = "** or pow()";
+        }
+        mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("unsupported operand type(s) for %s%s: '%s' and '%s'"), s, inplace ? "=" : "", ls, rs);
+    }
+    mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("unsupported operand type(s) for %q: '%s' and '%s'"), mp_binary_op_method_name[op], ls, rs);
+}
+
+// CIC: CPython 3.12's ZeroDivisionError messages (they differ by operator and by int/float)
+MP_NORETURN void cic_raise_zero_division(mp_uint_t op, bool is_float) {
+    if (op >= MP_BINARY_OP_INPLACE_OR && op <= MP_BINARY_OP_INPLACE_POWER) {
+        op = op - MP_BINARY_OP_INPLACE_OR + MP_BINARY_OP_OR;
+    }
+    switch (op) {
+        case MP_BINARY_OP_POWER:
+            mp_raise_msg(&mp_type_ZeroDivisionError, MP_ERROR_TEXT("0.0 cannot be raised to a negative power"));
+        case MP_BINARY_OP_TRUE_DIVIDE:
+            mp_raise_msg(&mp_type_ZeroDivisionError, is_float ? MP_ERROR_TEXT("float division by zero") : MP_ERROR_TEXT("division by zero"));
+        case MP_BINARY_OP_MODULO:
+            mp_raise_msg(&mp_type_ZeroDivisionError, is_float ? MP_ERROR_TEXT("float modulo") : MP_ERROR_TEXT("integer modulo by zero"));
+        case MP_BINARY_OP_FLOOR_DIVIDE:
+            mp_raise_msg(&mp_type_ZeroDivisionError, is_float ? MP_ERROR_TEXT("float floor division by zero") : MP_ERROR_TEXT("integer division or modulo by zero"));
+        case MP_BINARY_OP_DIVMOD:
+            mp_raise_msg(&mp_type_ZeroDivisionError, is_float ? MP_ERROR_TEXT("float divmod()") : MP_ERROR_TEXT("integer division or modulo by zero"));
+        default:
+            mp_raise_msg(&mp_type_ZeroDivisionError, MP_ERROR_TEXT("division by zero"));
+    }
 }
 
 mp_obj_t mp_call_function_0(mp_obj_t fun) {
@@ -814,7 +897,7 @@ mp_obj_t mp_call_function_n_kw(mp_obj_t fun_in, size_t n_args, size_t n_kw, cons
     mp_raise_TypeError(MP_ERROR_TEXT("object not callable"));
     #else
     mp_raise_msg_varg(&mp_type_TypeError,
-        MP_ERROR_TEXT("'%s' object isn't callable"), mp_obj_get_type_str(fun_in));
+        MP_ERROR_TEXT("'%s' object is not callable"), mp_obj_get_type_str(fun_in));
     #endif
 }
 
@@ -1054,6 +1137,9 @@ void mp_unpack_sequence(mp_obj_t seq_in, size_t num, mp_obj_t *items) {
             items[i] = seq_items[num - 1 - i];
         }
     } else {
+        if (!cic_iterable(seq_in)) {
+            mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("cannot unpack non-iterable %s object"), mp_obj_get_type_str(seq_in));
+        }
         mp_obj_iter_buf_t iter_buf;
         mp_obj_t iterable = mp_getiter(seq_in, &iter_buf);
 
@@ -1074,7 +1160,7 @@ too_short:
     #if MICROPY_ERROR_REPORTING <= MICROPY_ERROR_REPORTING_TERSE
     mp_raise_ValueError(MP_ERROR_TEXT("wrong number of values to unpack"));
     #else
-    mp_raise_msg_varg(&mp_type_ValueError, MP_ERROR_TEXT("need more than %d values to unpack"), (int)seq_len);
+    mp_raise_msg_varg(&mp_type_ValueError, MP_ERROR_TEXT("not enough values to unpack (expected %d, got %d)"), (int)num, (int)seq_len);
     #endif
 too_long:
     #if MICROPY_ERROR_REPORTING <= MICROPY_ERROR_REPORTING_TERSE
@@ -1113,6 +1199,9 @@ void mp_unpack_ex(mp_obj_t seq_in, size_t num_in, mp_obj_t *items) {
         // items destination array, then the rest to a dynamically created list.  Once the
         // iterable is exhausted, we take from this list for the right part of the items.
         // TODO Improve to waste less memory in the dynamically created list.
+        if (!cic_iterable(seq_in)) {
+            mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("cannot unpack non-iterable %s object"), mp_obj_get_type_str(seq_in));
+        }
         mp_obj_t iterable = mp_getiter(seq_in, NULL);
         mp_obj_t item;
         for (seq_len = 0; seq_len < num_left; seq_len++) {
@@ -1127,6 +1216,7 @@ void mp_unpack_ex(mp_obj_t seq_in, size_t num_in, mp_obj_t *items) {
             mp_obj_list_append(MP_OBJ_FROM_PTR(rest), item);
         }
         if (rest->len < num_right) {
+            seq_len = num_left + rest->len;
             goto too_short;
         }
         items[num_right] = MP_OBJ_FROM_PTR(rest);
@@ -1141,7 +1231,7 @@ too_short:
     #if MICROPY_ERROR_REPORTING <= MICROPY_ERROR_REPORTING_TERSE
     mp_raise_ValueError(MP_ERROR_TEXT("wrong number of values to unpack"));
     #else
-    mp_raise_msg_varg(&mp_type_ValueError, MP_ERROR_TEXT("need more than %d values to unpack"), (int)seq_len);
+    mp_raise_msg_varg(&mp_type_ValueError, MP_ERROR_TEXT("not enough values to unpack (expected at least %d, got %d)"), (int)(num_left + num_right), (int)seq_len);
     #endif
 }
 
@@ -1435,7 +1525,7 @@ mp_obj_t mp_getiter(mp_obj_t o_in, mp_obj_iter_buf_t *iter_buf) {
     mp_raise_TypeError(MP_ERROR_TEXT("object not iterable"));
     #else
     mp_raise_msg_varg(&mp_type_TypeError,
-        MP_ERROR_TEXT("'%s' object isn't iterable"), mp_obj_get_type_str(o_in));
+        MP_ERROR_TEXT("'%s' object is not iterable"), mp_obj_get_type_str(o_in));
     #endif
 
 }
@@ -1855,7 +1945,7 @@ MP_NORETURN void mp_raise_TypeError_int_conversion(mp_const_obj_t arg) {
     mp_raise_TypeError(MP_ERROR_TEXT("can't convert to int"));
     #else
     mp_raise_msg_varg(&mp_type_TypeError,
-        MP_ERROR_TEXT("can't convert %s to int"), mp_obj_get_type_str(arg));
+        MP_ERROR_TEXT("'%s' object cannot be interpreted as an integer"), mp_obj_get_type_str(arg));
     #endif
 }
 
@@ -1874,6 +1964,6 @@ MP_NORETURN void mp_raise_OSError_with_filename(int errno_, const char *filename
 
 #if MICROPY_STACK_CHECK
 MP_NORETURN void mp_raise_recursion_depth(void) {
-    mp_raise_type_arg(&mp_type_RuntimeError, MP_OBJ_NEW_QSTR(MP_QSTR_maximum_space_recursion_space_depth_space_exceeded));
+    mp_raise_type_arg(&mp_type_RecursionError, MP_OBJ_NEW_QSTR(MP_QSTR_maximum_space_recursion_space_depth_space_exceeded));
 }
 #endif

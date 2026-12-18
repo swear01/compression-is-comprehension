@@ -47,6 +47,87 @@ static MP_NORETURN void raise_exc(mp_obj_t exc, mp_lexer_t *lex) {
     nlr_raise(exc);
 }
 
+// CIC: int()/float() of a str take any Unicode decimal digit and whitespace, like CPython (which maps them to
+// ASCII first, _PyUnicode_TransformDecimalAndSpaceToASCII). First code point of each run of ten digits
+// (category Nd, Unicode 15.0 = CPython 3.12), generated with python3.12.
+static const uint32_t cic_nd_zero[] = {
+    0x30, 0x660, 0x6f0, 0x7c0, 0x966, 0x9e6, 0xa66, 0xae6, 0xb66, 0xbe6, 0xc66, 0xce6, 0xd66, 0xde6, 0xe50,
+    0xed0, 0xf20, 0x1040, 0x1090, 0x17e0, 0x1810, 0x1946, 0x19d0, 0x1a80, 0x1a90, 0x1b50, 0x1bb0, 0x1c40,
+    0x1c50, 0xa620, 0xa8d0, 0xa900, 0xa9d0, 0xa9f0, 0xaa50, 0xabf0, 0xff10, 0x104a0, 0x10d30, 0x11066,
+    0x110f0, 0x11136, 0x111d0, 0x112f0, 0x11450, 0x114d0, 0x11650, 0x116c0, 0x11730, 0x118e0, 0x11950,
+    0x11c50, 0x11d50, 0x11da0, 0x11f50, 0x16a60, 0x16ac0, 0x16b50, 0x1d7ce, 0x1d7d8, 0x1d7e2, 0x1d7ec,
+    0x1d7f6, 0x1e140, 0x1e2f0, 0x1e4f0, 0x1e950, 0x1fbf0
+};
+
+static int cic_uni_digit(uint32_t c) {
+    size_t lo = 0, hi = MP_ARRAY_SIZE(cic_nd_zero);
+    while (hi - lo > 1) {
+        size_t mid = (lo + hi) / 2;
+        if (cic_nd_zero[mid] <= c) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    return c >= cic_nd_zero[lo] && c - cic_nd_zero[lo] < 10 ? (int)(c - cic_nd_zero[lo]) : -1;
+}
+
+// str.isspace() of CPython 3.12
+static bool cic_uni_space(uint32_t c) {
+    return (c >= 9 && c <= 13) || (c >= 0x1c && c <= 0x20) || c == 0x85 || c == 0xa0 || c == 0x1680
+           || (c >= 0x2000 && c <= 0x200a) || c == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f || c == 0x3000;
+}
+
+// the argument being parsed, when cic_num_ascii() rewrote it (error messages show the original)
+static const char *cic_orig;
+static size_t cic_orig_len;
+
+// NULL if s is plain ASCII, else s with non-ASCII digits/whitespace mapped to ASCII
+static vstr_t *cic_num_ascii(const char *s, size_t len, vstr_t *out) {
+    size_t i;
+    for (i = 0; i < len; i++) {
+        byte b = s[i];
+        if (b >= 0x80) {
+            break;
+        }
+    }
+    if (i == len) {
+        return NULL;
+    }
+    vstr_init(out, len);
+    const byte *p = (const byte *)s, *top = p + len;
+    while (p < top) {
+        uint32_t c = utf8_get_char(p);
+        p = utf8_next_char(p);
+        if (c < 0x80) { // ASCII stays (CPython's ASCII parser then takes only its own whitespace)
+            vstr_add_byte(out, c);
+        } else if (cic_uni_space(c)) {
+            vstr_add_byte(out, ' ');
+        } else {
+            int d = cic_uni_digit(c);
+            vstr_add_byte(out, d >= 0 ? '0' + d : '?');
+        }
+    }
+    return out;
+}
+
+// parse s again after mapping it to ASCII, with cic_orig pointing at the original for the error message
+static mp_obj_t cic_parse_ascii(vstr_t *t, const char *s, size_t len, int base, bool is_float) {
+    cic_orig = s;
+    cic_orig_len = len;
+    nlr_buf_t nlr;
+    if (nlr_push(&nlr) == 0) {
+        mp_obj_t r = is_float ? mp_parse_num_float(t->buf, t->len, false, NULL) : mp_parse_num_integer(t->buf, t->len, base, NULL);
+        nlr_pop();
+        cic_orig = NULL;
+        vstr_clear(t);
+        return r;
+    }
+    cic_orig = NULL;
+    vstr_clear(t);
+    nlr_jump(nlr.ret_val);
+}
+
 #if MICROPY_LONGINT_IMPL != MICROPY_LONGINT_IMPL_LONGLONG
 // For the common small integer parsing case, we parse directly to mp_int_t and
 // check that the value doesn't overflow a smallint (in which case we fail over
@@ -77,7 +158,13 @@ mp_obj_t mp_parse_num_integer(const char *restrict str_, size_t len, int base, m
     // check radix base
     if ((base != 0 && base < 2) || base > 36) {
         // this won't be reached if lex!=NULL
-        mp_raise_ValueError(MP_ERROR_TEXT("int() arg 2 must be >= 2 and <= 36"));
+        mp_raise_ValueError(MP_ERROR_TEXT("int() base must be >= 2 and <= 36, or 0"));
+    }
+    if (lex == NULL && cic_orig == NULL) {
+        vstr_t t;
+        if (cic_num_ascii(str_, len, &t)) {
+            return cic_parse_ascii(&t, str_, len, base, false);
+        }
     }
 
     // skip leading space
@@ -95,11 +182,51 @@ mp_obj_t mp_parse_num_integer(const char *restrict str_, size_t len, int base, m
     }
 
     // parse optional base prefix
-    str += mp_parse_num_base((const char *)str, top - str, &base);
+    int cic_base_arg = base;
+    size_t cic_prefix = mp_parse_num_base((const char *)str, top - str, &base);
+    str += cic_prefix;
+
+    // CIC: CPython 3.12 refuses to parse more than 4300 digits in a base that isn't a power of two
+    if (lex == NULL && (base & (base - 1)) != 0 && (size_t)(top - str) > 4300) {
+        size_t digits = 0;
+        for (const byte *p = str; p < top; p++) {
+            int d = *p >= '0' && *p <= '9' ? *p - '0' : ((*p | 0x20) >= 'a' && (*p | 0x20) <= 'z' ? (*p | 0x20) - 'a' + 10 : 99);
+            if (d < base) {
+                digits++;
+            } else if (*p != '_') {
+                break;
+            }
+        }
+        if (digits > 4300) {
+            mp_raise_msg_varg(&mp_type_ValueError, MP_ERROR_TEXT("Exceeds the limit (4300 digits) for integer string conversion: value has %u digits; use sys.set_int_max_str_digits() to increase the limit"), (unsigned)digits);
+        }
+    }
 
     // string should be an integer number
     parsed_int_t parsed_val = 0;
     const byte *restrict str_val_start = str;
+
+    // CIC: like CPython, an underscore must sit between two digits (or right after a base prefix)
+    if (lex == NULL) {
+        bool prev_digit = cic_prefix > 0;
+        const byte *p = str;
+        for (; p < top; p++) {
+            int d = *p >= '0' && *p <= '9' ? *p - '0' : ((*p | 0x20) >= 'a' && (*p | 0x20) <= 'z' ? (*p | 0x20) - 'a' + 10 : 99);
+            if (*p == '_') {
+                if (!prev_digit) {
+                    goto value_error;
+                }
+                prev_digit = false;
+            } else if (d < base) {
+                prev_digit = true;
+            } else {
+                break;
+            }
+        }
+        if (p > str && p[-1] == '_') {
+            goto value_error;
+        }
+    }
     for (; str < top; str++) {
         // get next digit as a value
         mp_uint_t dig = *str;
@@ -187,11 +314,20 @@ value_error:
             MP_ERROR_TEXT("invalid syntax for integer with base %d"), base == 1 ? 0 : base);
         raise_exc(exc, lex);
         #else
+        // CIC: CPython's "invalid literal for int() with base 10: %.200R" (repr of the whole argument)
         vstr_t vstr;
         mp_print_t print;
         vstr_init_print(&vstr, 50, &print);
-        mp_printf(&print, "invalid syntax for integer with base %d: ", base == 1 ? 0 : base);
-        mp_str_print_quoted(&print, str_val_start, top - str_val_start, true);
+        mp_printf(&print, "invalid literal for int() with base %d: ", cic_base_arg);
+        size_t head = vstr.len;
+        mp_obj_print_helper(&print, cic_orig ? mp_obj_new_str(cic_orig, cic_orig_len) : mp_obj_new_str(str_, len), PRINT_REPR);
+        if (utf8_charlen((const byte *)vstr.buf + head, vstr.len - head) > 200) {
+            const byte *p = (const byte *)vstr.buf + head;
+            for (size_t k = 0; k < 200; k++) {
+                p = utf8_next_char(p);
+            }
+            vstr.len = (const char *)p - vstr.buf;
+        }
         mp_obj_t exc = mp_obj_new_exception_arg1(&mp_type_ValueError,
             mp_obj_new_str_from_utf8_vstr(&vstr));
         raise_exc(exc, lex);
@@ -389,6 +525,14 @@ mp_obj_t mp_parse_num_float(const char *str, size_t len, bool allow_imag, mp_lex
 {
     #if MICROPY_PY_BUILTINS_FLOAT
 
+    if (lex == NULL && cic_orig == NULL && !allow_imag) {
+        vstr_t t;
+        if (cic_num_ascii(str, len, &t)) {
+            return cic_parse_ascii(&t, str, len, 0, true);
+        }
+    }
+    const char *cic_str0 = str; // the argument as given (str moves while parsing), for the error message
+
     const char *top = str + len;
     mp_float_t dec_val = 0;
 
@@ -520,6 +664,15 @@ parse_start:;
     return mp_obj_new_float(dec_val);
 
 value_error:
+    if (lex == NULL) {
+        // CIC: CPython's wording, with the repr of the whole argument
+        vstr_t vstr;
+        mp_print_t print;
+        vstr_init_print(&vstr, 50, &print);
+        mp_print_str(&print, "could not convert string to float: ");
+        mp_obj_print_helper(&print, cic_orig ? mp_obj_new_str(cic_orig, cic_orig_len) : mp_obj_new_str(cic_str0, len), PRINT_REPR);
+        nlr_raise(mp_obj_new_exception_arg1(&mp_type_ValueError, mp_obj_new_str_from_utf8_vstr(&vstr)));
+    }
     raise_exc(mp_obj_new_exception_msg(&mp_type_ValueError, MP_ERROR_TEXT("invalid syntax for number")), lex);
 
     #else
