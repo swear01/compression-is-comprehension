@@ -967,7 +967,7 @@ const srcLevel = L => L.from ? Object.values(LEVELS).flat().find(x => x.id === L
 const genPacked = L => GEN[L.from ?? L.id] ??= (async () => {
   const S = srcLevel(L), out = JSON.parse(S.image
     ? await genCall('make', S.id, S.gen.dec ? S.dec : null, S.gen.dec ? S.blob : null)
-    : await genCall('make_text', JSON.stringify(S.src ?? { dec:S.dec, blob:S.blob }), JSON.stringify(S.sym)));
+    : await genCall('make_text', JSON.stringify(S.src ?? { dec:S.dec, blob:S.blob, ...(S.relay ? { relay:HEARD + (S.taught ?? '') } : {}) }), JSON.stringify(S.sym)));   // 第六章：解的時候要節點
   if (JSON.stringify(out.sha) !== JSON.stringify(S.gen.sha)) throw new Error(`${S.id}: generated data does not match (${out.sha} ≠ ${S.gen.sha})`);
   return out.packed ?? out.texts;
 })();
@@ -2203,7 +2203,7 @@ function stopRun() {   // 停止：收掉 worker（Python 停不下來，只能�
 }
 const busy = () => !!job?.shown;   // run 鍵已經變成 stop
 function judgeArgs() {
-  const s = slot(), level = { id:lv.id, sym:lv.sym, limit:lv.limit ?? STEP_LIMIT, elimit:lv.elimit, image:lv.image, tol:lv.tol, ...(isMulti() ? { cases:lv.cases } : { data:lv.data }), ...(lv.relay ? { relay:HEARD } : {}) };   // 第六章：relay 題帶上節點聽過的東西
+  const s = slot(), level = { id:lv.id, sym:lv.sym, limit:lv.limit ?? STEP_LIMIT, elimit:lv.elimit, image:lv.image, tol:lv.tol, ...(isMulti() ? { cases:lv.cases } : { data:lv.data }), ...(lv.relay ? { relay:HEARD + (lv.taught ?? '') } : {}) };   // 第六章：relay 題帶上節點聽過的東西（6-6 再加上地球教它的）
   const given = lv.packSha ? lv.given : '';   // 快速體驗第三章：題目給的 pack（easyGiven 產生的）
   return [JSON.stringify(level), s.encoder, s.decoder, s.pack, save.opts.lang, given];
 }

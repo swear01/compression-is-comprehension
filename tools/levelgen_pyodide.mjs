@@ -15,11 +15,12 @@ for (const f of ['engine.py', 'tools/levelgen.py', 'tools/ch3/gen.py', 'tools/ch
 py.runPython("import sys\nsys.path[:0] = ['/game', '/game/tools']\nimport levelgen");
 const lg = py.globals.get('levelgen');
 let bad = 0; const PACKED = {};
+const HEARD = Object.values(LEVELS).flat().find(L => L.heard)?.heard ?? '';   // 第六章節點聽過的（存在 6-1）
 for (const L of Object.values(LEVELS).flat()) {
   if (!L.gen) continue;
   const blob = L.blob64 ? blobText(L.blob64, L.blobN) : L.blob;
   const out = JSON.parse(L.image ? lg.make(L.id, L.gen.dec ? L.dec : null, L.gen.dec ? blob : null)   // 和 index.html 的 genPacked 一樣
-    : lg.make_text(JSON.stringify(L.src ?? { dec:L.dec, blob }), JSON.stringify(L.sym)));
+    : lg.make_text(JSON.stringify(L.src ?? { dec:L.dec, blob, ...(L.relay ? { relay:HEARD + (L.taught ?? '') } : {}) }), JSON.stringify(L.sym)));
   if (out.packed) PACKED[L.id] = out.packed;
   const ok = JSON.stringify(out.sha) === JSON.stringify(L.gen.sha); bad += !ok;
   console.log(L.id, ok ? 'OK' : `MISMATCH ${out.sha} ≠ ${L.gen.sha}`);
