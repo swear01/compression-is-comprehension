@@ -2,7 +2,7 @@
 // 原則：太空是空的，聲音也大多是空的。背景只有船內的低鳴和很少的音；越遠（頻寬越小、陽光越少）音越少、越暗。
 // 音效是「通訊」：送出、收到、對不上。失敗音短、低、軟，這個遊戲會一直失敗。
 // 對外：Sound.init(opts)、Sound.unlock()、Sound.music(key)、Sound.duck(on)、Sound.muffle(on)、Sound.sfx(name, arg)、Sound.story(kind)、
-//       Sound.setVolume()、Sound.fourier.start/set/end/stop、Sound.beacon.start/stop
+//       Sound.setVolume()、Sound.beacon.start/stop
 const Sound = (() => {
   const AC = window.AudioContext || window.webkitAudioContext;
   let C = null, opts = { music:.7, sfx:.7 }, master, mBus, sBus, stBus, revSt, duckG, muffleF, ducked = false, held = 0, revM, revS, noiseBuf, want = null, song = null;
@@ -78,7 +78,8 @@ const Sound = (() => {
     error: t => burst(t, { f: 700, q: .7, d: .08, v: .15, type: 'lowpass' }),   // 悶悶的雜訊
     quindar: t => tone(2525, t, { a: .005, hold: .24, r: .01, v: .035 }),   // 阿波羅任務的通話音：船長要說話了
     quindarEnd: t => tone(2475, t, { a: .005, hold: .24, r: .01, v: .035 }),   // 關麥的那一聲（阿波羅：2525 開、2475 關）
-    twinkle: t => [84, 84, 91, 91].forEach((n, i) => bell(NOTE(n), t + i * 1.6, .07, .8)),   // 結局：八歲那張畫浮出來時，〈小星星〉的頭四個音，很慢、很遠
+    twinkle: t => [86, 86, 93, 93].forEach((n, i) => bell(NOTE(n), t + i * 1.6, .07, .8)),   // 結局：八歲那張畫浮出來時，〈小星星〉的頭四個音，很慢、很遠
+    memory: (t, i) => bell(NOTE([95, 95, 93, 91, 91, 90, 90, 88, 88, 86][i] ?? 86), t, .08, .8),   // 結局的回憶：每閃過一張接〈小星星〉的下一個音，最後一張落在主音
     beat: t => {   // 6-5：每個 N 一下。很低、很短的一下，像接收機鎖住訊號時的滴答，也像心跳
       const o = C.createOscillator(), g = C.createGain(); o.frequency.setValueAtTime(72, t); o.frequency.exponentialRampToValueAtTime(44, t + .12);
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.16, t + .006); g.gain.exponentialRampToValueAtTime(1e-4, t + .22); o.connect(g); g.connect(sBus); o.start(t); o.stop(t + .25);
@@ -354,7 +355,7 @@ const Sound = (() => {
     if (song) { stopSong(song); song = null; }
     if (key != null) song = startSong(key);
   }
-  // 寫程式的時候音樂退後一點；劇情動畫自己在出聲時（1-12 的圓、2-23 琴聲、2-24 提示音）背景音樂幾乎讓開，結束後回到原本的大小
+  // 寫程式的時候音樂退後一點；劇情動畫自己在出聲時（2-23 琴聲、2-24 提示音）背景音樂幾乎讓開，結束後回到原本的大小
   function applyDuck() { if (C) duckG.gain.setTargetAtTime(held ? .12 : ducked ? .5 : 1, now(), held ? .3 : 1.2); }
   function duck(on) { ducked = on; applyDuck(); }
   function hold(on) { held = Math.max(0, held + (on ? 1 : -1)); applyDuck(); }
@@ -370,33 +371,6 @@ const Sound = (() => {
     } };
   }
   function muffle(on) { if (C) muffleF.frequency.setTargetAtTime(on ? 500 : 20000, now(), .15); }   // 暫停選單：像隔了一道門
-
-  // ---------- 1-12：傅立葉的圓變成聲音 ----------
-  // 每個圓是一個正弦波：轉得多快就是第幾個泛音，圓多大就多大聲。對焦時圓一個一個加上去，聲音也一個一個長出來
-  const fourier = (() => {
-    const BASE = 110, MAXK = 24;
-    let g = null, gs = [], os = [], amps = [], total = 1;
-    return {
-      start(byFreq) {
-        this.stop(); if (!C || C.state !== 'running' || !opts.music) return;
-        amps = byFreq.map(([f, r]) => [Math.abs(f), r]); total = amps.reduce((s, [k, r]) => s + (k && k <= MAXK ? r : 0), 0) || 1;
-        g = C.createGain(); g.gain.setValueAtTime(0, now()); g.gain.linearRampToValueAtTime(1, now() + 1); g.connect(stBus); const w = C.createGain(); w.gain.value = .35; g.connect(w); w.connect(revSt);   // 走劇情那條線：背景音樂讓開時它不跟著變小
-        os = []; gs = []; hold(true);
-        for (let k = 1; k <= MAXK; k++) { const o = C.createOscillator(), gg = C.createGain(); o.frequency.value = BASE * k; gg.gain.value = 0; o.connect(gg); gg.connect(g); o.start(); os.push(o); gs.push(gg); }
-      },
-      set(m) {   // 用了前 m 個圓（依頻率由低到高）
-        if (!g) return; const a = new Array(MAXK + 1).fill(0);
-        for (const [k, r] of amps.slice(0, m)) if (k && k <= MAXK) a[k] += r;
-        gs.forEach((gg, i) => gg.gain.setTargetAtTime(.25 * a[i + 1] / total, now(), .12));
-      },
-      end() { this.stop(4); },   // 畫完：慢慢淡掉
-      stop(fade = .4) {
-        if (!g) return; const gg = g, o = os; g = null; hold(false);
-        gg.gain.cancelScheduledValues(now()); gg.gain.setValueAtTime(gg.gain.value, now()); gg.gain.linearRampToValueAtTime(0, now() + fade);
-        setTimeout(() => { o.forEach(x => x.stop()); gg.disconnect(); }, fade * 1000 + 200);
-      },
-    };
-  })();
 
   // ---------- 2-22：信天翁號的信標 ----------
   // 一段固定節奏的嗶聲，節奏就是封包檔頭的 bits（1 長、0 短）。一開始藏在雜訊裡，雜訊褪掉以後只剩它
@@ -432,6 +406,6 @@ const Sound = (() => {
       if (!AC) return;
       try { if (!C) build(); if (C.state !== 'running') C.resume().then(() => music(want)); else music(want); } catch {}
     },
-    music, duck, muffle, sfx, fourier, beacon, story,
+    music, duck, muffle, sfx, beacon, story,
   };
 })();
