@@ -113,57 +113,23 @@ async function swap(kind, setup, o = {}) {
 const CARDS = { 2: ['THE OLD LOGS', 4e8, 1000, 'bit/s', 8], 3: ['THE TELESCOPE', 7e8, 300, 'bit/s', 27], 4: ['RECORDINGS', 5.2e9, 20, 'bit/s', 1200], 5: ['VOICES', 1.2e10, 4, 'bit/s', 6400], 6: ['OUTWARD', 2.1e10, 48, 'bit/day', 20000] };
 const PREV = { 2: [2e8, 4000, 2], 3: [4e8, 1000, 8], 4: [7e8, 300, 27], 5: [5.2e9, 20, 1200], 6: [1.2e10, 4, 6400] };
 const lightTime = km => { const s = km / 299792; return s < 3600 ? Math.round(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + String(Math.round(s % 3600 / 60)).padStart(2, '0') + ' min'; };
-// 航線圖：太陽在中間，距離取對數（1 AU 到 140 AU 都塞得進來）。地球 → 火星 → 小行星帶 → 木星 → 掉回去貼著太陽加速 → 往外
-const MC = [480, 470], AUr = au => 95 * Math.log(1 + au);
-const ROUTE = [[1, 150], [1.5, 172], [2.7, 200], [5.2, 235], [3.2, 278], [1.1, 318], [.26, 0], [1.1, 40], [5, 62], [30, 72], [70, 75], [140, 78]];   // [AU, 角度]
-const SHIPAT = { 1: 1, 2: 2, 3: 3, 4: 9.05, 5: 10, 6: 11 };   // 每一章船在航線上的位置（第幾個點，可以有小數）
-const routePts = (() => {   // Catmull-Rom 把航點連成平滑曲線，每段 40 個點
-  const P = ROUTE.map(([au, d]) => [MC[0] + AUr(au) * Math.cos(d * Math.PI / 180), MC[1] + AUr(au) * Math.sin(d * Math.PI / 180)]), out = [];
-  for (let i = 0; i < P.length - 1; i++) {
-    const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
-    for (let j = 0; j < 40; j++) { const u = j / 40, u2 = u * u, u3 = u2 * u; out.push([0, 1].map(c => .5 * (2 * p1[c] + (-p0[c] + p2[c]) * u + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * u2 + (-p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c]) * u3))); }
-  }
-  out.push(P[P.length - 1]); return out;
-})();
-function routeMap(at, a, m = 1) {   // at：船在第幾個航點（小數）；m：縮成小地圖時線和點放大幾倍、不寫字
-  g.globalAlpha = a; g.lineWidth = 1.2 * m;
-  const PL = [[1, 150, 'EARTH', 4], [1.5, 120, 'MARS', 3.5], [5.2, 205, 'JUPITER', 7], [9.5, 300, 'SATURN', 6], [19, 20, 'URANUS', 4.5], [30, 110, 'NEPTUNE', 4.5]];
-  g.font = `17px ${MONO}`; g.textBaseline = 'middle';
-  for (const [au, d, name, pr] of PL) {
-    g.strokeStyle = LINE; g.beginPath(); g.arc(MC[0], MC[1], AUr(au), 0, Math.PI * 2); g.stroke();
-    const px = MC[0] + AUr(au) * Math.cos(d * Math.PI / 180), py = MC[1] + AUr(au) * Math.sin(d * Math.PI / 180);
-    g.fillStyle = BG; g.strokeStyle = '#8a8474'; g.beginPath(); g.arc(px, py, pr * m, 0, Math.PI * 2); g.fill(); g.stroke();
-    if (name === 'SATURN') { g.beginPath(); g.ellipse(px, py, pr * 2, pr * .6, -.35, 0, Math.PI * 2); g.stroke(); }
-    if (m === 1) { g.fillStyle = DIM; g.fillText(name, px + pr + 8, py); }
-  }
-  seed = 3; g.fillStyle = '#5c584c';
-  for (let i = 0; i < 260; i++) { const r = AUr(2.2 + rnd()), th = rnd() * Math.PI * 2; g.fillRect(MC[0] + r * Math.cos(th), MC[1] + r * Math.sin(th), 1.6, 1.6); }   // 小行星帶
-  const gl = g.createRadialGradient(MC[0], MC[1], 0, MC[0], MC[1], 40); gl.addColorStop(0, 'rgba(228,207,160,.5)'); gl.addColorStop(1, 'rgba(228,207,160,0)'); g.fillStyle = gl; g.fillRect(MC[0] - 40, MC[1] - 40, 80, 80);
-  g.fillStyle = GOLD; g.beginPath(); g.arc(MC[0], MC[1], 7, 0, Math.PI * 2); g.fill();
-  const e = [MC[0] + AUr(1) * Math.cos(150 * Math.PI / 180), MC[1] + AUr(1) * Math.sin(150 * Math.PI / 180)];
-  g.strokeStyle = FG; g.beginPath(); g.arc(...e, 8, 0, Math.PI * 2); g.stroke();   // 出發點：地球外面再一圈
-  const n = Math.round(at * 40);
-  g.strokeStyle = 'rgba(228,207,160,.75)'; g.lineWidth = 2 * m; g.setLineDash([3 * m, 7 * m]); g.beginPath();
-  for (let i = 0; i <= n; i++) i ? g.lineTo(...routePts[i]) : g.moveTo(...routePts[i]); g.stroke(); g.setLineDash([]);
-  const [sx, sy] = routePts[n], sg = g.createRadialGradient(sx, sy, 0, sx, sy, 22); sg.addColorStop(0, 'rgba(228,207,160,.6)'); sg.addColorStop(1, 'rgba(228,207,160,0)');
-  g.fillStyle = sg; g.fillRect(sx - 22, sy - 22, 44, 44); g.fillStyle = GOLD; g.beginPath(); g.arc(sx, sy, 5 * m, 0, Math.PI * 2); g.fill();
-  g.globalAlpha = 1;
-}
-const MINI = document.createElement('canvas'); MINI.width = 960; MINI.height = 940;
+const TSTOP = ['EARTH', 'MARS', 'JUPITER', 'SUN', 'NEPTUNE', '80 AU', '550 AU'], TRK = { 2: [0, 1], 3: [1, 2], 4: [2, 4], 5: [4, 5], 6: [5, 6] };   // 航線帶的站，和每章從哪站走到哪站
 async function card(n) {   // 一個鏡頭：地標從畫面掠過，左上疊這一章的數字一路滾，左下角小地圖上船往前移
-  const [name, d1, b1, unit, sun1] = CARDS[n], [d0, b0, sun0] = PREV[n], s0 = SHIPAT[n === 6 ? 5 : n - 1], s1 = SHIPAT[n];
+  const [name, d1, b1, unit, sun1] = CARDS[n], [d0, b0, sun0] = PREV[n];
   await swap('dip', () => { show('canvas'); clear(); });
   Score.ensure('play');
-  const fly = makeFly(n), D = 4.4; let lastTick = 0, lastStr = '';
+  const fly = n === 4 ? makeSun() : makeFly(n), D = n === 4 ? 6 : 4.4, k0 = n === 4 ? 3.3 : .5; let lastTick = 0, lastStr = '';   // 第四章：先繞太陽點火，甩出去之後數字才開始滾
   await anim(D, t => {
     clear(); fly(t, t / D);
-    const k = ease(clamp((t - .5) / 2)), a = clamp(t / .35);
-    // 小地圖：在另一張畫布上畫完整的航線圖，縮小貼進左下角的圓
-    const main = g; g = MINI.getContext('2d'); g.clearRect(0, 0, 960, 940); routeMap(lerp(s0, s1, k), 1, 2.6); g = main;
-    const q = .34, cx = 250, cy = 850, r = 175;
-    g.save(); g.globalAlpha = a; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = 'rgba(11,11,10,.9)'; g.fill(); g.clip();
-    g.drawImage(MINI, cx - MC[0] * q, cy - MC[1] * q, 960 * q, 940 * q); g.restore();
-    g.globalAlpha = a; g.strokeStyle = LINE; g.lineWidth = 1.2; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+    const k = ease(clamp((t - k0) / 2)), a = clamp(t / .35);
+    // 航線帶：畫面底部一條線，一站一站；金線從上一章那站滑到這一章
+    { const X0 = 160, X1 = 1760, Y = 985, at = lerp(TRK[n][0], TRK[n][1], k), px = i => lerp(X0, X1, i / (TSTOP.length - 1));
+      g.globalAlpha = a; g.strokeStyle = 'rgba(232,228,216,.25)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X0, Y); g.lineTo(X1, Y); g.stroke();
+      g.strokeStyle = GOLD; g.lineWidth = 3; g.beginPath(); g.moveTo(X0, Y); g.lineTo(px(at), Y); g.stroke();
+      g.font = `22px ${MONO}`; g.textAlign = 'center';
+      TSTOP.forEach((nm, i) => { const done = i <= at + 1e-6; g.fillStyle = done ? GOLD : 'rgba(232,228,216,.3)'; g.beginPath(); g.arc(px(i), Y, done ? 6 : 4, 0, Math.PI * 2); g.fill(); g.fillStyle = done ? FG : 'rgba(232,228,216,.35)'; g.fillText(nm, px(i), Y - 22); });
+      const rr = k > 0 && k < 1 ? 0 : clamp((t - k0 - 2) / .6); if (rr > 0 && rr < 1) { g.strokeStyle = GOLD; g.globalAlpha = a * (1 - rr); g.lineWidth = 2; g.beginPath(); g.arc(px(at), Y, 6 + 18 * rr, 0, Math.PI * 2); g.stroke(); }   // 到站時一圈脈衝
+      g.globalAlpha = a; shipMark(px(at) - 2, Y, a); g.textAlign = 'left'; }
     // 數字：疊在畫面上，不另開一張卡
     const x0 = 110, x1 = 760, y0 = 150;
     const d = Math.round(Math.exp(lerp(Math.log(d0), Math.log(d1), k)) / 1e6) * 1e6, b = Math.round(Math.exp(lerp(Math.log(b0), Math.log(b1), k))), sn = Math.round(Math.exp(lerp(Math.log(sun0), Math.log(sun1), k)));
@@ -219,9 +185,9 @@ function makeFly(n) {   // 回傳 (t, u) => 畫一格；u 是這段的進度 0�
     if (!swooshed && t > .5) { swooshed = true; Score.whoosh(1.4); }
     if (n === 2) {   // 火星掠過，接著進小行星帶
       const mx = lerp(1500, -300, ease(clamp(u * 1.3))), R = 230;
-      g.fillStyle = BG; g.strokeStyle = FG; g.lineWidth = 2; g.beginPath(); g.arc(mx, 430, R, 0, Math.PI * 2); g.fill(); g.stroke();
-      g.strokeStyle = 'rgba(232,228,216,.35)'; g.beginPath(); g.ellipse(mx, 430 - R * .82, R * .45, R * .1, 0, 0, Math.PI * 2); g.stroke();
-      for (const [cx, cy, cr] of [[-.3, .1, .12], [.25, -.2, .08], [.1, .4, .1], [-.45, -.35, .06]]) { g.beginPath(); g.arc(mx + cx * R, 430 + cy * R, cr * R, 0, Math.PI * 2); g.stroke(); }
+      g.fillStyle = BG; g.strokeStyle = FG; g.lineWidth = 2; g.beginPath(); g.arc(mx, 650, R, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.strokeStyle = 'rgba(232,228,216,.35)'; g.beginPath(); g.ellipse(mx, 650 - R * .82, R * .45, R * .1, 0, 0, Math.PI * 2); g.stroke();
+      for (const [cx, cy, cr] of [[-.3, .1, .12], [.25, -.2, .08], [.1, .4, .1], [-.45, -.35, .06]]) { g.beginPath(); g.arc(mx + cx * R, 650 + cy * R, cr * R, 0, Math.PI * 2); g.stroke(); }
       g.lineWidth = 1.3;
       for (const r of rocks) { const x = ((r.x * 1.6 + 1.2 - u * 1.8 * r.z) % 1.6) * W - 100, y = r.y * H, s = r.s * r.z * 1.6; if (u < .3) continue; g.strokeStyle = `rgba(232,228,216,${.25 + .5 * r.z})`; g.beginPath(); for (let i = 0; i <= r.k; i++) { const a = i / r.k * Math.PI * 2 + r.r + t * .5, q = s * (.7 + .3 * Math.sin(i * 3.1 + r.r)); g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.stroke(); }
     } else if (n === 3) {   // 木星，四顆衛星；暗的那一邊外面，信天翁號飄過去
@@ -248,7 +214,7 @@ function makeFly(n) {   // 回傳 (t, u) => 畫一格；u 是這段的進度 0�
     shipMark(640, n === 6 ? 540 : 650, clamp(t / .4));
   };
 }
-const PLACE = { 2: 'MARS · ASTEROID BELT', 3: 'JUPITER', 4: 'SATURN · NEPTUNE', 5: 'BEHIND THE SUN', 6: 'FOCAL LINE · 550 AU' };
+const PLACE = { 2: 'MARS · ASTEROID BELT', 3: 'JUPITER', 4: 'AROUND THE SUN · OUTWARD', 5: 'BEHIND THE SUN', 6: 'FOCAL LINE · 550 AU' };
 // 第五章（聲音）：遊戲還沒合併，先用畫的。兩段雜訊對齊 → 浮出一串中繼站 → 琵琶練習（錯一個音、重來）→ 信天翁號的信標被轉送回來
 async function quickSnd(id, first, view) {   // 聲音題：作者三星解貼上、跑完，切到頻譜（或波形），按 ▶ output 播出來
   const so = await sol(id, 3), enc = `pack = [${[...so.blob[0]].join(', ')}]`;
@@ -257,10 +223,12 @@ async function quickSnd(id, first, view) {   // 聲音題：作者三星解貼�
   await G.D.runWait();
   GE(`$('sndO').click()`);
 }
-async function ch5() {
-  await card(5);
-  await quickSnd('5-2', true, 'spec'); await sleep(2600);   // 三台風扇：頻譜上幾條線
-  Score.stop(.5); await quickSnd('5-5', false, 'wave'); await sleep(6200);   // 琵琶：按錯一個音、停、從頭
+async function ch5() {   // 只放 5-5 琵琶（按錯一個音、從頭）。章節卡播的時候，遊戲已經在後面把它跑完，切過去就直接播
+  const so = await sol('5-5', 3), enc = `pack = [${[...so.blob[0]].join(', ')}]`;
+  const pre = (async () => { GE(`D.open('5-5')`); await G.D.waitReady(); GE(`slot().encoder = ${JSON.stringify(enc)}; D.setCode('decoder', ${JSON.stringify(so.decoder)}); document.querySelector('#sndView button[data-v="wave"]')?.click(); D.run()`); })();
+  await card(5); await pre;
+  await swap('squeeze', async () => { await sleep(100); while (GE('!!(job || pending)')) await sleep(50); show('game'); });   // 已經在跑的那次，等它跑完（不重跑）
+  Score.stop(.3); GE(`$('sndO').click()`); await sleep(5600);
   GE(`if (sndPlay) sndStop()`);
   await ch5scene(true);
 }
@@ -268,7 +236,11 @@ async function ch5scene(short) {   // short：前面已經放了真的關卡，�
   await swap('hard', () => { show('canvas'); clear(); });
   Score.stop(1); Score.whoosh(2.2);
   seed = 55; const N = 1100, A = Array.from({ length: N + 400 }, () => rnd() + rnd() - 1), D = 173;
-  const ST = [[260, 140], [560, 143], [860, 146], [1160, 149], [1460, 152], [1700, 155]];   // 中繼站：x 位置、站號
+  const ST = [[330, 700, 140], [620, 790, 143], [880, 560, 146], [1170, 630, 149], [1410, 400, 152], [1720, 290, 155]];   // 中繼站：x、y、站號。一路往右上（往外）彎過去，不排成一直線
+  const XN = [[520, 470], [760, 330], [1010, 860], [1330, 830], [1590, 600], [1180, 220], [1820, 560]];   // 旁邊還有別的站：網路，不只一條線
+  const SHIP = [130, 860], PATH = [SHIP, ...ST.map(([x, y]) => [x, y])];
+  const PL = [0]; for (let i = 1; i < PATH.length; i++) PL.push(PL[i - 1] + Math.hypot(PATH[i][0] - PATH[i - 1][0], PATH[i][1] - PATH[i - 1][1]));
+  const along = u => { const d = clamp(u) * PL[PL.length - 1]; let i = 1; while (i < PL.length - 1 && PL[i] < d) i++; const q = (d - PL[i - 1]) / (PL[i] - PL[i - 1]); return [lerp(PATH[i - 1][0], PATH[i][0], q), lerp(PATH[i - 1][1], PATH[i][1], q)]; };   // 0 = 船，1 = 最遠那站
   // 琵琶：音高、幾個八分音符；第六個音按錯（4），停一下，從頭再來
   const E8 = .15, mel = [[55, 3], [57, 1], [60, 1], [62, 1], [64, 1], [65, 1, 'x'], [0, 3], [55, 3], [57, 1], [60, 1], [62, 1], [64, 1], [67, 1], [69, 6]];
   const notes = []; { let tt = 0, take = 0; for (const [m, d, w] of mel) { if (m === 0) { tt += d * E8; take = 1; continue; } notes.push({ m, at: tt, d: d * E8, w, take }); tt += d * E8; } }
@@ -294,10 +266,16 @@ async function ch5scene(short) {   // short：前面已經放了真的關卡，�
     const a2 = clamp((t - 4.4) / .5) * clamp((P0 - .2 - t) / .4) + clamp((t - 14) / .5);
     if (a2 > 0) {
       g.globalAlpha = Math.min(1, a2);
-      g.strokeStyle = 'rgba(228,207,160,.35)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(120, 540); g.lineTo(1800, 540); g.stroke();
-      ST.forEach(([x, id], i) => { const on = clamp((t - 4.6 - i * .35) / .3); if (on <= 0) return; g.globalAlpha = Math.min(1, a2) * on; relayNode(x, 540, 16, t + i); g.fillStyle = DIM; g.fillText('ST ' + id, x - 34, 600); });
+      const all = [...ST.map(([x, y]) => [x, y]), ...XN];
+      g.strokeStyle = 'rgba(232,228,216,.13)'; g.lineWidth = 1; g.setLineDash([4, 6]); g.beginPath();
+      for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) { const d = Math.hypot(all[i][0] - all[j][0], all[i][1] - all[j][1]); if (d < 360) { g.moveTo(...all[i]); g.lineTo(...all[j]); } }
+      g.stroke(); g.setLineDash([]);
+      XN.forEach(([x, y], i) => { const on = clamp((t - 4.8 - i * .2) / .4); if (on <= 0) return; g.globalAlpha = Math.min(1, a2) * on * .45; relayNode(x, y, 11, t * .6 + i); });
       g.globalAlpha = Math.min(1, a2);
-      if (t > 6.2 && t < P0) { const h = (t - 6.2) / .4, i = Math.floor(h) % (ST.length - 1); if (Math.floor(h) !== lastHop) { lastHop = Math.floor(h); Score.tick(); } const q = h % 1, x = lerp(ST[i][0], ST[i + 1][0], q); g.fillStyle = GOLD; g.beginPath(); g.arc(x, 540 - Math.sin(q * Math.PI) * 50, 5, 0, Math.PI * 2); g.fill(); }
+      g.strokeStyle = 'rgba(228,207,160,.45)'; g.lineWidth = 1.6; g.beginPath(); ST.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke();
+      ST.forEach(([x, y, id], i) => { const on = clamp((t - 4.6 - i * .3) / .3); if (on <= 0) return; g.globalAlpha = Math.min(1, a2) * on; relayNode(x, y, 22, t + i); g.fillStyle = DIM; g.fillText('ST ' + id, x - 34, y + 58); });
+      g.globalAlpha = Math.min(1, a2);
+      if (t > 6.2 && t < P0) { const h = (t - 6.2) / .4, i = Math.floor(h) % (ST.length - 1); if (Math.floor(h) !== lastHop) { lastHop = Math.floor(h); Score.tick(); } const q = h % 1; g.fillStyle = GOLD; g.beginPath(); g.arc(lerp(ST[i][0], ST[i + 1][0], q), lerp(ST[i][1], ST[i + 1][1], q), 6, 0, Math.PI * 2); g.fill(); }
       g.globalAlpha = 1;
     }
     // 3. 琵琶：一個音一個點（橫軸時間、縱軸音高）；按錯的那個點空心、抖，退回去重彈
@@ -319,24 +297,21 @@ async function ch5scene(short) {   // short：前面已經放了真的關卡，�
     // 4. 最遠那站轉送回來一串脈衝：長、短，跟第一章的雜訊、信天翁號最後的信號同一個節奏
     if (t > 14) {
       const tb = t - 14.3;
-      for (let k = 0; k < 4; k++) { const at = k * .8, at2 = at + .3; for (const [s0, len] of [[at, .22], [at2, .07]]) { const u = (tb - s0) / 1.6; if (u < 0 || u > 1) continue; const key = k * 2 + (s0 === at ? 0 : 1); if (!heard.has(key)) { heard.add(key); Score.bell(s0 === at ? 81 : 88, .05); } const x = lerp(1700, 120, u); g.strokeStyle = GOLD; g.lineWidth = 3; g.beginPath(); g.moveTo(x, 540); g.lineTo(x + len * 400, 540); g.stroke(); } }
-      shipMark(110, 540, clamp((t - 14) / .5));
+      for (let k = 0; k < 4; k++) { const at = k * .8, at2 = at + .3; for (const [s0, len] of [[at, .22], [at2, .07]]) { const u = (tb - s0) / 1.6; if (u < 0 || u > 1) continue; const key = k * 2 + (s0 === at ? 0 : 1); if (!heard.has(key)) { heard.add(key); Score.bell(s0 === at ? 81 : 88, .05); } const L = len * 400 / PL[PL.length - 1]; g.strokeStyle = GOLD; g.lineWidth = 3; g.beginPath(); for (let v = 0; v <= 8; v++) { const [px, py] = along(1 - u + L * v / 8); v ? g.lineTo(px, py) : g.moveTo(px, py); } g.stroke(); } }   // 沿著中繼鏈從最遠那站一路傳回船
+      shipMark(SHIP[0], SHIP[1], clamp((t - 14) / .5));
       if (t > 16.3 && !heard.has('cap')) { heard.add('cap'); cap('有人聽見了。'); }
     }
   });
   cap('');
 }
 // 第三、四章之間：從木星掉回去，貼著太陽擦過，在最近點點火（Oberth），甩出去。遊戲裡沒有演，只在片裡
-async function oberth() {
-  await swap('dip', () => { show('canvas'); clear(); });
-  Score.ensure('play');
-  const SX = 760, SY = 540, SR = 95, rp = SR * 1.4, e1 = 1.15, e2 = 2.3;   // 進來和出去是兩條雙曲線，最近點相切接在一起；點火後 e 變大（出去的那條更直）
+function makeSun() {   // 第四章的鏡頭：從木星掉回太陽，貼著太陽點火，甩出去往海王星外面
+  const SX = 1220, SY = 560, SR = 95, rp = SR * 1.4, e1 = 1.15, e2 = 2.3;   // 進來和出去是兩條雙曲線，最近點相切接在一起；點火後 e 變大（出去的那條更直）
   const rOf = f => rp * (f < 0 ? (1 + e1) / (1 + e1 * Math.cos(f)) : (1 + e2) / (1 + e2 * Math.cos(f)));
   const pts = []; { let f = -Math.acos((((1 + e1) / 7) - 1) / e1), tt = 0; while (rOf(f) < 7 * rp || f < 0) { const r = rOf(f); pts.push([tt, f, SX + r * Math.cos(f + Math.PI), SY + r * Math.sin(f + Math.PI), r]); f += .002; tt += .002 * r * r * (f < 0 ? .45 : 1); } }   // 進來那段快轉一點，不然大半時間都在遠處慢慢掉   // 面積速度固定（克卜勒第二定律）
-  const T1 = pts[pts.length - 1][0], t0 = .3, TD = 4;
+  const T1 = pts[pts.length - 1][0], t0 = .2, TD = 4.6;
   let ix = 0, burned = false, lastTick = 0, lastV = '';
-  await anim(t0 + TD + .9, t => {
-    clear();
+  return t => {
     // 太陽：金色的圓、光暈、一圈抖動的日冕
     const gl = g.createRadialGradient(SX, SY, SR * .8, SX, SY, SR * 4); gl.addColorStop(0, 'rgba(228,207,160,.35)'); gl.addColorStop(1, 'rgba(228,207,160,0)'); g.fillStyle = gl; g.fillRect(0, 0, W, H);
     g.strokeStyle = 'rgba(228,207,160,.28)'; g.lineWidth = 1.5;
@@ -357,13 +332,13 @@ async function oberth() {
     }
     g.fillStyle = FG; g.beginPath(); g.arc(x, y, 6, 0, Math.PI * 2); g.fill();
     { const sa = Math.atan2(SY - y, SX - x), heat = clamp(2.2 - r / rp); g.strokeStyle = `rgba(255,236,190,${.5 + .5 * heat})`; g.lineWidth = 3 + 3 * heat; g.beginPath(); g.arc(x, y, 13, sa - 1, sa + 1); g.stroke(); }   // 朝太陽那面的隔熱盾，越近越亮
-    if (f > -.3) { g.globalAlpha = clamp((f + .3) / .2) * clamp((1.2 - f) / .3); g.font = `28px ${MONO}`; g.fillStyle = GOLD; g.fillText('PERIHELION BURN', 1320, 850); g.globalAlpha = 1; }
+    if (f > -.3) { g.globalAlpha = clamp((f + .3) / .2) * clamp((1.2 - f) / .3); g.font = `40px ${MONO}`; g.fillStyle = GOLD; g.fillText('PERIHELION BURN', 1440, 860); g.globalAlpha = 1; }
     // 速度：掉進去越來越快；點火後出去，遠了還剩 110 km/s
     const q = clamp((rp / r - 1 / 7) / (6 / 7)), v = Math.round(f < 0 ? 18 + 100 * q : 110 + 55 * q), vs = v + ' km/s';   // 進來 18 → 最近點 118；點火後 165，甩出去剩 110
     if (vs !== lastV && t - lastTick > .05) { lastTick = t; Score.tick(); } lastV = vs;
-    g.font = `46px ${MONO}`; g.textBaseline = 'alphabetic'; g.fillStyle = DIM; g.fillText('speed', 1320, 920);
-    g.textAlign = 'right'; g.fillStyle = f > 0 ? GOLD : FG; g.fillText(vs, 1780, 920); g.textAlign = 'left';
-  });
+    g.font = `46px ${MONO}`; g.textBaseline = 'alphabetic'; g.fillStyle = DIM; g.fillText('speed', 1440, 920);
+    g.textAlign = 'right'; g.fillStyle = f > 0 ? GOLD : FG; g.fillText(vs, 1830, 920); g.textAlign = 'left';
+  };
 }
 // 鏡頭：劇情題跑起來後推進到中間的動畫，把編輯器、側欄裁掉
 function camTo(sel, ms = 700, fx = .5) {   // fx：鏡頭對準框裡橫向的哪裡（0 左、1 右）
@@ -911,14 +886,14 @@ async function loadGame(status) {
   GE(`go('title')`);
 }
 // 標註：在遊戲畫面上框出一塊，配一行字（iframe 和舞台同樣是 1920×1080，座標直接對得上）
-function note(sel, text, { pad = 6 } = {}) {   // 字放在畫面正中間那一條，靠近框（框下面放得下就放下面，否則上面，再不行就正中央）
+function note(sel, text, { pad = 6, y = null } = {}) {   // 字放在畫面正中間那一條，靠近框（框下面放得下就放下面，否則上面，再不行就正中央）
   const els = [].concat(sel).map(q => G.document.querySelector(q)).filter(Boolean);
   const rs = els.map(e => e.getBoundingClientRect());
   const l = Math.min(...rs.map(r => r.left)) - pad, t = Math.min(...rs.map(r => r.top)) - pad, r = Math.max(...rs.map(r => r.right)) + pad, b = Math.max(...rs.map(r => r.bottom)) + pad;
   const d = document.createElement('div'); d.className = 'note';
   Object.assign(d.style, { left: l + 'px', top: t + 'px', width: r - l + 'px', height: b - t + 'px' });
   const sp = document.createElement('div'); sp.className = 'note-l'; sp.textContent = text;
-  sp.style.top = (b - t > 620 ? 500 : b + 110 < 1040 ? b + 28 : t - 110 > 40 ? t - 110 : 500) + 'px';
+  sp.style.top = (y ?? (b - t > 620 ? 500 : b + 110 < 1040 ? b + 28 : t - 110 > 40 ? t - 110 : 500)) + 'px';
   stage.insertBefore(d, $('cap')); stage.insertBefore(sp, $('cap')); requestAnimationFrame(() => { d.style.opacity = 1; sp.style.opacity = 1; });
   return () => { d.style.opacity = 0; sp.style.opacity = 0; setTimeout(() => { d.remove(); sp.remove(); }, 400); };
 }
@@ -951,7 +926,7 @@ async function quickplay() {
     GE(`quickMode = false; godMode = true; { const [c, L] = D.find('1-7'); quickMode = true; openChapter(c); const E = quickOf(L); save.levels[E.id] = undefined; openLevel(E); }`);
     await G.D.waitReady(); show('game');
   });
-  let off = note(['#easyCode'], '快速體驗：程式大多寫好了', { pad: 8 }); await sleep(1800); off();
+  let off = note(['#easyCode'], '快速體驗：程式大多寫好了', { pad: 8, y: 880 }); await sleep(1800); off();
   off = note(['#easyCode textarea'], '只要補上框裡的核心演算法', { pad: 8 }); await sleep(900);
   const box = G.document.querySelector('#easyCode textarea'); box.focus();
   for (const ch of ans) { if (stopped) throw new Stop(); box.value += ch; box.dispatchEvent(new G.Event('input')); if (ch !== ' ') key(); await sleep(ch === '\n' ? 90 : 38); }
@@ -1017,10 +992,9 @@ const SEGS = [
   { n: '第三章 3-7', f: mech37, d: 23.5 },
   { n: '3-4 3-9 3-14', f: ch3, d: 5 },
   { n: '3-19', f: () => storyLevel('3-19'), d: 9 },
-  { n: '太陽', f: oberth, d: 6.2 },
-  { n: '第四章', f: ch4, d: 15 },
+  { n: '第四章', f: ch4, d: 16.6 },
   { n: '4-10', f: () => storyLevel('4-10'), d: 8.5 },
-  { n: '第五章', f: ch5, d: 30 },
+  { n: '第五章', f: ch5, d: 21 },
   { n: '第六章', f: ch6, d: 8.5 },
   { n: '6-5', f: () => storyLevel('6-5'), d: 10.5 },
   { n: '片尾', kind: 'canvas', f: ending, d: 12 },
