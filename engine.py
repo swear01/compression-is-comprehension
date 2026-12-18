@@ -275,9 +275,9 @@ class _Instrument(ast.NodeTransformer):
         return ast.copy_location(parts[0] if len(parts) == 1 else ast.BoolOp(ast.And(), parts), n)
     temps = 0
 
-    def visit_UnaryOp(self, n):   # -x、~x：大整數照 bits 計價（-1 這種常數留給 Python 直接算好）
+    def visit_UnaryOp(self, n):   # -x、~x：大整數照 bits 計價（-1 這種整數常數留給 Python 直接算好；-"a" 照樣交給 _un，出正常的 TypeError）
         self.generic_visit(n)
-        if isinstance(n.op, ast.Not) or isinstance(n.operand, ast.Constant): return n
+        if isinstance(n.op, ast.Not) or isinstance(n.operand, ast.Constant) and type(n.operand.value) is int: return n
         return ast.copy_location(ast.Call(ast.Name('_un', ast.Load()), [n.operand, ast.Constant(type(n.op).__name__)], []), n)
 
 
