@@ -14,9 +14,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden}
 #ui{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;color:#a4a096;font:22px/1.6 ui-monospace,Menlo,"PingFang TC",monospace}
 #ui[hidden]{display:none}
 .note{position:absolute;border:3px solid #e4cfa0;border-radius:6px;box-shadow:0 0 0 4000px rgba(11,11,10,.45);opacity:0;transition:opacity .3s;pointer-events:none}
-.note span{position:absolute;left:-3px;bottom:100%;margin-bottom:10px;white-space:nowrap;background:#e4cfa0;color:#0b0b0a;font:500 32px/1.35 "PingFang TC","Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei",sans-serif;padding:4px 16px;border-radius:4px;letter-spacing:.06em}
-.note.end span{left:auto;right:-3px}
-.note.below span{bottom:auto;top:100%;margin:10px 0 0}
+.note-l{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;background:#e4cfa0;color:#0b0b0a;font:500 44px/1.35 "PingFang TC","Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei",sans-serif;padding:8px 28px;border-radius:6px;letter-spacing:.06em;box-shadow:0 6px 30px rgba(0,0,0,.6);opacity:0;transition:opacity .3s;pointer-events:none}
 #ui button{font:inherit;color:#f0eee6;background:none;border:1px solid #39372e;padding:14px 40px;cursor:pointer;letter-spacing:.15em}
 #ui button:disabled{color:#39372e}
 #ui button:not(:disabled):hover{border-color:#e4cfa0;color:#e4cfa0}
@@ -913,15 +911,16 @@ async function loadGame(status) {
   GE(`go('title')`);
 }
 // 標註：在遊戲畫面上框出一塊，配一行字（iframe 和舞台同樣是 1920×1080，座標直接對得上）
-function note(sel, text, { pad = 6, below = false } = {}) {
+function note(sel, text, { pad = 6 } = {}) {   // 字放在畫面正中間那一條，靠近框（框下面放得下就放下面，否則上面，再不行就正中央）
   const els = [].concat(sel).map(q => G.document.querySelector(q)).filter(Boolean);
   const rs = els.map(e => e.getBoundingClientRect());
   const l = Math.min(...rs.map(r => r.left)) - pad, t = Math.min(...rs.map(r => r.top)) - pad, r = Math.max(...rs.map(r => r.right)) + pad, b = Math.max(...rs.map(r => r.bottom)) + pad;
-  const d = document.createElement('div'); d.className = 'note' + (below ? ' below' : '') + (r > 1300 ? ' end' : '');
+  const d = document.createElement('div'); d.className = 'note';
   Object.assign(d.style, { left: l + 'px', top: t + 'px', width: r - l + 'px', height: b - t + 'px' });
-  const sp = document.createElement('span'); sp.textContent = text; d.append(sp);
-  stage.insertBefore(d, $('cap')); requestAnimationFrame(() => d.style.opacity = 1);
-  return () => { d.style.opacity = 0; setTimeout(() => d.remove(), 400); };
+  const sp = document.createElement('div'); sp.className = 'note-l'; sp.textContent = text;
+  sp.style.top = (b - t > 620 ? 500 : b + 110 < 1040 ? b + 28 : t - 110 > 40 ? t - 110 : 500) + 'px';
+  stage.insertBefore(d, $('cap')); stage.insertBefore(sp, $('cap')); requestAnimationFrame(() => { d.style.opacity = 1; sp.style.opacity = 1; });
+  return () => { d.style.opacity = 0; sp.style.opacity = 0; setTimeout(() => { d.remove(); sp.remove(); }, 400); };
 }
 const key = () => { if (stopped) throw new Stop(); Score.tick(); };   // 打字時每一鍵一聲；按了 Esc 就停
 const sol = async (id, n) => (await fetch(`../stars/${id}/${n}.json`)).json();
@@ -935,29 +934,29 @@ async function mechanic() {
     GE(`slot().pack = ''; slot().encoder = ${JSON.stringify(encOf(s1))}; D.setCode('decoder', '')`); show('game');
   }, { x: 1657, y: 327 });   // 上一段最後那顆往外飛的小金點（軌跡算出來最後停在這），就是這一題的資料
   Score.ensure('play');
-  let off = note(['#game .left'], '要傳回地球的資料', { below: true }); await sleep(1700); off();
-  off = note(['#game .mid'], '寫一個程式，把它印出來', { below: true });
+  let off = note(['#game .left'], '要傳回地球的資料', {}); await sleep(1700); off();
+  off = note(['#game .mid'], '寫一個程式，把它印出來', {});
   await G.D.type(s1.decoder, 60, key); off(); await sleep(150);
   await G.D.runWait(); await sleep(300);
-  off = note(['#game .right'], '程式＋pack 越小，星越多', { below: true }); await sleep(2200); off();
+  off = note(['#game .right'], '程式＋pack 越小，星越多', {}); await sleep(2200); off();
   GE(`slot().encoder = ${JSON.stringify(encOf(s3))}`);
   await G.D.type(s3.decoder, 40, key); await sleep(250);
   await G.D.runWait();
-  off = note(['#total', '#stars'], '更短的程式，三顆星', { pad: 10, below: true }); await sleep(1900); off();
+  off = note(['#total', '#stars'], '更短的程式，三顆星', { pad: 10 }); await sleep(1900); off();
 }
 // 快速體驗：程式大半寫好，玩家只補核心那幾行（1-7 的快速版：紀錄裡的 id 是 xorshift32 產生的，補上那三行）
 async function quickplay() {
-  const ans = 'x ^= x << 13 & 4294967295\nx ^= x >> 17\nx ^= x << 5 & 4294967295\n';
-  await swap('hard', async () => {
+  const ans = 'x ^= x << 13 & 4294967295\nx ^= x >> 17\nx ^= x << 5 & 4294967295';
+  await swap('squeeze', async () => {
     GE(`quickMode = false; godMode = true; { const [c, L] = D.find('1-7'); quickMode = true; openChapter(c); const E = quickOf(L); save.levels[E.id] = undefined; openLevel(E); }`);
     await G.D.waitReady(); show('game');
   });
-  let off = note(['#easyCode'], '快速體驗：程式大多寫好了', { pad: 8, below: true }); await sleep(1800); off();
-  off = note(['#easyCode textarea'], '只要補上框裡的核心演算法', { pad: 8, below: true }); await sleep(900);
+  let off = note(['#easyCode'], '快速體驗：程式大多寫好了', { pad: 8 }); await sleep(1800); off();
+  off = note(['#easyCode textarea'], '只要補上框裡的核心演算法', { pad: 8 }); await sleep(900);
   const box = G.document.querySelector('#easyCode textarea'); box.focus();
   for (const ch of ans) { if (stopped) throw new Stop(); box.value += ch; box.dispatchEvent(new G.Event('input')); if (ch !== ' ') key(); await sleep(ch === '\n' ? 90 : 38); }
   off(); await sleep(1100); await G.D.runWait();
-  off = note(['#msg'], '輸出和資料一模一樣就過關', { pad: 10, below: true }); await sleep(2200); off();
+  off = note(['#msg'], '輸出和資料一模一樣就過關', { pad: 10 }); await sleep(2200); off();
 }
 async function mech37() {
   await card(3);
@@ -967,12 +966,12 @@ async function mech37() {
   const enc = s => `pack = [${[...s.blob[0]].join(', ')}]`;
   await cut(async () => { GE(`D.open('3-7'); D.raw()`); await G.D.waitReady(); GE('D.run()'); show('game'); });   // 展開時結果已經在跑
   await sleep(1400);
-  off = note(['#total'], '直接存原圖', { pad: 10, below: true }); await sleep(1300); off();
+  off = note(['#total'], '直接存原圖', { pad: 10 }); await sleep(1300); off();
   GE(`slot().encoder = ${JSON.stringify(enc(r1))}`);
   await G.D.type(r1.decoder, 70, key); await sleep(150); await G.D.runWait(); await sleep(1500);
   GE(`slot().encoder = ${JSON.stringify(enc(r3))}`);
   await G.D.type(r3.decoder, 110, key); await sleep(150); await G.D.runWait();
-  off = note(['#total', '#stars'], '預測下一個像素，只存猜錯的部分', { pad: 10, below: true }); await sleep(2300); off();
+  off = note(['#total', '#stars'], '預測下一個像素，只存猜錯的部分', { pad: 10 }); await sleep(2300); off();
 }
 // 3. 各章：章節卡 → 一兩題快剪（踩拍硬切）
 async function quickText(id, first) {   // 文字題：作者三星解直接貼上、跑
@@ -1036,7 +1035,7 @@ async function enter(i, cold) {   // 進到第 i 段之前：開場三段一鏡�
   if (x.f === ch3) Score.ensure('play');
 }
 function reset() {   // 中途跳段：把上一段留下的東西收乾淨
-  gen++; camTo(null, 0); Score.stop(.2); cap(''); document.querySelectorAll('.note').forEach(n => n.remove());
+  gen++; camTo(null, 0); Score.stop(.2); cap(''); document.querySelectorAll('.note, .note-l').forEach(n => n.remove());
   try { GE('D.warp(1); playFrames(false); if (sndPlay) sndStop(); document.querySelectorAll("dialog[open]").forEach(d => d.close())'); } catch {}
 }
 async function film(from = 0) {
