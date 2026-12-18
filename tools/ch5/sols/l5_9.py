@@ -1,7 +1,7 @@
 # 5-9 歌聲（挑戰）：人聲加撥弦低音。
 # 一星（前面學過的）：每個音照存頻率、拍數，和每個泛音的大小（7 bits）；低音照 5-5 存樂器和每一下的頻率。
 # 二星：泛音的大小不存，改存五個母音的三個共振峰，decoder 自己算每個泛音落在共振峰的哪裡（要開根號：自己寫牛頓法）；每個音只存頻率、拍數、母音。
-# 三星：音高存成比 A3 高幾個半音，拍數只有 1、2、4 三種，低音也存半音；共振峰用 10 Hz 當單位。
+# 三星：音高存成比 D3 高幾個半音，拍數只有 1、2、4 三種，低音也存半音；共振峰用 10 Hz 當單位。
 import sys, os, math
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'ch3'))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -142,22 +142,22 @@ for v in range(5):
 snd = []
 t = [0]
 for j in range(read(5)):
-    f = semi(922747, read(4))
+    f = semi(615860, read(4))
     L = (1 << read(2)) * 3200
     amp = amps(f * 8000 >> 25, fms[read(3)])
     snd += [0] * L
     sing(f, L, amp)
 t[0] = 0
 for j in range(read(5)):
-    pluck(semi(366193, read(3)), 6400)
+    pluck(semi(307930, read(3)), 6400)
 """
     B3 = Bits(); pack_bass_inst(B3)
     for v in VOW:
         for F in gen.VOWEL[v]: B3.w(F // 10, 9)
     B3.w(len(gen.LULLABY), 5)
-    for m, d, v in gen.LULLABY: B3.w(m - 57, 4); B3.w({1: 0, 2: 1, 4: 2}[d], 2); B3.w(VOW.index(v), 3)
+    for m, d, v in gen.LULLABY: B3.w(m - 50, 4); B3.w({1: 0, 2: 1, 4: 2}[d], 2); B3.w(VOW.index(v), 3)
     B3.w(len(gen.LBASS), 5)
-    for m in gen.LBASS: B3.w(m - 41, 3)
+    for m in gen.LBASS: B3.w(m - 38, 3)
     return [(d1, [B1.b], 'every harmonic of every note stored, like the earlier levels'),
             (D2, [B2.b], 'five vowels as three formants each; the decoder works out every harmonic'),
-            (D3, [B3.b], 'notes as semitones above A3 (bass above F2), three lengths, formants in 10 Hz steps')]
+            (D3, [B3.b], 'notes as semitones above D3 (bass above D2), three lengths, formants in 10 Hz steps')]
