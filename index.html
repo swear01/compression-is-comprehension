@@ -178,6 +178,8 @@ textarea[readonly] { color:var(--dim); }
 #game.sound .sq .mark { top:0 !important; height:100% !important; width:1px !important; min-width:1px; border:none; background:var(--gold); outline:none; }
 #game.sound .sq .head { position:absolute; top:0; bottom:0; width:1px; background:var(--fg); pointer-events:none; }
 #frameNav .play { min-width:calc(64 * var(--u)); text-align:left; }
+#sndView { margin-left:auto; }
+#sndView button { color:var(--dim); }
 #toc { overflow:auto; border-right:1px solid var(--line); padding:calc(8 * var(--u)) 0; display:flex; flex-direction:column; }
 #toc button { text-align:left; letter-spacing:0; color:var(--dim); padding:calc(7 * var(--u)) calc(14 * var(--u)); }
 #toc button[aria-current=true] { color:var(--fg); }
@@ -310,7 +312,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
     <div id="caseNav" hidden></div>
     <pre id="target" class="dim"></pre>
     <div id="imgView" hidden>
-      <div id="frameNav" hidden><button id="framePlay" aria-label="play">▶</button><button id="framePrev" aria-label="previous">‹</button><span id="frameLabel"></span><button id="frameNext" aria-label="next">›</button><button id="sndT" class="play" hidden>▶ target</button><button id="sndO" class="play" hidden>▶ output</button></div>
+      <div id="frameNav" hidden><button id="framePlay" aria-label="play">▶</button><button id="framePrev" aria-label="previous">‹</button><span id="frameLabel"></span><button id="frameNext" aria-label="next">›</button><button id="sndT" class="play" hidden>▶ target</button><button id="sndO" class="play" hidden>▶ output</button><span id="sndView" class="imgPick sndPick" hidden><button data-v="wave" aria-pressed="true">wave</button><button data-v="spec" aria-pressed="false">spectrum</button></span></div>
       <div class="imgcell"><span class="label">target</span><div class="imgbox"><div class="sq"><canvas id="imgT"></canvas><i class="mark" hidden></i><i class="head" hidden></i></div></div></div>
       <div class="imgcell"><span class="label imgPick"><button data-img="O" aria-pressed="true">output</button><button data-img="D" aria-pressed="false">difference</button></span><div class="imgbox"><div class="sq"><canvas id="imgO"></canvas><canvas id="imgD" hidden></canvas><i class="mark" hidden></i><i class="head" hidden></i></div></div></div>
       <div id="imgInfo"></div>
@@ -336,7 +338,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
   <section class="right">
     <h2>size</h2>
     <div class="total" id="total">—</div>
-    <dl><dt>decoder</dt><dd id="sprog">—</dd><dt class="lib" hidden>library</dt><dd class="lib" id="slib" hidden></dd><dt>pack</dt><dd id="spack">—</dd><dt class="img" hidden>psnr</dt><dd class="img" id="spsnr" hidden>—</dd><dt class="img" hidden>maxerr</dt><dd class="img" id="smaxerr" hidden>—</dd></dl>
+    <dl><dt>decoder</dt><dd id="sprog">—</dd><dt class="lib" hidden>library</dt><dd class="lib" id="slib" hidden></dd><dt>pack</dt><dd id="spack">—</dd><dt class="img pic" hidden>psnr</dt><dd class="img pic" id="spsnr" hidden>—</dd><dt class="img snd" hidden>lsd</dt><dd class="img snd" id="slsd" hidden>—</dd><dt class="img" hidden>maxerr</dt><dd class="img" id="smaxerr" hidden>—</dd></dl>
     <h2>targets</h2>
     <dl id="stars"></dl>
     <h2>steps</h2>
@@ -886,7 +888,7 @@ const imgValues = () => lv.image.w * lv.image.h * IMG_SPP[lv.image.fmt];   // �
 const nFrames = () => lv?.image?.frames ?? 1;   // 影片題（第四章）：所有幀攤平接起來，一幀接一幀
 const rawBits = () => lv.image ? 8 * imgValues() * nFrames() * (isMulti() ? lv.cases.length : 1) : (isMulti() ? lv.cases.reduce((s, d) => s + d.length, 0) : lv.data.length) * symBits();
 const encLimit = () => Math.max(lv.elimit ?? STEP_LIMIT * 4, lv.limit ?? STEP_LIMIT);   // encoder 的上限跟著每一題走，不低於 decoder 的
-const tolText = () => { const t = lv.tol; return !t ? 'lossless' : typeof t === 'string' ? t.replace('maxerr:', 'maxerr ≤ ').replace('psnr:', 'psnr ≥ ') : `psnr ≥ ${t}`; };
+const tolText = () => { const t = lv.tol; return !t ? 'lossless' : typeof t === 'string' ? t.replace('maxerr:', 'maxerr ≤ ').replace('psnr:', 'psnr ≥ ').replace(/^lsd:(.*)$/, 'lsd ≤ $1 dB') : `psnr ≥ ${t}`; };
 const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const inflate = async s => new Uint8Array(await new Response(new Blob([b64bytes(s)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());   // 題目檔裡的像素是 base64(zlib)
 // 第三、四章的圖片和影片不存在 levels.js 裡：瀏覽器的 Python 跑 tools/levelgen.py（產生器 ch3/gen.py、ch4/gen.py）即時算，
@@ -967,7 +969,7 @@ function openLevel(L) {
   document.querySelector('[data-ltab=symbols]').textContent = L.id === '4-9' ? 'format + infer' : L.image ? 'format' : 'symbols';
   $('frameNav').hidden = !(L.image?.frames > 1 || L.image?.sound);
   for (const id of ['framePlay', 'framePrev', 'frameNext', 'frameLabel']) $(id).hidden = !!L.image?.sound;
-  for (const id of ['sndT', 'sndO']) $(id).hidden = !L.image?.sound;   // 換題時馬上換掉上一題的播放列和畫面，不等像素載完
+  for (const id of ['sndT', 'sndO', 'sndView']) $(id).hidden = !L.image?.sound;   // 換題時馬上換掉上一題的播放列和畫面，不等像素載完
   ['imgT', 'imgO', 'imgD'].forEach(id => { const c = $(id); c.getContext('2d')?.clearRect(0, 0, c.width, c.height); });
   if (L.image) loadPixels(L).then(() => { if (lv === L) drawImages(); }, e => { $('msg').className = 'bad'; $('msg').textContent = String(e.message ?? e); });
   drawSlot(L);
@@ -1296,15 +1298,64 @@ function drawWave(id, get, color, diff) {   // get(c, i)：聲道 c 第 i 個取
     }
   }
 }
+// 頻譜圖：和判定（engine.py 的 lsd）一樣，每 512 個取樣一段、每次往後 256，乘 Hann 窗；橫軸時間、縱軸 0–4,000 Hz，顏色是 dB
+const SPEC_N = 512, SPEC_HOP = 256, HANN = Float64Array.from({ length:SPEC_N }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / SPEC_N));
+let waveMode = 'wave';
+function specOf(buf, off, n) {   // 回傳一段一個 Float64Array（129 格，dB）；同一份 buffer 只算一次
+  const key = off; buf.spec ??= {}; if (buf.spec[key]) return buf.spec[key];
+  const out = [];
+  for (let s0 = 0; s0 <= Math.max(0, n - SPEC_N); s0 += SPEC_HOP) {
+    const re = new Float64Array(SPEC_N), im = new Float64Array(SPEC_N);
+    for (let i = 0; i < SPEC_N; i++) re[i] = s0 + i < n ? (buf[off + s0 + i] - 128) * HANN[i] : 0;
+    for (let i = 1, j = 0; i < SPEC_N; i++) { let b = SPEC_N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; } }
+    for (let m = 2; m <= SPEC_N; m <<= 1) for (let k = 0; k < m / 2; k++) { const a = -2 * Math.PI * k / m, wr = Math.cos(a), wi = Math.sin(a);
+      for (let x = k; x < SPEC_N; x += m) { const t = x + m / 2, xr = re[t] * wr - im[t] * wi, xi = re[t] * wi + im[t] * wr; re[t] = re[x] - xr; im[t] = im[x] - xi; re[x] += xr; im[x] += xi; } }
+    const db = new Float64Array(SPEC_N / 2 + 1); for (let k = 0; k <= SPEC_N / 2; k++) db[k] = 10 * Math.log10(re[k] * re[k] + im[k] * im[k] + 1e-9); out.push(db);
+  }
+  return buf.spec[key] = out;
+}
+const SPEC_COL = t => { t = Math.max(0, Math.min(1, t)); return [Math.round(20 + 225 * t ** 1.2), Math.round(19 + 200 * t ** 1.6), Math.round(15 + 160 * t ** 2.6)]; };   // 暗底 → 金 → 米白
+function drawSpec(id, frames, ref, diff) {   // ref：目標的頻譜，用它最大聲的那格當 0 dB，往下 60 dB 是黑
+  const spec = lv.image, C = spec.h, cv = $(id), W = WAVE_W, H = WAVE_H, CH = Math.floor(H / C), K = SPEC_N / 2 + 1;
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  cv.parentNode.style.setProperty('--ar', `${W} / ${H}`);
+  const g = cv.getContext('2d'), im = g.createImageData(W, H), d = im.data, [a, b] = waveView();
+  for (let c = 0; c < C; c++) {
+    const R = ref[c], top = Math.max(...R.map(f => Math.max(...f))), F = frames?.[c];
+    for (let x = 0; x < W; x++) {
+      const fi = Math.min(R.length - 1, Math.max(0, Math.floor((a + (x + .5) / W * (b - a) - SPEC_N / 2) / SPEC_HOP + .5)));
+      for (let y = 0; y < CH; y++) {
+        const k = Math.min(K - 1, Math.floor((CH - 1 - y) / CH * K)), o = 4 * ((c * CH + y) * W + x);
+        let col = [20, 19, 15];
+        if (diff) { if (F) { const fl = top - 40, e = Math.abs(Math.max(F[fi][k], fl) - Math.max(R[fi][k], fl)); col = HEAT(Math.min(255, e * 8)); } }
+        else if (F) col = SPEC_COL((F[fi][k] - top + 60) / 60);
+        d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+      }
+    }
+  }
+  g.putImageData(im, 0, 0);
+}
 function drawWaves() {
   const spec = lv.image, n = spec.w, tgt = lv.px[caseIx], out = outBytes(caseIx), fg = css('--fg') || '#e8dcc0', gold = css('--gold') || '#d4a84b';
+  if (waveMode === 'spec') {
+    const st = [...Array(spec.h).keys()].map(c => specOf(tgt, c * n, n)), so = out ? [...Array(spec.h).keys()].map(c => specOf(out, c * n, n)) : null;
+    drawSpec('imgT', st, st); drawSpec('imgO', so, st); drawSpec('imgD', so, st, true); showSample(null); return;
+  }
   drawWave('imgT', (c, i) => tgt[c * n + i], fg);
   drawWave('imgO', (c, i) => out ? out[c * n + i] : null, gold);
   drawWave('imgD', (c, i) => out ? Math.abs(out[c * n + i] - tgt[c * n + i]) : null, '#e0603a', true);
   showSample(null);
 }
-function showSample(i) {   // 一行：第幾個取樣、幾秒、target → output（不同時標紅）。固定高度，不會推動上面的波形
+function showSample(i, fy) {   // 一行：第幾個取樣、幾秒、target → output（不同時標紅）；頻譜圖時是幾 Hz、幾 dB。固定高度，不會推動上面的波形
   const spec = lv.image, info = $('imgInfo'), tgt = lv.px?.[caseIx], out = outBytes(caseIx), [a, b] = wave ?? [0, spec.w];
+  if (i != null && waveMode === 'spec' && tgt && fy != null) {
+    const c = Math.min(spec.h - 1, Math.floor(fy * spec.h)), k = Math.min(SPEC_N / 2, Math.floor((1 - (fy * spec.h - c)) * (SPEC_N / 2 + 1)));
+    const fi = Math.max(0, Math.floor((i - SPEC_N / 2) / SPEC_HOP + .5)), T = specOf(tgt, c * spec.w, spec.w), O = out ? specOf(out, c * spec.w, spec.w) : null, top = Math.max(...T.map(f => Math.max(...f)));
+    const v = F => F ? String(Math.round(F[Math.min(fi, F.length - 1)][k] - top)).padStart(4) : '   —';
+    document.querySelectorAll('#imgView .mark').forEach(m => { m.hidden = false; m.style.left = `${100 * (i + .5 - a) / (b - a)}%`; });
+    info.innerHTML = `${(i / SND_RATE).toFixed(3)} s  ${String(Math.round(k * SND_RATE / SPEC_N)).padStart(4)} Hz  <b>${v(T)}</b> → <b>${v(O)}</b> dB`;
+    return;
+  }
   document.querySelectorAll('#imgView .mark').forEach(m => { m.hidden = i == null; if (i != null) m.style.left = `${100 * (i + .5 - a) / (b - a)}%`; });
   if (i == null || !tgt) { info.textContent = b - a < spec.w ? `${fmt(Math.floor(a))} – ${fmt(Math.ceil(b))}` : ''; return; }
   const vals = buf => buf ? [...Array(spec.h).keys()].map(c => String(buf[c * spec.w + i]).padStart(3)).join(' ') : '—';
@@ -1314,8 +1365,11 @@ function showSample(i) {   // 一行：第幾個取樣、幾秒、target → out
 function waveMove(e, r) {
   const [a, b] = waveView(), x = (e.clientX - r.left) / r.width;
   if (drag) { const d = (drag.x - x) * (drag.b - drag.a); wave = [drag.a + d, drag.b + d]; if (wave[0] < 0) wave = [0, drag.b - drag.a]; if (wave[1] > lv.image.w) wave = [lv.image.w - (drag.b - drag.a), lv.image.w]; drawWaves(); return; }
-  showSample(Math.max(0, Math.min(lv.image.w - 1, Math.floor(a + x * (b - a)))));
+  showSample(Math.max(0, Math.min(lv.image.w - 1, Math.floor(a + x * (b - a)))), (e.clientY - r.top) / r.height);
 }
+document.querySelectorAll('#sndView button').forEach(bt => bt.onclick = () => {
+  waveMode = bt.dataset.v; document.querySelectorAll('#sndView button').forEach(x => x.setAttribute('aria-pressed', x === bt)); if (lv?.image?.sound && Array.isArray(lv.px)) drawWaves();
+});
 for (const id of ['imgT', 'imgO', 'imgD']) {
   const cv = $(id);
   cv.addEventListener('wheel', e => {
@@ -1355,8 +1409,8 @@ function playFrames(on) {   // 播放：一秒 6 幀，循環；換題、按上�
 }
 $('framePrev').onclick = () => { playFrames(false); setFrame(frameIx - 1); };
 $('frameNext').onclick = () => { playFrames(false); setFrame(frameIx + 1); };
-document.querySelectorAll('.imgPick button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('.imgPick button').forEach(x => x.setAttribute('aria-pressed', x === b));
+document.querySelectorAll('.imgPick:not(.sndPick) button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.imgPick:not(.sndPick) button').forEach(x => x.setAttribute('aria-pressed', x === b));
   $('imgO').hidden = b.dataset.img !== 'O'; $('imgD').hidden = b.dataset.img !== 'D';
 });
 $('framePlay').onclick = () => playFrames(!playTimer);
@@ -1391,8 +1445,9 @@ function renderSizes() {
   document.querySelectorAll('.lib').forEach(el => el.hidden = !libRow);
   $('slib').textContent = lib.length ? fmt(libBits) : '—'; $('slib').title = lib.map(([k, v]) => `${k} ${v}`).join('\n');
   $('total').innerHTML = total == null ? '—' : `${fmt(total)} <small>bits</small>`;
-  document.querySelectorAll('.img').forEach(el => el.hidden = !lv?.image);   // psnr、maxerr：只是參考值，decoder 讀不到
+  document.querySelectorAll('.img').forEach(el => el.hidden = !lv?.image || (el.classList.contains('pic') && !!lv.image.sound) || (el.classList.contains('snd') && !lv.image.sound));   // psnr（聲音題是 lsd）、maxerr：只是參考值，decoder 讀不到
   if (lv?.image) {
+    const d = last?.lsd?.[caseIx]; $('slsd').textContent = d == null ? '—' : `${(Math.ceil(d * 100) / 100).toFixed(2)} dB`;
     const p = last?.psnr?.[caseIx], m = last?.maxerr?.[caseIx];
     $('spsnr').textContent = !last?.psnr || caseIx >= last.psnr.length ? '—' : p == null ? '∞' : `${(Math.floor(p * 100) / 100).toFixed(2)} dB`;
     $('smaxerr').textContent = m == null ? '—' : m;

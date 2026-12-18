@@ -386,10 +386,80 @@ def read(n):
     for i in range(n):
         data.append(data[-back])
 """,
+# 第五章：sin(a) 一圈是 4096，回傳 -32768–32768（整數）；表在第一次呼叫時用遞迴式算好（只用整數，每台機器都一樣）
+'sin': """SIN = []
+def sin(a):
+    if not SIN:
+        c = 1099510334147
+        s0 = 0
+        s1 = 1686629052
+        for k in range(4096):
+            SIN.append(s0 + (1 << 24) >> 25)
+            s2 = (2 * c * s1 >> 40) - s0
+            s0 = s1
+            s1 = s2
+    return SIN[a % 4096]
+""",
+# fft(x)：x 的長度是 2 的次方（最多 4096），回傳 [re, im]，第 k 個是頻率 k × 8000 ÷ 長度 Hz；ifft(re, im) 反過來，回傳整數的取樣
+'fft': """def fftcore(re, im, sg):
+    n = len(re)
+    j = 0
+    for i in range(1, n):
+        b = n >> 1
+        while j & b:
+            j ^= b
+            b >>= 1
+        j ^= b
+        if i < j:
+            t = re[i]
+            re[i] = re[j]
+            re[j] = t
+            t = im[i]
+            im[i] = im[j]
+            im[j] = t
+    m = 2
+    while m <= n:
+        h = m >> 1
+        for k in range(h):
+            wr = sin(k * 4096 // m + 1024)
+            wi = sg * sin(k * 4096 // m)
+            for s in range(k, n, m):
+                t = s + h
+                xr = re[t] * wr - im[t] * wi + 16384 >> 15
+                xi = re[t] * wi + im[t] * wr + 16384 >> 15
+                re[t] = re[s] - xr
+                im[t] = im[s] - xi
+                re[s] += xr
+                im[s] += xi
+        m <<= 1
+def fft(x):
+    re = []
+    for v in x:
+        re.append(v << 8)
+    im = [0] * len(x)
+    fftcore(re, im, -1)
+    for i in range(len(x)):
+        re[i] = re[i] + 128 >> 8
+        im[i] = im[i] + 128 >> 8
+    return [re, im]
+""",
+'ifft': """def ifft(re, im):
+    a = []
+    b = []
+    for i in range(len(re)):
+        a.append(re[i] << 8)
+        b.append(im[i] << 8)
+    fftcore(a, b, 1)
+    n = len(a) << 8
+    out = []
+    for v in a:
+        out.append((v + n // 2) // n)
+    return out
+""",
 }
-LIBDEPS = {'gamma': ('read',), 'rice': ('read',), 'huffman': ('read',)}
-_base = price(LIBSRC['read'], 1)[0]
-LIBCOST = {k: _base if k == 'read' else price(LIBSRC['read'] + v, 1)[0] - _base if k in LIBDEPS else price(v, 1)[0] for k, v in LIBSRC.items()}
+LIBDEPS = {'gamma': ('read',), 'rice': ('read',), 'huffman': ('read',), 'fft': ('sin',), 'ifft': ('fft', 'sin')}
+def _deps(k): return [d for d in LIBSRC if d in LIBDEPS.get(k, ())]   # 照 LIBSRC 的順序
+LIBCOST = {k: price(''.join(LIBSRC[d] for d in _deps(k)) + v, 1)[0] - (price(''.join(LIBSRC[d] for d in _deps(k)), 1)[0] if _deps(k) else 0) for k, v in LIBSRC.items()}
 
 
 class _LibLines(ast.NodeTransformer):   # 函式庫裡的計步不改「目前在第幾行」，出錯時指向呼叫它的那一行
@@ -513,8 +583,10 @@ EXPAND332 = [(_E3[v >> 5], _E3[(v >> 2) & 7], (v & 3) * 85) for v in range(256)]
 
 
 def parse_tol(tol):
-    """0 或沒給 = 無損；數字 = PSNR 下限（dB）；'maxerr:k' = 每個值最多差 k。回傳 ('lossless', 0)、('psnr', dB)、('maxerr', k)。"""
+    """0 或沒給 = 無損；數字 = PSNR 下限（dB）；'maxerr:k' = 每個值最多差 k；'lsd:d' = 聲音題用頻率比，平均差不超過 d dB。
+    回傳 ('lossless', 0)、('psnr', dB)、('maxerr', k)、('lsd', dB)。"""
     if tol in (None, 0, '0'): return ('lossless', 0)
+    if isinstance(tol, str) and tol.startswith('lsd:'): return ('lsd', float(tol[4:]))
     if isinstance(tol, str) and tol.startswith('maxerr:'): return ('maxerr', int(tol[7:]))
     if isinstance(tol, str) and tol.startswith('psnr:'): tol = float(tol[5:])
     if isinstance(tol, (int, float)) and not isinstance(tol, bool) and tol > 0: return ('psnr', float(tol))
@@ -586,15 +658,50 @@ def psnr_of(se, n):
     return None if se == 0 else 10 * math.log10(255 * 255 * n / se)
 
 
-def tol_ok(tol, se, mx, n):
+# ---------- 聲音題的頻率判定（log-spectral distance） ----------
+# 每 512 個取樣（64 毫秒）切一段、每次往後 256 個，乘 Hann 窗，做傅立葉，比兩邊每個頻率的強度（dB）。
+# 相位不比：耳朵聽不出來。太小聲的頻率（比目標最大聲的那一格小 40 dB 以下）一律當成一樣小聲，免得在聽不到的地方算出很大的差。
+# 每一段取聽得到的頻率（兩邊有一邊在底線以上）的差的均方根，再對所有段取平均。多聲道時每個聲道各算，再平均。
+LSD_N, LSD_HOP, LSD_FLOOR = 512, 256, 1e-4
+_HANN = [0.5 - 0.5 * math.cos(2 * math.pi * i / LSD_N) for i in range(LSD_N)]
+def _fft_c(a):   # 浮點數的 FFT（判定用，不是函式庫的 fft）
+    n = len(a)
+    if n == 1: return a
+    e, o = _fft_c(a[0::2]), _fft_c(a[1::2]); out = [0] * n
+    for k in range(n // 2):
+        t = complex(math.cos(-2 * math.pi * k / n), math.sin(-2 * math.pi * k / n)) * o[k]
+        out[k] = e[k] + t; out[k + n // 2] = e[k] - t
+    return out
+def power_frames(x):
+    out = []
+    for s0 in range(0, max(1, len(x) - LSD_N + 1), LSD_HOP):
+        seg = [(x[s0 + i] - 128 if s0 + i < len(x) else 0) * _HANN[i] for i in range(LSD_N)]
+        F = _fft_c([complex(v) for v in seg]); out.append([abs(F[k]) ** 2 for k in range(1, LSD_N // 2 + 1)])   # 不看 0 Hz（直流，聽不到）
+    return out
+def lsd(target, out, spec):
+    w, total = spec['w'], 0.0
+    for c in range(spec['h']):
+        A, B = power_frames(target[c * w:(c + 1) * w]), power_frames(out[c * w:(c + 1) * w])
+        fl = max(max(f) for f in A) * LSD_FLOOR + 1e-9
+        d = 0.0
+        for a, b in zip(A, B):   # 只平均聽得到的頻率（兩邊有一邊在底線以上），不然只有一條線的聲音會被一大片安靜的頻率稀釋
+            e = [(10 * math.log10((p + fl) / (q + fl))) ** 2 for p, q in zip(a, b) if p > fl or q > fl]
+            if e: d += math.sqrt(sum(e) / len(e))
+        total += d / len(A)
+    return total / spec['h']
+
+
+def tol_ok(tol, se, mx, n, lsd_v=None):
     kind, v = parse_tol(tol)
+    if kind == 'lsd': return lsd_v <= v + 1e-9
     if kind == 'lossless': return se == 0
     if kind == 'maxerr': return mx <= v
     return se == 0 or psnr_of(se, n) >= v - 1e-9
 
 
-def tol_msg(tol, se, mx, n):
+def tol_msg(tol, se, mx, n, lsd_v=None):
     kind, v = parse_tol(tol)
+    if kind == 'lsd': return tr(f'頻率平均差 {math.ceil(lsd_v * 100) / 100:.2f} dB，要 ≤ {v:g}', f'Spectral distance {math.ceil(lsd_v * 100) / 100:.2f} dB, must be ≤ {v:g}')
     if kind == 'maxerr': return tr(f'最大誤差 {mx}，要 ≤ {v}', f'Max error {mx}, must be ≤ {v}')
     p = math.floor(psnr_of(se, n) * 100) / 100   # 捨去不進位：差一點點時才不會寫成「30.00，要 ≥ 30」
     return tr(f'PSNR {p:.2f} dB，要 ≥ {v:g}', f'PSNR {p:.2f} dB, must be ≥ {v:g}')
@@ -698,11 +805,13 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
             if spec:
                 se, mx, n = img_error(show, data, spec['fmt'])
                 r.setdefault('psnr', []).append(psnr_of(se, n)); r.setdefault('maxerr', []).append(mx)
-                if not tol_ok(L.get('tol'), se, mx, n):
+                lv = lsd(data, show, spec) if sound else None
+                if sound: r.setdefault('lsd', []).append(lv)
+                if not tol_ok(L.get('tol'), se, mx, n, lv):
                     r['case'] = k
                     r['diff'], r['error'] = _diff_img(show, data, spec)
                     if parse_tol(L.get('tol'))[0] != 'lossless':
-                        r['error'] = tol_msg(L.get('tol'), se, mx, n)
+                        r['error'] = tol_msg(L.get('tol'), se, mx, n, lv)
                         fr = spec.get('frames', 1)
                         if fr > 1:   # 有損影片：畫面跳到誤差最大的那一幀，不是第一個有一點點不同的
                             m = len(data) // fr
