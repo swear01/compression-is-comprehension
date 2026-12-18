@@ -437,7 +437,7 @@ async function loadGame(status) {
   G.addEventListener('keydown', onKey);
   // 片裡的設定固定下來，不看玩家自己的偏好（動畫開、中文、音量照預設）；只改記憶體裡的影子存檔，玩家的設定不動
   GE(`Object.assign(save.opts, { anim: true, lang: 'zh', music: .7, sfx: .7 }); applyLang(); Sound.setVolume()`);   // 遊戲的編輯器拿著焦點時，Esc 也要停得下來
-  GE('Sound.unlock()');
+  GE('D.mute(); Sound.unlock()');   // 遊戲的背景音樂從一開始就讓給宣傳片的配樂
   const used = ['1-1', '3-7', '3-4', '3-9', '3-14', '4-3', '4-8', '1-12', '2-24', '4-10', '2-23', '3-19'];
   for (const [i, id] of used.entries()) { status(`準備關卡資料 ${i + 1} / ${used.length}…`); GE(`D.open('${id}')`); await G.D.waitReady(); }
   GE(`go('title')`);
@@ -460,7 +460,7 @@ const encOf = s => 'pack = ' + JSON.stringify(s.blob.split('\n').map(x => [...x.
 // 2. 機制：1-1 打出程式，一星；改短，三星。第一次出現時框出畫面三塊在做什麼
 async function mechanic() {
   const s1 = await sol('1-1', 1), s3 = await sol('1-1', 3);
-  GE(`D.mute(); D.open('1-1')`); await G.D.waitReady();
+  GE(`D.open('1-1')`); await G.D.waitReady();
   GE(`slot().pack = ''; slot().encoder = ${JSON.stringify(encOf(s1))}; D.setCode('decoder', '')`);
   show('game'); Score.bed('play'); await black(false, 400);
   let off = note(['#game .left'], '要傳回地球的資料', { below: true }); await sleep(1700); off();
