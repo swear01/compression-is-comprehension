@@ -1727,7 +1727,7 @@ const finale = (() => {
   }
   function close() { if (cv.hidden) return; stop(); Sound.fourier.stop(); go('title'); }
   function stop() { gen++; cancelAnimationFrame(raf); cv.hidden = true; removeEventListener('keydown', key, true); }
-  function key(e) { if (end || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }
+  function key(e) { e.preventDefault(); e.stopPropagation(); if (end || e.key === 'Escape') close(); }   // 結局進行中鍵盤不給底下的遊戲（例如 Enter 再按一次執行）
   cv.onclick = () => { if (end) close(); };
   return {
     start(a) {
@@ -1735,7 +1735,7 @@ const finale = (() => {
       A = { pts: a.pts, byFreq: a.byFreq, k: a.byFreq, o: a.o, bbox: a.bbox, rect: a.rect };
       B = D1 ? { o: D1.o, k: D1.k } : null;
       if (B) { B.pts = curve(B, B.k.length, 1024); const xs = B.pts.map(p => p[0]), ys = B.pts.map(p => p[1]); B.box = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]; }
-      said = {}; end = 0; t0 = undefined; S = null; frames = []; cv.hidden = false; addEventListener('keydown', key, true);
+      said = {}; end = 0; t0 = undefined; S = null; frames = []; cv.hidden = false; addEventListener('keydown', key, true); document.activeElement?.blur?.();
       prepare(++gen);
       cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
     },
