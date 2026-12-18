@@ -34,6 +34,7 @@ engine.py、tools/levelgen.py 和產生器兩邊共用同一份；MicroPython �
 - `runtime/boot.py`：先跑這支。`compile()` 收到 ast 節點時寫回原始碼再編（每個敘述盡量留在原本那一行，錯開的行號交給 `sys._linemap` 換回）；把玩家程式裡的 print、sorted 這些內建名字改名（網頁版的 exec 碰不到它們）。
 - `runtime/lib/`：MicroPython 沒有或不夠的模組。`ast.py` 是遊戲語法的剖析器（節點、欄位、行號和 CPython 3.12 一樣；
   整串非負整數的 list 一次讀完，2-6 那種 12 萬字的資料剖析快 4 倍），
+  `_unicode.py`／`_unicode.bin`（250 KB，`tools/make_unicode.py` 用 CPython 3.12 產生）：`"\N{名稱}"` 跳脫和非 ASCII 變數名的 NFKC 正規化，用到才讀；
   `random.py` 和 CPython 的 Mersenne Twister 逐位元一樣，另有 operator、base64、zlib、hashlib、json、collections、os.path、importlib.util。
 
 ## 檢查（都要在專案根目錄跑）

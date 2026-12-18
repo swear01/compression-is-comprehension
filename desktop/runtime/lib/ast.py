@@ -222,6 +222,21 @@ def _unescape(body, raw, isbytes, line):
             j = i + 1
             while j < n and j < i + 4 and body[j] in '01234567': j += 1
             out.append(chr(int(body[i + 1:j], 8))); i = j
+        elif d == 'N' and not isbytes:   # \N{名稱}：照 CPython 的 unicode_escape 解碼（錯誤訊息的位置也一樣，非 ASCII 字先當成 10 個 bytes 的 \UXXXXXXXX）
+            k = i + 2; msg = 'malformed \\N character escape'; end = n
+            if k < n and body[k] == '{':
+                st = k + 1; k = st
+                while k < n and body[k] != '}': k += 1
+                if k < n:
+                    end = k
+                    if k > st:
+                        from _unicode import lookup
+                        ch = lookup(body[st:k]); end = k + 1
+                        if ch is not None: out.append(ch); i = k + 1; continue
+                        msg = 'unknown Unicode character name'
+            elif k < n: end = k
+            pos = lambda m: sum(10 if ord(c) > 127 else 1 for c in body[:m])
+            raise _err(f"(unicode error) 'unicodeescape' codec can't decode bytes in position {pos(i)}-{pos(end) - 1}: {msg}", line)
         elif d == 'x' or (not isbytes and d in 'uU'):
             k = {'x': 2, 'u': 4, 'U': 8}[d]; h = body[i + 2:i + 2 + k]
             if len(h) != k or any(ch not in '0123456789abcdefABCDEF' for ch in h):
@@ -320,7 +335,11 @@ def tokenize(src):
         if _idstart(c):
             j = i + 1
             while j < n and _idchar(S[j]): j += 1
-            toks.append(('NAME', _sub(S, i, j), line)); i = j; continue
+            name = _sub(S, i, j)
+            if any(ord(ch) > 127 for ch in name):   # 和 CPython 一樣：非 ASCII 的名字做 NFKC 正規化（ｘ 和 x 是同一個名字）
+                from _unicode import nfkc
+                name = nfkc(name)
+            toks.append(('NAME', name, line)); i = j; continue
         if c.isdigit() or c == '.' and i + 1 < n and S[i + 1].isdigit():
             j = i
             if c == '0' and i + 1 < n and S[i + 1] in 'xXoObB':
@@ -826,7 +845,7 @@ class _Parser:
             if len(kinds) > 1: self.fail('cannot mix bytes and nonbytes literals', L)
             if any('f' in p for p, _ in parts): return _loc(JoinedStr([]), L)
             s = ''.join(_unescape(b, 'r' in p, 'b' in p, L) for p, b in parts)
-            if True in kinds: s = bytes(s, 'latin-1') if all(ord(c) < 256 for c in s) else self.fail('bytes can only contain ASCII literal characters', L)
+            if True in kinds: s = bytes([ord(c) for c in s]) if all(ord(c) < 256 for c in s) else self.fail('bytes can only contain ASCII literal characters', L)
             return _loc(Constant(s, 'u' if parts[0][0] == 'u' else None), L)
         if t[0] == 'OP':
             v = t[1]

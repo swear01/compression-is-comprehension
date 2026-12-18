@@ -29,7 +29,7 @@ const EASY = new Function(fs.readFileSync('easy.js', 'utf8') + ';return EASY')()
 for (const E of EASY) {
   if (!E.packSha) continue;
   const S = Object.values(LEVELS).flat().find(x => x.id === E.from), multi = S.gen ? !!S.gen.multi : !!S.cases;
-  const out = JSON.parse(lg.easy_pack(E.encView, JSON.stringify(PACKED[S.id] ?? (multi ? S.cases : [S.data])), multi, JSON.stringify(S.image ?? {}));   // 和 index.html 的 easyGiven 一樣（影片、聲音題照 image 分幀）
+  const out = JSON.parse(lg.easy_pack(E.encView, JSON.stringify(PACKED[S.id] ?? (multi ? S.cases : [S.data])), multi, JSON.stringify(S.image ?? {})));   // 和 index.html 的 easyGiven 一樣（影片、聲音題照 image 分幀）
   const ok = out.sha === E.packSha; bad += !ok;
   console.log(E.id, 'pack', ok ? 'OK' : `MISMATCH ${out.sha} ≠ ${E.packSha}`);
 }

@@ -27,6 +27,7 @@
 #include <stdlib.h>
 
 #include "py/runtime.h"
+#include "py/objint.h"
 
 /******************************************************************************/
 /* range iterator                                                             */
@@ -138,8 +139,27 @@ static mp_obj_t range_unary_op(mp_unary_op_t op, mp_obj_t self_in) {
     }
 }
 
-#if MICROPY_PY_BUILTINS_RANGE_BINOP
 static mp_obj_t range_binary_op(mp_binary_op_t op, mp_obj_t lhs_in, mp_obj_t rhs_in) {
+    if (op == MP_BINARY_OP_CONTAINS && (mp_obj_is_int(rhs_in) || mp_obj_is_bool(rhs_in))) {
+        // CIC: `x in range(...)` for an int is arithmetic, like CPython (no walk over the range)
+        mp_obj_range_t *r = MP_OBJ_TO_PTR(lhs_in);
+        mp_int_t x;
+        if (mp_obj_is_bool(rhs_in)) {
+            x = rhs_in == mp_const_true;
+        } else if (mp_obj_is_small_int(rhs_in)) {
+            x = MP_OBJ_SMALL_INT_VALUE(rhs_in);
+        } else if (!mpz_as_int_checked(&((mp_obj_int_t *)MP_OBJ_TO_PTR(rhs_in))->mpz, &x)) {
+            return mp_const_false;   // a big int: the range's ends are machine ints
+        }
+        bool in = r->step > 0 ? (r->start <= x && x < r->stop) : (r->stop < x && x <= r->start);
+        if (in) {
+            mp_uint_t d = r->step > 0 ? (mp_uint_t)x - (mp_uint_t)r->start : (mp_uint_t)r->start - (mp_uint_t)x;
+            mp_uint_t st = r->step > 0 ? (mp_uint_t)r->step : -(mp_uint_t)r->step;
+            in = d % st == 0;
+        }
+        return mp_obj_new_bool(in);
+    }
+    #if MICROPY_PY_BUILTINS_RANGE_BINOP
     if (!mp_obj_is_type(rhs_in, &mp_type_range) || op != MP_BINARY_OP_EQUAL) {
         return MP_OBJ_NULL; // op not supported
     }
@@ -153,8 +173,10 @@ static mp_obj_t range_binary_op(mp_binary_op_t op, mp_obj_t lhs_in, mp_obj_t rhs
             || (lhs->start == rhs->start
                 && (lhs_len == 1 || lhs->step == rhs->step)))
         );
+    #else
+    return MP_OBJ_NULL; // op not supported
+    #endif
 }
-#endif
 
 static mp_obj_t range_subscr(mp_obj_t self_in, mp_obj_t index, mp_obj_t value) {
     if (value == MP_OBJ_SENTINEL) {
@@ -202,11 +224,7 @@ static void range_attr(mp_obj_t o_in, qstr attr, mp_obj_t *dest) {
 }
 #endif
 
-#if MICROPY_PY_BUILTINS_RANGE_BINOP
 #define RANGE_TYPE_BINOP binary_op, range_binary_op,
-#else
-#define RANGE_TYPE_BINOP
-#endif
 
 #if MICROPY_PY_BUILTINS_RANGE_ATTRS
 #define RANGE_TYPE_ATTR attr, range_attr,

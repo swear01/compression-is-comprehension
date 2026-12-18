@@ -3,6 +3,7 @@
 # 用法：python3 -I desktop/tests/ast_check.py corpus.json   （corpus：原始碼字串的 JSON list）
 import ast, json, sys, os, importlib.util
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.append(os.path.join(HERE, '..', 'runtime', 'lib'))   # ast.py 用到 _unicode（非 ASCII 名字、\N{…}）
 spec = importlib.util.spec_from_file_location('mini_ast', os.path.join(HERE, '..', 'runtime', 'lib', 'ast.py'))
 M = importlib.util.module_from_spec(spec); spec.loader.exec_module(M)
 
