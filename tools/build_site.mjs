@@ -7,7 +7,7 @@ import { minify as terser } from 'terser';
 import { minify as html } from 'html-minifier-terser';
 
 const OUT = '_site';
-const SKIP = new Set(['.git', '.github', OUT, 'node_modules', '__pycache__', '.impeccable']);
+const SKIP = new Set(['.git', '.github', OUT, 'node_modules', '__pycache__', '.impeccable', 'desktop']);   // desktop/ 是桌面版（MicroPython 原始碼），網頁用不到
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.cpSync('.', OUT, { recursive: true, filter: p => !p.split(/[\\/]/).some(s => SKIP.has(s)) });
 
