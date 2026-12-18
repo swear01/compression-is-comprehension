@@ -1,88 +1,65 @@
-# 5-5 琵琶：撥弦。每個泛音一開始的大小不同，而且各自照固定的比例一直變小（越高的泛音變小得越快）。
-# 一星樂器（每個泛音的大小 6 bits、每個取樣乘上的比例 16 bits）和每一下撥弦的頻率（Hz）、長度（幾個 800 取樣，3 bits）都照存，輪指的每一下也各存一次；
-# 二星比例只存 1 減掉它的部分（8 bits），大小 5 bits；三星音高存成比低音 5（G3）高幾個半音（每個半音頻率乘 2^(1/12)，31 是停），
-# 長度 2 bits：八分、四分、附點四分、全音符輪指（16 下）。
-import sys, os, math; sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'ch3'))
+# 5-5 新歌（一星是轉換編碼，見 tc.py；下面的一星、三星是二星、三星）：合成器就是 decoder。主旋律是基頻加兩個泛音，低音是一個正弦波，每個音開頭相位歸零。
+# 一星每個音存頻率（Hz）和長度；二星每段只存一次（A B B C B B）；三星發現每個音不是一個就是兩個八分音符長：長度 1 bit。
+import sys, os; sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'ch3'))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from common import Bits
 import gen
 
-SYN = """snd = []
-for j in range(read(7)):
-    f = read(10) * 4096 * 8192 // 8000
-    d = LEN
-    g = a + []
-    ph = 0
-    for i in range(d):
-        ph += f
-        v = 0
-        for k in range(6):
-            v += g[k] * sin((k + 1) * (ph >> 13))
-            g[k] = g[k] * r[k] >> 16
-        snd.append(128 + (v + (1 << 24) >> 25))
-"""
-D1 = """a = []
-r = []
-for k in range(6):
-    a.append(read(6) << 10)
-    r.append(read(16))
-""" + SYN.replace('LEN', 'read(3) * 800')
-D2 = """a = []
-r = []
-for k in range(6):
-    a.append(read(5) << 11)
-    r.append(65535 - read(8))
-""" + SYN.replace('LEN', 'read(3) * 800')
-
-def inst(B, ab, rb):
-    for k, A in enumerate(gen.PLUCK_AMP):
-        r = round(65536 * math.exp(-1 / (gen.RATE * gen.pluck_tau(k))))
-        if ab == 6: B.w(A, 6); B.w(r, 16)
-        else: B.w(round(A / 2), 5); B.w(65535 - r, 8)
-def notes(B):
-    P = gen.pipa_plucks(); B.w(len(P), 7)
-    for m, L in P:
-        B.w(0 if m is None else round(440 * 2 ** ((m - 69) / 12)), 10); B.w(L // 800, 3)
-
-D3 = """a = []
-r = []
-for k in range(6):
-    a.append(read(5) << 11)
-    r.append(65535 - read(8))
-snd = []
-for j in range(read(6)):
-    m = read(5)
-    f = 822074
-    for i in range(m):
-        f = f * 69433 >> 16
-    if m == 31:
-        f = 0
-    c = read(2)
-    n = 1
-    d = (c + 1) * 1600
-    if c == 2:
-        d = 4800
-    if c == 3:
-        n = 16
-        d = 800
-    for q in range(n):
-        g = a + []
+PLAY = """snd = [128] * 96000
+t = [0]
+def play(s, h):
+    for f, d in s:
         ph = 0
         for i in range(d):
             ph += f
-            v = 0
-            for k in range(6):
-                v += g[k] * sin((k + 1) * (ph >> 13))
-                g[k] = g[k] * r[k] >> 16
-            snd.append(128 + (v + (1 << 24) >> 25))
+            q = ph >> 13
+            if h:
+                snd[t[0]] += 28 * sin(q) + 14 * sin(2 * q) + 7 * sin(3 * q) + 16384 >> 15
+            else:
+                snd[t[0]] += 30 * sin(q) + 16384 >> 15
+            t[0] += 1
 """
-DUR = {1: 0, 2: 1, 3: 2, 8: 3}
+D1 = PLAY + """def sect():
+    s = []
+    for j in range(read(6)):
+        s.append([read(10) * 4096 * 8192 // 8000, read(3) * 2000])
+    return s
+for h in range(2):
+    t[0] = 0
+    play(sect(), 1 - h)
+"""
+D2 = PLAY + """def sect():
+    s = []
+    for j in range(read(3)):
+        s.append([read(10) * 4096 * 8192 // 8000, read(3) * 2000])
+    return s
+for h in range(2):
+    t[0] = 0
+    a = sect()
+    b = sect()
+    c = sect()
+    play(a + b + b + c + b + b, 1 - h)
+"""
+D3 = D2.replace("read(3) * 2000", "(read(1) + 1) * 2000")
 
-def sols(L):
-    B1 = Bits(); inst(B1, 6, 16); notes(B1)
-    B2 = Bits(); inst(B2, 5, 8); notes(B2)
-    B3 = Bits(); inst(B3, 5, 8); B3.w(len(gen.PIPA), 6)
-    for m, d in gen.PIPA: B3.w(31 if m is None else m - 55, 5); B3.w(DUR[d], 2)
-    return [(D1, [B1.b], 'instrument: each harmonic\'s strength and how fast it fades; then every pluck'),
-            (D2, [B2.b], 'fewer bits for the instrument: the ear does not need them'),
-            (D3, [B3.b], 'notes as semitones above low G (each one 2^(1/12) higher), four lengths; a whole note is 16 quick plucks')]
+def hz(m): return round(gen.hz(m))
+def _sols(L):
+    secs = [[gen.SECT[c][v] for c in 'ABC'] for v in (0, 1)]
+    B1 = Bits()
+    for v in (0, 1):
+        notes = gen.SONG[v]; B1.w(len(notes), 6)
+        for m, d in notes: B1.w(hz(m), 10); B1.w(d, 3)
+    B2 = Bits(); B3 = Bits()
+    for sec in secs:
+        for s in sec:
+            B2.w(len(s), 3); B3.w(len(s), 3)
+            for m, d in s:
+                B2.w(hz(m), 10); B2.w(d, 3); B3.w(hz(m), 10)
+                B3.w(d - 1, 1)
+    return [(D1, [B1.b], 'every note: frequency (Hz) and length; a tiny synth plays them'),
+            (D2, [B2.b], 'each section stored once, played A B B C B B'),
+            (D3, [B3.b], 'sections once; every note is one or two eighths long (1 bit)')]
+
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import tc
+sols = tc.with_tc(_sols, 16,6,.03)   # 一星：一般的轉換編碼（fft），原本的一星變二星

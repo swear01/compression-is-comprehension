@@ -5006,7 +5006,62 @@ for v in z:
 `,
     packSha:'bb54cac9ec9b4ebf' },
 
-  { id:'e5-2', from:'5-2', name:'風扇', en:'The Fans', limit:12000000,
+  { id:'e5-2', from:'5-2', name:'隆隆聲', en:'The Rumble', limit:12000000,
+    holes:[
+      { answer:`snd.append(v[j] + ((v[j + 1] - v[j]) * (i & 15) >> 4))
+` },
+    ],
+    dec:`k = read(3)
+v = [read(8)]
+for j in range(1500):
+    z = rice(k)
+    v.append(v[-1] + (z >> 1 if z % 2 == 0 else -(z + 1 >> 1)))
+snd = []
+for i in range(24000):
+    j = i >> 4
+    {0}
+`,
+    enc:'',
+    encView:`def put(v, w):
+    for i in range(w):
+        pack.append(v >> (w - 1 - i) & 1)
+def zz(d):
+    if d >= 0:
+        return 2 * d
+    return -2 * d - 1
+def rice(z, k):
+    for i in range(z >> k):
+        pack.append(1)
+    pack.append(0)
+    put(z & ((1 << k) - 1), k)
+def bestk(z):
+    best = 0
+    cost = -1
+    for k in range(8):
+        c = 0
+        for v in z:
+            c += (v >> k) + 1 + k
+        if cost < 0 or c < cost:
+            best = k
+            cost = c
+    return best
+key = []
+for j in range(1500):
+    key.append(snd[16 * j])
+key.append(snd[len(snd) - 1])
+z = []
+for j in range(1, len(key)):
+    z.append(zz(key[j] - key[j - 1]))
+k = bestk(z)
+pack = []
+put(k, 3)
+put(key[0], 8)
+for v in z:
+    rice(v, k)
+`,
+    packSha:'68f8a0f0081fac39' },
+
+  { id:'e5-3', from:'5-3', name:'風扇', en:'The Fans', limit:12000000,
     holes:[
       { answer:`ph[j] += f[j]
 v += a[j] * sin(ph[j] >> 13) + 16384 >> 15
@@ -5042,7 +5097,7 @@ for f in fans:
 `,
     packSha:'797627c9d894ce47' },
 
-  { id:'e5-3', from:'5-3', name:'追蹤音', en:'The Tracking Tone', limit:12000000,
+  { id:'e5-4', from:'5-4', name:'追蹤音', en:'The Tracking Tone', limit:12000000,
     holes:[
       { answer:`ph += f[i >> 9] * 4096 * 8192 // 8000
 ` },
@@ -5097,7 +5152,7 @@ for v in z:
 `,
     packSha:'c9cb9c25dee46214' },
 
-  { id:'e5-4', from:'5-4', name:'新歌', en:'The New Song', limit:20000000,
+  { id:'e5-5', from:'5-5', name:'新歌', en:'The New Song', limit:40000000,
     holes:[
       { answer:`play(a + b + b + c + b + b, 1 - h)
 ` },
@@ -5142,7 +5197,7 @@ for part in song:
 `,
     packSha:'afdb1852dbad0aae' },
 
-  { id:'e5-5', from:'5-5', name:'琵琶', en:'The Pipa', limit:20000000,
+  { id:'e5-6', from:'5-6', name:'琵琶', en:'The Pipa', limit:40000000,
     holes:[
       { answer:`v += g[k] * sin((k + 1) * (ph >> 13))
 g[k] = g[k] * r[k] >> 16
@@ -5156,17 +5211,25 @@ for k in range(6):
     a.append(read(5) << 11)
     r.append(65535 - read(8))
 snd = []
+C = []
 for j in range(read(7)):
     f = read(10) * 4096 * 8192 // 8000
     d = read(3) * 800
-    g = a + []
-    ph = 0
-    for i in range(d):
-        ph += f
-        v = 0
-        for k in range(6):
-            {0}
-        snd.append(128 + (v + (1 << 24) >> 25))
+    w = []
+    for e in C:
+        if e[0] == f and e[1] == d:
+            w = e[2]
+    if len(w) == 0:
+        g = a + []
+        ph = 0
+        for i in range(d):
+            ph += f
+            v = 0
+            for k in range(6):
+                {0}
+            w.append(128 + (v + (1 << 24) >> 25))
+        C.append([f, d, w])
+    snd += w
 `,
     enc:'',
     encView:`def put(v, w):
@@ -5184,44 +5247,6 @@ for p in plucks:
     put(p[1], 3)
 `,
     packSha:'b38fed23c327bb5f' },
-
-  { id:'e5-6', from:'5-6', name:'兩段雜訊', en:'Two Hisses', limit:20000000,
-    holes:[
-      { answer:`copy(snd, 12000 + d, 12000 - d)
-` },
-    ],
-    dec:`a = []
-for i in range(12000):
-    a.append(97 + read(6))
-d = read(11)
-b = []
-for i in range(d):
-    b.append(97 + read(6))
-snd = a + b
-{0}
-`,
-    enc:'',
-    encView:`def put(v, w):
-    for i in range(w):
-        pack.append(v >> (w - 1 - i) & 1)
-a = snd[0]
-b = snd[1]
-def ok(d):
-    for i in range(d, len(b)):
-        if b[i] != a[i - d]:
-            return 0
-    return 1
-d = 1
-while ok(d) == 0:
-    d += 1
-pack = []
-for v in a:
-    put(v - 97, 6)
-put(d, 11)
-for i in range(d):
-    put(b[i] - 97, 6)
-`,
-    packSha:'f6356ed712698af3' },
 
   { id:'e5-7', from:'5-7', name:'好幾座站', en:'Many Stations', limit:20000000,
     holes:[
