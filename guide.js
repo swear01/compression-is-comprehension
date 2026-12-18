@@ -477,4 +477,18 @@ RGB      3 values per pixel, R,G,B,R,G,B…</pre>
 <p>The decoder's img is all frames joined: one frame after another, each top to bottom, left to right. One list per frame is fine too.</p>
 <p>The encoder's img has one list per frame: <b>img[t]</b> is frame t.</p>
 <p>PSNR and max error are taken over the whole video.</p>` } },
+
+  { id:'sound', open:'5', group:{ zh:'聲音', en:'Sound' },
+    zh:{ title:'聲音題', body:`
+<p>聲音是一串取樣：每秒 8,000 個，每個是 0–255 的整數，<b>128</b> 是安靜，離 128 越遠越大聲。</p>
+<p>上面的 <b>▶ target</b>、<b>▶ output</b> 播放目標和你還原的聲音，再按一次停。波形上滾輪放大、拖曳左右移，點兩下看全部；播放只播畫面上的那一段。指著波形會寫出第幾個取樣（從 0 數）、第幾秒和數值。</p>
+<p>decoder 讀 pack，最後留下 <b>snd</b>：一串整數，一個取樣接一個取樣。有好幾個聲道時，一個聲道接一個聲道，也可以一個聲道一個 list。</p>
+<p>encoder 拿到的 <b>snd</b> 是目標的取樣；有好幾個聲道時，<b>snd[c]</b> 是第 c 個聲道。</p>
+<p>容許值和圖片題一樣：lossless、psnr、maxerr。</p>` },
+    en:{ title:'Sound levels', body:`
+<p>Sound is a list of samples: 8,000 per second, each an integer 0–255. <b>128</b> is silence; the farther from 128, the louder.</p>
+<p><b>▶ target</b> and <b>▶ output</b> at the top play the target and your result; press again to stop. On the waveform, scroll to zoom, drag to move, double-click to see it all; playback plays only what is on screen. Point at the waveform to see the sample number (from 0), the time and the values.</p>
+<p>The decoder reads pack and must leave <b>snd</b>: a list of integers, one sample after another. With several channels, one channel after another, or one list per channel.</p>
+<p>The encoder gets <b>snd</b>, the target's samples; with several channels, <b>snd[c]</b> is channel c.</p>
+<p>Tolerance works as in picture levels: lossless, psnr, maxerr.</p>` } },
 ];

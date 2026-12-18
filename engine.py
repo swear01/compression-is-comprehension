@@ -479,9 +479,10 @@ def run_program(src, pack, sym, limit=STEP_LIMIT, start=0, image=False, card=Non
     if relay and isinstance(g.get('data'), list) and g['data'] is relay.src:
         try: relay.sync(g['data'])   # 最後一個字也記上花了幾 bits
         except GameError: pass
-    if image:
-        if 'img' not in g: raise GameError(tr('decoder 結束時要有 img', 'The decoder must leave a variable named img'))
-        return g['img'], steps
+    if image:   # 圖片題叫 img；聲音題（第五章）叫 snd
+        v = image if isinstance(image, str) else 'img'
+        if v not in g: raise GameError(tr(f'decoder 結束時要有 {v}', f'The decoder must leave a variable named {v}'))
+        return g[v], steps
     if 'data' not in g: raise GameError(tr('decoder 結束時要有 data', 'The decoder must leave a variable named data'))
     return _symbols(g['data'], sym), steps
 
@@ -523,7 +524,7 @@ def parse_tol(tol):
 def img_size(spec): return spec['w'] * spec['h'] * FORMATS[spec['fmt']] * spec.get('frames', 1)   # 影片題（第四章）：frames 幀，一幀接一幀
 def frame_size(spec): return spec['w'] * spec['h'] * FORMATS[spec['fmt']]
 def split_frames(c, spec):   # 影片題給 encoder 的 img 是每一幀一個 list：img[t]
-    n = frame_size(spec); return [list(c[k:k + n]) for k in range(0, len(c), n)]
+    n = spec['w'] if spec.get('sound') else frame_size(spec); return [list(c[k:k + n]) for k in range(0, len(c), n)]
 def pack_target(raw): return base64.b64encode(zlib.compress(bytes(raw), 9)).decode('ascii')
 def load_target(s): return zlib.decompress(base64.b64decode(s))
 
@@ -543,17 +544,17 @@ def infer_cpu(weights, spec):
     return out
 
 
-def flatten(v, cap):
+def flatten(v, cap, name='img'):
     """多層的 list（或 tuple）攤平成整數的 list，最多 cap 個值（超過就不再收，由呼叫的人報長度不對）。"""
-    if not isinstance(v, (list, tuple)): raise GameError(tr('img 要是整數的 list（可以多層）', 'img must be a list of integers (nesting is fine)'))
+    if not isinstance(v, (list, tuple)): raise GameError(tr(f'{name} 要是整數的 list（可以多層）', f'{name} must be a list of integers (nesting is fine)'))
     out = []; stack = [iter(v)]; opened = 0
     while stack:
         for x in stack[-1]:
             if isinstance(x, (list, tuple)):
                 opened += 1   # 自己包含自己的 list 會一直往下走，永遠碰不到整數：開了太多層 list 就停
-                if opened > 4 * cap + 16: raise GameError(tr('img 裡的 list 太多層（或是自己包含自己）', 'img has too many nested lists (or contains itself)'))
+                if opened > 4 * cap + 16: raise GameError(tr(f'{name} 裡的 list 太多層（或是自己包含自己）', f'{name} has too many nested lists (or contains itself)'))
                 stack.append(iter(x)); break
-            if type(x) is not int: raise GameError(tr(f'img 裡只能放整數，有一個是 {x!r}', f'img may hold only integers, found {x!r}'))
+            if type(x) is not int: raise GameError(tr(f'{name} 裡只能放整數，有一個是 {x!r}', f'{name} may hold only integers, found {x!r}'))
             out.append(x)
             if len(out) > cap: return out
         else: stack.pop()
@@ -601,6 +602,10 @@ def tol_msg(tol, se, mx, n):
 
 def _diff_img(out, data, spec):
     i = next((k for k, (a, b) in enumerate(zip(out, data)) if a != b), 0)
+    if spec.get('sound'):   # 聲音題：第幾個取樣（從 0 數），多聲道時加上聲道
+        c, t = divmod(i, spec['w'])
+        if spec['h'] > 1: return i, tr(f'聲道 {c} 的第 {t} 個取樣開始不同', f'Channel {c} differs from sample {t}')
+        return i, tr(f'第 {t} 個取樣開始不同', f'Differs from sample {t}')
     s = FORMATS[spec['fmt']]; px = i // s; n = spec['w'] * spec['h']; t, px = divmod(px, n)
     if spec.get('frames', 1) > 1:
         return i, tr(f'第 {t} 幀開始不同（x={px % spec["w"]}, y={px // spec["w"]}）', f'Differs from frame {t} (x={px % spec["w"]}, y={px // spec["w"]})')
@@ -634,6 +639,7 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
     4-9 的 gpu='request' 會在首次 infer 時回傳權重和正弦表；瀏覽器以 gpu=像素的 base64 重跑。預設走 CPU。"""
     LANG[0] = lang
     L = json.loads(level_json); multi = 'cases' in L; spec = L.get('image')
+    sound = bool(spec and spec.get('sound')); var = 'snd' if sound else 'img'   # 聲音題（第五章）：image 帶 sound，w = 取樣數、h = 聲道數，值 0–255（128 是靜音）
     limit = L.get('limit', STEP_LIMIT)   # 所有筆 decode 的合計上限
     elimit = max(L.get('elimit', STEP_LIMIT * 4), limit)   # encoder 的上限：跟著每一題走，不低於 decoder 的
     if spec:
@@ -648,8 +654,8 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
     try:
         stage = 'encoder'
         if encoder_src.strip():
-            ein = [(split_frames(c, spec) if spec.get('frames', 1) > 1 else list(c)) for c in cases] if spec else cases
-            prog, shared, per, r['esteps'] = run_encoder(encoder_src, ein if multi else ein[0], program_src, multi, 'img' if spec else 'data', elimit)
+            ein = [(split_frames(c, spec) if spec.get('frames', 1) > 1 or (sound and spec['h'] > 1) else list(c)) for c in cases] if spec else cases   # 多聲道：snd[c]
+            prog, shared, per, r['esteps'] = run_encoder(encoder_src, ein if multi else ein[0], program_src, multi, var if spec else 'data', elimit)
             r['elimit'] = elimit
             if prog != program_src: r['generated'] = program_src = prog
         elif given:
@@ -671,18 +677,19 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
         for k, (pack, data) in enumerate(zip(packs, cases)):
             try:
                 if relay: relay.reset()
-                out, steps = run_program(program_src, pack, sym, limit, r['steps'], image=bool(spec), card=card, relay=relay)
+                out, steps = run_program(program_src, pack, sym, limit, r['steps'], image=var if spec else False, card=card, relay=relay)
                 if relay and len(relay.cost) == len(out): r.setdefault('cost', []).append(relay.cost)
                 if spec:   # 攤平、檢查、照 tol 判定
-                    flat = flatten(out, len(data))
+                    flat = flatten(out, len(data), var)
                     show = bytes(min(255, max(0, x)) for x in flat[:len(data)]).ljust(len(data), b'\0')
                     r['outputs'].append(base64.b64encode(show).decode('ascii'))
                     if len(flat) != len(data):
                         fr = spec.get('frames', 1); fz, fe = (f'，{fr} 幀', f', {fr} frames') if fr > 1 else ('', '')
+                        if sound: raise GameError(tr(f'snd 有 {"超過 " if len(flat) > len(data) else ""}{len(flat)} 個值，要 {len(data)} 個', f'snd has {"more than " if len(flat) > len(data) else ""}{len(flat)} values, needs {len(data)}'))
                         raise GameError(tr(f'img 有 {"超過 " if len(flat) > len(data) else ""}{len(flat)} 個值，要 {len(data)} 個（{spec["w"]}×{spec["h"]}，{spec["fmt"]}{fz}）',
                                            f'img has {"more than " if len(flat) > len(data) else ""}{len(flat)} values, needs {len(data)} ({spec["w"]}×{spec["h"]}, {spec["fmt"]}{fe})'))
                     bad = next((x for x in flat if not 0 <= x <= 255), None)
-                    if bad is not None: raise GameError(tr(f'img 的值要在 0–255，有一個是 {bad}', f'img values must be 0–255, found {bad}'))
+                    if bad is not None: raise GameError(tr(f'{var} 的值要在 0–255，有一個是 {bad}', f'{var} values must be 0–255, found {bad}'))
             except GameError as e:
                 r['case'] = k
                 if isinstance(e, StepLimit): r['over'] = True

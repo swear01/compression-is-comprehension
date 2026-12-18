@@ -12,7 +12,7 @@ fs.rmSync(OUT, { recursive: true, force: true });
 fs.cpSync('.', OUT, { recursive: true, filter: p => !p.split(/[\\/]/).some(s => SKIP.has(s)) });
 
 const JS = ['levels.js', 'guide.js', 'easy.js', 'audio.js', 'gen-worker.js', 'judge-worker.js', 'infer.js'];
-const PY = ['engine.py', 'tools/levelgen.py', 'tools/ch3/gen.py', 'tools/ch3/font.py', 'tools/ch4/gen.py'];   // 和 gen-worker.js 的 GEN_FILES 一樣
+const PY = ['engine.py', 'tools/levelgen.py', 'tools/ch3/gen.py', 'tools/ch3/font.py', 'tools/ch4/gen.py', 'tools/ch5/gen.py'];   // 和 gen-worker.js 的 GEN_FILES 一樣
 const TERSER = { compress: true, mangle: true, toplevel: false, format: { ascii_only: false, comments: false } };
 const size = f => fs.statSync(`${OUT}/${f}`).size;
 let before = 0, after = 0;

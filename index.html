@@ -173,6 +173,11 @@ textarea[readonly] { color:var(--dim); }
 .imgPick button:not([aria-pressed=true]):hover { opacity:.8; }
 .imgPick button[aria-pressed=true] { opacity:1; }
 .sq canvas[hidden] { display:none; }
+/* 聲音題（第五章）：波形。滾輪放大、拖曳平移、點兩下回到全部；兩格共用同一段時間 */
+#game.sound .sq canvas { image-rendering:auto; cursor:ew-resize; }
+#game.sound .sq .mark { top:0 !important; height:100% !important; width:1px !important; min-width:1px; border:none; background:var(--gold); outline:none; }
+#game.sound .sq .head { position:absolute; top:0; bottom:0; width:1px; background:var(--fg); pointer-events:none; }
+#frameNav .play { min-width:calc(64 * var(--u)); text-align:left; }
 #toc { overflow:auto; border-right:1px solid var(--line); padding:calc(8 * var(--u)) 0; display:flex; flex-direction:column; }
 #toc button { text-align:left; letter-spacing:0; color:var(--dim); padding:calc(7 * var(--u)) calc(14 * var(--u)); }
 #toc button[aria-current=true] { color:var(--fg); }
@@ -305,9 +310,9 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
     <div id="caseNav" hidden></div>
     <pre id="target" class="dim"></pre>
     <div id="imgView" hidden>
-      <div id="frameNav" hidden><button id="framePlay" aria-label="play">▶</button><button id="framePrev" aria-label="previous">‹</button><span id="frameLabel"></span><button id="frameNext" aria-label="next">›</button></div>
-      <div class="imgcell"><span class="label">target</span><div class="imgbox"><div class="sq"><canvas id="imgT"></canvas><i class="mark" hidden></i></div></div></div>
-      <div class="imgcell"><span class="label imgPick"><button data-img="O" aria-pressed="true">output</button><button data-img="D" aria-pressed="false">difference</button></span><div class="imgbox"><div class="sq"><canvas id="imgO"></canvas><canvas id="imgD" hidden></canvas><i class="mark" hidden></i></div></div></div>
+      <div id="frameNav" hidden><button id="framePlay" aria-label="play">▶</button><button id="framePrev" aria-label="previous">‹</button><span id="frameLabel"></span><button id="frameNext" aria-label="next">›</button><button id="sndT" class="play" hidden>▶ target</button><button id="sndO" class="play" hidden>▶ output</button></div>
+      <div class="imgcell"><span class="label">target</span><div class="imgbox"><div class="sq"><canvas id="imgT"></canvas><i class="mark" hidden></i><i class="head" hidden></i></div></div></div>
+      <div class="imgcell"><span class="label imgPick"><button data-img="O" aria-pressed="true">output</button><button data-img="D" aria-pressed="false">difference</button></span><div class="imgbox"><div class="sq"><canvas id="imgO"></canvas><canvas id="imgD" hidden></canvas><i class="mark" hidden></i><i class="head" hidden></i></div></div></div>
       <div id="imgInfo"></div>
     </div>
     <pre id="symList" hidden></pre>
@@ -383,7 +388,10 @@ const CHAPTERS = [
     intro:'離地球 52 億公里\n每秒 20 bits\n陽光 1/1200',
     en:{ num:'Chapter 4', name:'Recordings',
       intro:'5.2 billion km from Earth\n20 bits/s\n1/1200 sunlight' } },
-  { id:'5', num:'第五章', name:'船上的聲音', soon:true, en:{ num:'Chapter 5', name:'Sounds of the Ship' } },
+  { id:'5', num:'第五章', name:'船上的聲音', need:{ cleared:40 },
+    intro:'離地球 180 億公里\n每秒 1 bit\n陽光 1/14,000',
+    en:{ num:'Chapter 5', name:'Sounds of the Ship',
+      intro:'18 billion km from Earth\n1 bit/s\n1/14,000 sunlight' } },
   { id:'6', num:'第六章', name:'往外', need:{ cleared:40 },   // 劇情章：6-1 到 6-6 一題接一題開，只有挑戰題「百科」計分
     intro:'離地球 210 億公里\n每天 48 bits\n陽光 1/20,000',
     en:{ num:'Chapter 6', name:'Outward',
@@ -598,7 +606,7 @@ const bestOf = L => save.levels[L.id]?.best ?? null;
 const focusCode = () => lv?.holes ? $('easyCode').querySelector('textarea') ?? $('run') : $('code');
 const SCREENS = ['title', 'chapters', 'chapter', 'settings', 'about', 'guide', 'game'];
 let current = 'title';
-const onLeaveGame = [];   // 離開遊戲畫面時要停的東西（2-23 的琴聲、2-24 的提示音）
+const onLeaveGame = [() => sndStop()];   // 離開遊戲畫面時要停的東西（2-23 的琴聲、2-24 的提示音、第五章播到一半的聲音）
 function go(id) {
   if (openLevel.wait) { openLevel.wait = null; document.body.style.cursor = ''; }   // 等資料解好才開的那一題：換畫面就不開了
   current = id; SCREENS.forEach(k => $(k).hidden = k !== id);
@@ -888,7 +896,7 @@ const inflate = async s => new Uint8Array(await new Response(new Blob([b64bytes(
 // 文字題要等資料好了才開得了（openLevel），Python 載好後就先在背景把它們全解好（genPrefetch）。
 let pyResolve; const pyReady = new Promise(r => pyResolve = r);
 const GEN = {};
-const GEN_FILES = ['engine.py', 'tools/levelgen.py', 'tools/ch3/gen.py', 'tools/ch3/font.py', 'tools/ch4/gen.py'];   // 和 gen-worker.js 一樣
+const GEN_FILES = ['engine.py', 'tools/levelgen.py', 'tools/ch3/gen.py', 'tools/ch3/font.py', 'tools/ch4/gen.py', 'tools/ch5/gen.py'];   // 和 gen-worker.js 一樣
 let genSetup, genWorker, genWait = {}, genKey = 0;
 async function genHere(fn, args) {   // 在畫面上這份 Pyodide 算（會凍住一下）：開不了 worker 時才用
   const py = await pyReady;
@@ -955,9 +963,11 @@ function openLevel(L) {
   openLevel.wait = null; document.body.style.cursor = '';
   if (current === 'chapter') chapY = [chap, $('chapter').scrollTop];
   clearTimeout(easyTimer); lv = L; openId = L.id; last = null; live = null; tab = 'decoder'; caseIx = 0; frameIx = 0; playFrames(false);
-  showDraw(false); $('game').classList.toggle('story', !!L.draw); $('game').classList.toggle('image', !!L.image);
+  showDraw(false); $('game').classList.toggle('story', !!L.draw); $('game').classList.toggle('image', !!L.image); $('game').classList.toggle('sound', !!L.image?.sound); sndStop(); wave = null;
   document.querySelector('[data-ltab=symbols]').textContent = L.id === '4-9' ? 'format + infer' : L.image ? 'format' : 'symbols';
-  $('frameNav').hidden = !(L.image?.frames > 1);   // 換題時馬上換掉上一題的播放列和畫面，不等像素載完
+  $('frameNav').hidden = !(L.image?.frames > 1 || L.image?.sound);
+  for (const id of ['framePlay', 'framePrev', 'frameNext', 'frameLabel']) $(id).hidden = !!L.image?.sound;
+  for (const id of ['sndT', 'sndO']) $(id).hidden = !L.image?.sound;   // 換題時馬上換掉上一題的播放列和畫面，不等像素載完
   ['imgT', 'imgO', 'imgD'].forEach(id => { const c = $(id); c.getContext('2d')?.clearRect(0, 0, c.width, c.height); });
   if (L.image) loadPixels(L).then(() => { if (lv === L) drawImages(); }, e => { $('msg').className = 'bad'; $('msg').textContent = String(e.message ?? e); });
   drawSlot(L);
@@ -1058,7 +1068,8 @@ function renderSym() {   // 題目免費給的符號表：總數和範圍；圖�
   if (lv.image) {
     // 只寫每一題不一樣的：尺寸、幀數、格式。img 的排法、img[t]、讀 pack 留 img 每題都一樣，寫在說明的「圖片題」「影片題」；容許值在右邊
     const f = { rgb332:'RGB332', gray:'gray', rgb24:'RGB' }[lv.image.fmt];   // 每種格式怎麼存，寫在說明
-    $('symList').textContent = `${lv.image.w} × ${lv.image.h}${nFrames() > 1 ? ` · ${nFrames()} frames` : ''}\n${f}`;
+    $('symList').textContent = lv.image.sound ? `${fmt(lv.image.w)} samples${lv.image.h > 1 ? ` × ${lv.image.h} channels` : ''}\n8 kHz · 8-bit`
+      : `${lv.image.w} × ${lv.image.h}${nFrames() > 1 ? ` · ${nFrames()} frames` : ''}\n${f}`;
     if (lv.id === '4-9') {
       const zh = save.opts.lang === 'zh';
       $('symList').append(`\n\nWebGPU ${zh ? '推論卡' : 'inference card'} · 4,096 bits
@@ -1227,6 +1238,7 @@ const HEAT = e => { const t = Math.min(1, Math.sqrt(e / 64));   // 0 是暗底�
 const outBytes = k => { const b = last?.outputs?.[k]; if (!b) return null; last.ob ??= []; return last.ob[k] ??= b64bytes(b); };   // 輸出（base64）只解一次
 function drawImages() {
   const spec = lv?.image, px = lv?.px; if (!spec || !Array.isArray(px)) return;
+  if (spec.sound) { drawWaves(); return; }
   const tgt = px[caseIx], out = outBytes(caseIx), T = nFrames(), o = frameIx * spec.w * spec.h;   // o：這一幀的第一個像素
   $('frameNav').hidden = T < 2;
   $('frameLabel').textContent = `${String(frameIx).padStart(String(T - 1).length)} / ${T - 1}`;   // 幀從 0 數
@@ -1239,6 +1251,7 @@ function drawImages() {
   showPixel(null);
 }
 function showPixel(at) {   // at = [x, y] 或 null（滑鼠離開）
+  if (lv.image?.sound) { showSample(at && at[0]); return; }
   const spec = lv.image, info = $('imgInfo'), px = lv.px?.[caseIx];
   document.querySelectorAll('#imgView .mark').forEach(m => { m.hidden = !at; if (at) Object.assign(m.style, { left:`${100 * at[0] / spec.w}%`, top:`${100 * at[1] / spec.h}%`, width:`${100 / spec.w}%`, height:`${100 / spec.h}%` }); });
   if (!at || !px) { info.textContent = ''; return; }   // 尺寸、格式在 format，容許值在右邊，這裡只在指著像素時寫數值
@@ -1250,9 +1263,91 @@ function showPixel(at) {   // at = [x, y] 或 null（滑鼠離開）
 }
 for (const id of ['imgT', 'imgO', 'imgD']) {   // 指著哪一格都一樣：標同一個像素
   const cv = $(id);
-  cv.onpointermove = e => { const r = cv.getBoundingClientRect(), sp = lv?.image; if (!sp) return; showPixel([Math.max(0, Math.min(sp.w - 1, Math.floor((e.clientX - r.left) / r.width * sp.w))), Math.max(0, Math.min(sp.h - 1, Math.floor((e.clientY - r.top) / r.height * sp.h)))]); };   // 邊緣的小數誤差會算出 -1
+  cv.onpointermove = e => { const r = cv.getBoundingClientRect(), sp = lv?.image; if (!sp) return; if (sp.sound) { waveMove(e, r); return; } showPixel([Math.max(0, Math.min(sp.w - 1, Math.floor((e.clientX - r.left) / r.width * sp.w))), Math.max(0, Math.min(sp.h - 1, Math.floor((e.clientY - r.top) / r.height * sp.h)))]); };   // 邊緣的小數誤差會算出 -1
   cv.onpointerleave = () => lv?.image && showPixel(null);
 }
+// ---------- 聲音題（第五章）：波形和播放 ----------
+// image.sound：w = 每個聲道的取樣數、h = 聲道數；值 0–255，128 是靜音，8 kHz。兩格（target、output／difference）共用同一段時間 wave = [a, b)。
+const SND_RATE = 8000, WAVE_W = 640, WAVE_H = 560;   // 畫布：一個聲道的高；多聲道時平分
+let wave = null, drag = null, sndPlay = null;
+const css = k => getComputedStyle(document.body).getPropertyValue(k).trim();
+function waveView() { const n = lv.image.w; if (!wave) wave = [0, n]; wave[0] = Math.max(0, Math.min(wave[0], n - 8)); wave[1] = Math.max(wave[0] + 8, Math.min(wave[1], n)); return wave; }
+function drawWave(id, get, color, diff) {   // get(c, i)：聲道 c 第 i 個取樣的值（沒有就是 null）；diff：畫 |差| 的長條
+  const spec = lv.image, C = spec.h, cv = $(id), H = WAVE_H, CH = Math.floor(H / C);
+  if (cv.width !== WAVE_W || cv.height !== H) { cv.width = WAVE_W; cv.height = H; }
+  cv.parentNode.style.setProperty('--ar', `${WAVE_W} / ${H}`);
+  const g = cv.getContext('2d'), [a, b] = waveView(), per = (b - a) / WAVE_W;
+  g.fillStyle = '#14130f'; g.fillRect(0, 0, WAVE_W, H);
+  for (let c = 0; c < C; c++) {
+    const y0 = c * CH, Y = v => y0 + CH - 6 - (CH - 12) * v / 255;
+    g.fillStyle = css('--line') || '#333'; g.fillRect(0, Math.round(Y(128)), WAVE_W, 1);   // 128：靜音
+    if (c) { g.fillRect(0, y0, WAVE_W, 1); }
+    g.fillStyle = color; g.strokeStyle = color;
+    if (per <= .5) {   // 放得夠大：取樣連成線；再大一點，每個取樣畫一個點
+      g.beginPath(); g.lineWidth = 1.5; g.lineJoin = 'round';
+      for (let i = Math.floor(a); i < Math.ceil(b); i++) { const v = get(c, i); if (v == null) continue; const x = (i + .5 - a) / per;
+        if (diff) g.fillRect(Math.floor(x - .5 / per), Y(128) - v / 2, Math.max(1, 1 / per - 1), v); else { i === Math.floor(a) ? g.moveTo(x, Y(v)) : g.lineTo(x, Y(v)); if (per <= 1 / 8) g.fillRect(x - 2, Y(v) - 2, 4, 4); } }
+      if (!diff) g.stroke();
+    } else for (let x = 0; x < WAVE_W; x++) {   // 一欄裡有好幾個取樣：畫最小到最大
+      let lo = 256, hi = -1; const i0 = Math.floor(a + x * per), i1 = Math.max(i0 + 1, Math.floor(a + (x + 1) * per));
+      for (let i = diff ? i0 : Math.max(0, i0 - 1); i < i1; i++) { const v = get(c, i); if (v == null) continue; if (v < lo) lo = v; if (v > hi) hi = v; }   // 波形多算前一個取樣，欄和欄之間才連得起來
+      if (hi < 0) continue;
+      if (diff) { if (hi) g.fillRect(x, Y(128) - hi / 2, 1, hi); } else g.fillRect(x, Y(hi), 1, Math.max(1, Y(lo) - Y(hi)));
+    }
+  }
+}
+function drawWaves() {
+  const spec = lv.image, n = spec.w, tgt = lv.px[caseIx], out = outBytes(caseIx), fg = css('--fg') || '#e8dcc0', gold = css('--gold') || '#d4a84b';
+  drawWave('imgT', (c, i) => tgt[c * n + i], fg);
+  drawWave('imgO', (c, i) => out ? out[c * n + i] : null, gold);
+  drawWave('imgD', (c, i) => out ? Math.abs(out[c * n + i] - tgt[c * n + i]) : null, '#e0603a', true);
+  showSample(null);
+}
+function showSample(i) {   // 一行：第幾個取樣、幾秒、target → output（不同時標紅）。固定高度，不會推動上面的波形
+  const spec = lv.image, info = $('imgInfo'), tgt = lv.px?.[caseIx], out = outBytes(caseIx), [a, b] = wave ?? [0, spec.w];
+  document.querySelectorAll('#imgView .mark').forEach(m => { m.hidden = i == null; if (i != null) m.style.left = `${100 * (i + .5 - a) / (b - a)}%`; });
+  if (i == null || !tgt) { info.textContent = b - a < spec.w ? `${fmt(Math.floor(a))} – ${fmt(Math.ceil(b))}` : ''; return; }
+  const vals = buf => buf ? [...Array(spec.h).keys()].map(c => String(buf[c * spec.w + i]).padStart(3)).join(' ') : '—';
+  const tv = vals(tgt), ov = vals(out);
+  info.innerHTML = `t ${String(i).padStart(String(spec.w).length)}  ${(i / SND_RATE).toFixed(4)} s  <b>${tv}</b> → <b${out && ov !== tv ? ' class="off"' : ''}>${ov}</b>`;
+}
+function waveMove(e, r) {
+  const [a, b] = waveView(), x = (e.clientX - r.left) / r.width;
+  if (drag) { const d = (drag.x - x) * (drag.b - drag.a); wave = [drag.a + d, drag.b + d]; if (wave[0] < 0) wave = [0, drag.b - drag.a]; if (wave[1] > lv.image.w) wave = [lv.image.w - (drag.b - drag.a), lv.image.w]; drawWaves(); return; }
+  showSample(Math.max(0, Math.min(lv.image.w - 1, Math.floor(a + x * (b - a)))));
+}
+for (const id of ['imgT', 'imgO', 'imgD']) {
+  const cv = $(id);
+  cv.addEventListener('wheel', e => {
+    if (!lv?.image?.sound) return; e.preventDefault();
+    const r = cv.getBoundingClientRect(), [a, b] = waveView(), x = (e.clientX - r.left) / r.width, at = a + x * (b - a);
+    const k = Math.exp(Math.sign(e.deltaY) * Math.min(.5, Math.abs(e.deltaY) / 300)), w = Math.max(16, Math.min(lv.image.w, (b - a) * k));
+    wave = [at - x * w, at - x * w + w]; drawWaves(); waveMove(e, r);
+  }, { passive:false });
+  cv.addEventListener('pointerdown', e => { if (!lv?.image?.sound) return; const r = cv.getBoundingClientRect(), [a, b] = waveView(); drag = { x:(e.clientX - r.left) / r.width, a, b }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointerup', () => drag = null);
+  cv.addEventListener('dblclick', () => { if (lv?.image?.sound) { wave = null; drawWaves(); } });
+}
+function sndStop() {
+  if (!sndPlay) return; const p = sndPlay; sndPlay = null;
+  try { p.src.stop(); } catch {} cancelAnimationFrame(p.raf); p.h.close();
+  $('sndT').textContent = '▶ target'; $('sndO').textContent = '▶ output'; document.querySelectorAll('#imgView .head').forEach(m => m.hidden = true);
+}
+function sndStart(which) {   // 播 target 或 output；多聲道混成一聲道。走劇情題那條線：跟音樂音量，背景音樂讓開
+  const was = sndPlay?.which; sndStop(); if (was === which) return;
+  const spec = lv?.image, buf = which === 'T' ? lv?.px?.[caseIx] : outBytes(caseIx); if (!spec?.sound || !buf) return;
+  const h = Sound.story('music'); if (!h) return;
+  const [a, b] = waveView(), i0 = Math.floor(a), n = Math.ceil(b) - i0, ab = h.ac.createBuffer(1, n, SND_RATE), d = ab.getChannelData(0);
+  for (let i = 0; i < n; i++) { let v = 0; for (let c = 0; c < spec.h; c++) v += buf[c * spec.w + i0 + i] - 128; d[i] = v / spec.h / 128; }
+  const src = h.ac.createBufferSource(); src.buffer = ab; src.connect(h.out); const t0 = h.ac.currentTime + .02; src.start(t0);
+  const p = sndPlay = { which, src, h, raf:0 }; $(which === 'T' ? 'sndT' : 'sndO').textContent = which === 'T' ? '■ target' : '■ output';
+  src.onended = () => { if (sndPlay === p) sndStop(); };
+  const tick = () => { if (sndPlay !== p) return; const i = i0 + (h.ac.currentTime - t0) * SND_RATE, [a2, b2] = waveView();
+    document.querySelectorAll('#imgView .head').forEach(m => { m.hidden = i < a2 || i > b2; m.style.left = `${100 * (i - a2) / (b2 - a2)}%`; }); p.raf = requestAnimationFrame(tick); };
+  tick();
+}
+$('sndT').onclick = () => { Sound.unlock(); sndStart('T'); };
+$('sndO').onclick = () => { Sound.unlock(); sndStart('O'); };
 function setFrame(k) { frameIx = (k + nFrames()) % nFrames(); drawImages(); }
 function playFrames(on) {   // 播放：一秒 6 幀，循環；換題、按上一幀下一幀就停
   clearInterval(playTimer); playTimer = on ? setInterval(() => lv?.image ? setFrame(frameIx + 1) : playFrames(false), 1000 / 6) : null;

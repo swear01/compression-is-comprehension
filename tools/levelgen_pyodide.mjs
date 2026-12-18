@@ -9,7 +9,7 @@ const { loadPyodide } = require('pyodide');
 const LEVELS = new Function(fs.readFileSync('levels.js', 'utf8') + ';return LEVELS')();
 const blobText = (b64, n) => { const s = [...atob(b64)].map(c => c.charCodeAt(0).toString(2).padStart(8, '0')).join('').slice(0, n); return s.match(/.{1,64}/g).join('\n'); };   // 和 index.html 一樣
 const py = await loadPyodide();
-for (const f of ['engine.py', 'tools/levelgen.py', 'tools/ch3/gen.py', 'tools/ch3/font.py', 'tools/ch4/gen.py']) {   // 和 gen-worker.js 一樣
+for (const f of ['engine.py', 'tools/levelgen.py', 'tools/ch3/gen.py', 'tools/ch3/font.py', 'tools/ch4/gen.py', 'tools/ch5/gen.py']) {   // 和 gen-worker.js 一樣
   py.FS.mkdirTree('/game/' + f.slice(0, f.lastIndexOf('/') + 1)); py.FS.writeFile('/game/' + f, fs.readFileSync(f, 'utf8'));
 }
 py.runPython("import sys\nsys.path[:0] = ['/game', '/game/tools']\nimport levelgen");
