@@ -68,6 +68,16 @@ class Replay(unittest.TestCase):
         self.assertEqual(engine._short(list(range(20))), '[0, 1, 2, …, 16, 17, 18, 19] (20)')
         self.assertEqual(engine._short([[1, 2], []]), '[[…](2), []]')
 
+    def test_flat_at(self):   # 混著整數、list、字串時照攤平後的位置算
+        for memo in (None, {}):
+            self.assertEqual(engine._flat_at([1, [2, 3], 4], 2, memo), 3)
+            self.assertEqual(engine._flat_at([1, 'abc', 2], 2, memo), 'b')
+            self.assertEqual(engine._flat_at([1, 2, 3], 5, memo), None)
+        memo = {}; v = [1, 2]
+        self.assertEqual(engine._flat_at(v, 1, memo), 2)
+        v += [[7, 8], 9]   # 接上一個 list 之後不能再當成全是整數
+        self.assertEqual(engine._flat_at(v, 3, memo), 8)
+
 
 if __name__ == '__main__':
     unittest.main()

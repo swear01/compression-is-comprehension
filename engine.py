@@ -239,13 +239,17 @@ def _vars(d):
     return {k: _short(v) for k, v in d.items() if k[0] != '_' and type(v) in (int, str, list, tuple, range)}
 
 
-def _flat_at(v, i):
-    """輸出（data 或 img）攤平後第 i 個；還沒有那麼長就回傳 None。字串裡一個字算一個。"""
+def _flat_at(v, i, memo=None):
+    """輸出（data 或 img）攤平後第 i 個；還沒有那麼長就回傳 None。字串裡一個字算一個。
+    memo：同一個 list 看過的長度、是不是全是整數（只多看新接上的那一段），全是整數就直接拿。"""
     if type(v) is str: return v[i] if i < len(v) else None
     if not isinstance(v, list): return None
-    if not v or type(v[0]) is int and type(v[-1]) is int:   # 最常見：整數的 list
-        if i >= len(v): return None
-        if type(v[i]) is int: return v[i]
+    if memo is not None:
+        n = len(v); was = memo.get('flat')
+        if was and was[0] is v and was[1] <= n: flat = was[2] and all(type(x) is int for x in v[was[1]:])
+        else: flat = all(type(x) is int for x in v)
+        memo['flat'] = (v, n, flat)
+        if flat: return v[i] if i < n else None
     k = 0
     for x in v:
         if type(x) is int:
@@ -282,7 +286,7 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
         s = steps[0]; w = watch
         if 'at' in w:
             v = g.get(w['var'])   # 整數的 list、字串：一下就查得到，每一步都看；其他的每 16 步看一次
-            if (s & 15 == 0 or type(v) is str or type(v) is list and (not v or type(v[0]) is int)) and _flat_at(v, w['at']) in w['val']:
+            if (s & 15 == 0 or type(v) is str or type(v) is list and (not v or type(v[0]) is int)) and _flat_at(v, w['at'], w) in w['val']:
                 w['found'] = s; raise _TraceDone
             return
         if s < w['lo']: return
