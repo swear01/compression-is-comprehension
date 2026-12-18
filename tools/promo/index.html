@@ -290,7 +290,8 @@ async function ch5scene() {
     if (a3 > 0) {
       const tp = t - P0 - .3, X = n => 480 + (n.at - (n.take ? notes.find(q => q.take).at : 0)) / E8 * 105, Y = m => 760 - (m - 55) * 32;
       notes.forEach((n, i) => {
-        if (tp >= n.at && !played.has(i)) { played.add(i); if (n.d > 4 * E8) { for (let k = 0; k < n.d / (E8 / 2); k++) setTimeout(() => Score.pluck(n.m, .07), k * E8 / 2 * 1000); } else Score.pluck(n.m, .1); }
+        if (tp >= n.at && !played.has(i)) { played.add(i); n.k = 0; Score.pluck(n.m, n.d > 4 * E8 ? .07 : .1); }
+        if (n.d > 4 * E8 && played.has(i)) { const k = Math.min(Math.floor((tp - n.at) / (E8 / 2)), Math.round(n.d / (E8 / 2)) - 1); while (n.k < k) { n.k++; Score.pluck(n.m, .07); } }   // 長音輪指：跟著片子的時鐘一下一下撥，暫停就停
         if (tp < n.at) return;
         const fade = n.take === 0 && tp > notes.find(q => q.take).at - .1 ? .2 : 1, x = X(n) + (n.w ? Math.sin(t * 60) * 3 : 0), y = Y(n.m);
         g.globalAlpha = a3 * fade; g.fillStyle = n.take ? GOLD : FG; g.strokeStyle = FG; g.lineWidth = 2;
