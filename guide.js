@@ -484,14 +484,16 @@ RGB      3 values per pixel, R,G,B,R,G,B…</pre>
 <p>上面的 <b>▶ target</b>、<b>▶ output</b> 播放目標和你還原的聲音，再按一次停。波形上滾輪放大、拖曳左右移，點兩下看全部；播放只播畫面上的那一段。指著波形會寫出第幾個取樣（從 0 數）、第幾秒和數值。</p>
 <p>decoder 讀 pack，最後留下 <b>snd</b>：一串整數，一個取樣接一個取樣。有好幾個聲道時，一個聲道接一個聲道，也可以一個聲道一個 list。</p>
 <p>encoder 拿到的 <b>snd</b> 是目標的取樣；有好幾個聲道時，<b>snd[c]</b> 是第 c 個聲道。</p>
-<p>右邊的 <b>wave</b>、<b>spectrum</b> 切換波形和頻譜圖：頻譜圖橫軸是時間，縱軸是 0–4,000 Hz，越亮越大聲。</p>
+<p>右邊的 <b>wave</b>、<b>spectrum</b>、<b>Hz</b> 切換波形、頻譜圖和頻率：頻譜圖橫軸是時間，縱軸是 0–4,000 Hz，越亮越大聲。<b>Hz</b> 是畫面上這段時間的平均頻譜，最大聲的幾個頻率會標出 Hz 和音名；先放大到一個音再看，就是那個音的頻譜。再按一次 <b>Hz</b> 切換對數和線性的頻率軸（線性的看泛音比較清楚：f、2f、3f… 一樣寬）。−40 dB 那條線以下的頻率不算分。</p>
+<p>有損的聲音題只看 lsd，右邊的 maxerr 只是參考；無損的（tolerance 是 0）每個取樣都要一模一樣。</p>
 <p>有損的聲音題用頻率判（tolerance 寫成 <b>lsd ≤ 2 dB</b> 這樣）：每 512 個取樣切一段、往後 256 個再切一段，乘一個兩頭小中間大的窗，做傅立葉，比兩邊每個頻率的大小差幾 dB（只比聽得到的頻率：比目標最大聲的那格小 40 dB 以內），一段取均方根，再對所有段平均。只比大小、不比相位，所以波形長得不一樣也沒關係，聽起來一樣就好。0 Hz（整段往上或往下偏）不算。</p>` },
     en:{ title:'Sound levels', body:`
 <p>Sound is a list of samples: 8,000 per second, each an integer 0–255. <b>128</b> is silence; the farther from 128, the louder.</p>
 <p><b>▶ target</b> and <b>▶ output</b> at the top play the target and your result; press again to stop. On the waveform, scroll to zoom, drag to move, double-click to see it all; playback plays only what is on screen. Point at the waveform to see the sample number (from 0), the time and the values.</p>
 <p>The decoder reads pack and must leave <b>snd</b>: a list of integers, one sample after another. With several channels, one channel after another, or one list per channel.</p>
 <p>The encoder gets <b>snd</b>, the target's samples; with several channels, <b>snd[c]</b> is channel c.</p>
-<p><b>wave</b> and <b>spectrum</b> switch between the waveform and the spectrogram: time across, 0–4,000 Hz up, brighter is louder.</p>
+<p><b>wave</b>, <b>spectrum</b> and <b>Hz</b> switch between the waveform, the spectrogram and the frequencies: the spectrogram has time across, 0–4,000 Hz up, brighter is louder. <b>Hz</b> is the average spectrum of what is on screen, with the loudest frequencies marked in Hz and as notes; zoom into one note first to see that note. Press <b>Hz</b> again to switch between a log and a linear frequency axis (linear shows harmonics better: f, 2f, 3f… are evenly spaced). Frequencies below the −40 dB line do not count.</p>
+<p>Lossy sound levels go by lsd only; maxerr on the right is just for reference. Lossless ones (tolerance 0) need every sample to match exactly.</p>
 <p>Lossy sound levels are judged by frequency (tolerance reads like <b>lsd ≤ 2 dB</b>): cut the sound into pieces of 512 samples, a new piece every 256, multiply by a window that is small at both ends, take the Fourier transform, and compare how loud each frequency is on both sides, in dB (only frequencies you could hear: within 40 dB of the target's loudest). Take the root mean square per piece, then average over the pieces. Only loudness is compared, not phase, so the waveform may look different as long as it sounds the same. 0 Hz (the whole thing shifted up or down) does not count.</p>` } },
 
   { id:'lib-sin', open:'5',
@@ -543,7 +545,8 @@ def sin(a):
 re = f[0]
 im = f[1]
 # 只留最大聲的幾個頻率，其他改成 0，再 ifft 回來</pre>
-<p>聲音會變，整段一起 fft 不好用。一般的做法（MP3 也是）是切成一段一段：每段 512 個取樣、每次往後 256 個，每段先乘上 sin(π(i + ½) ÷ 512) 再 fft；還原時 ifft 完再乘一次、疊起來。兩次窗相乘、隔半段疊起來剛好是 1，接縫就不見了。</p>
+<p>聲音會變，整段一起 fft 不好用。一般的做法（MP3 也是）是切成一段一段：每段 512 個取樣、每次往後 256 個，每段先乘上 sin(π(i + ½) ÷ 512) 再 fft；還原時 ifft 完再乘一次、疊起來。兩次窗相乘、隔半段疊起來剛好是 1，接縫就不見了。這裡的 sin 一圈是 4096，所以窗是 <b>sin(4 * i + 2)</b>（÷ 32768）。</p>
+<p>fft 的結果前後對稱：第 k 個和第 n − k 個實部一樣、虛部相反。只存前半段的話，ifft 前要補回去：<b>re[n - k] = re[k]</b>、<b>im[n - k] = -im[k]</b>，不然還原出來不對。</p>
 <p>價錢 fft <b>1720 bits</b>、ifft 再加 <b>419 bits</b>，都要加 sin。這是 1965 年 Cooley 和 Tukey 發表的做法（Gauss 1805 年就用過），把 n² 次乘法變成 n log n 次。實作：</p>
 <pre>def fftcore(re, im, sg):
     n = len(re)
@@ -604,7 +607,8 @@ def ifft(re, im):
 re = f[0]
 im = f[1]
 # keep the loudest few frequencies, set the rest to 0, ifft back</pre>
-<p>Sound changes, so one fft over the whole thing works poorly. The usual way (MP3 does it too) is to cut it into pieces: 512 samples each, a new piece every 256, multiply each by sin(π(i + ½) ÷ 512) before fft; to rebuild, ifft, multiply again, and add the pieces up. The two windows, overlapped by half a piece, add up to exactly 1, so the seams disappear.</p>
+<p>Sound changes, so one fft over the whole thing works poorly. The usual way (MP3 does it too) is to cut it into pieces: 512 samples each, a new piece every 256, multiply each by sin(π(i + ½) ÷ 512) before fft; to rebuild, ifft, multiply again, and add the pieces up. The two windows, overlapped by half a piece, add up to exactly 1, so the seams disappear. Here sin goes round once in 4096, so the window is <b>sin(4 * i + 2)</b> (÷ 32768).</p>
+<p>An fft result is symmetric: item k and item n − k have the same real part and opposite imaginary parts. If you keep only the first half, put the other half back before ifft: <b>re[n - k] = re[k]</b>, <b>im[n - k] = -im[k]</b>, or the result comes out wrong.</p>
 <p>Costs <b>1720 bits</b> for fft and <b>419 bits</b> more for ifft, plus sin for both. This is the method Cooley and Tukey published in 1965 (Gauss used it in 1805): n log n multiplications instead of n². Implementation:</p>
 <pre>def fftcore(re, im, sg):
     n = len(re)

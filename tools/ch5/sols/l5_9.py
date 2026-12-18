@@ -106,7 +106,6 @@ def _sols(L):
         for x in am: B1.w(min(127, round(x * 2)), 7)
     B1.w(len(gen.LBASS), 5)
     for m in gen.LBASS: B1.w(round(gen.hz(m)), 8)
-    d1 = D1.replace('amp.append(read(7) << 15)', 'amp.append(read(7) << 15)')
     # 二星
     head = f"AMP = {round(S * 64)}\nBW = [{', '.join(map(str, gen.VBW))}]\n"
     D2 = head + ISQ + GAIN + SING + BASS + INST + FM2 + """snd = []
@@ -158,7 +157,7 @@ for j in range(read(5)):
     for m, d, v in gen.LULLABY: B3.w(m - 50, 4); B3.w({1: 0, 2: 1, 4: 2}[d], 2); B3.w(VOW.index(v), 3)
     B3.w(len(gen.LBASS), 5)
     for m in gen.LBASS: B3.w(m - 38, 3)
-    return [(d1, [B1.b], 'every harmonic of every note stored, like the earlier levels'),
+    return [(D1, [B1.b], 'every harmonic of every note stored, like the earlier levels'),
             (D2, [B2.b], 'five vowels as three formants each; the decoder works out every harmonic'),
             (D3, [B3.b], 'notes as semitones above D3 (bass above D2), three lengths, formants in 10 Hz steps')]
 

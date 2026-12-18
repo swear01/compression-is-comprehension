@@ -50,9 +50,6 @@ for k in range(6):
     a.append(read(5) << 11)
     r.append(65535 - read(8))
 snd = []
-C = []
-for j in range(128):
-    C.append([])
 for j in range(read(6)):
     m = read(5)
     f = 822074
@@ -68,17 +65,16 @@ for j in range(read(6)):
     if c == 3:
         n = 16
         d = 800
-    w = C[m * 4 + c]
-    if len(w) == 0:
-        g = a + []
-        ph = 0
-        for i in range(d):
-            ph += f
-            v = 0
-            for k in range(6):
-                v += g[k] * sin((k + 1) * (ph >> 13))
-                g[k] = g[k] * r[k] >> 16
-            w.append(128 + (v + (1 << 24) >> 25))
+    w = []
+    g = a + []
+    ph = 0
+    for i in range(d):
+        ph += f
+        v = 0
+        for k in range(6):
+            v += g[k] * sin((k + 1) * (ph >> 13))
+            g[k] = g[k] * r[k] >> 16
+        w.append(128 + (v + (1 << 24) >> 25))
     for q in range(n):
         snd += w
 """
@@ -91,7 +87,7 @@ def _sols(L):
     for m, d in gen.PIPA: B3.w(31 if m is None else m - 55, 5); B3.w(DUR[d], 2)
     return [(D1, [B1.b], 'instrument: each harmonic\'s strength and how fast it fades; then every pluck'),
             (D2, [B2.b], 'fewer bits for the instrument: the ear does not need them'),
-            (D3, [B3.b], 'notes as semitones above low G (each one 2^(1/12) higher), four lengths; a whole note is 16 quick plucks; each note is computed once and reused')]
+            (D3, [B3.b], 'notes as semitones above low G (each one 2^(1/12) higher), four lengths; a whole note is 16 quick plucks of the same sound, computed once')]
 
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import tc
