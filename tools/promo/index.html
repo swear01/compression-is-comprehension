@@ -230,7 +230,6 @@ async function ch5() {   // 只放 5-5 琵琶（按錯一個音、從頭）。�
   await swap('squeeze', async () => { await sleep(100); while (GE('!!(job || pending)')) await sleep(50); show('game'); });   // 已經在跑的那次，等它跑完（不重跑）
   Score.stop(.3); GE(`$('sndO').click()`); await sleep(5600);
   GE(`if (sndPlay) sndStop()`);
-  await ch5scene(true);
 }
 async function ch5scene(short) {   // short：前面已經放了真的關卡，這裡只留中繼站和信標
   await swap('hard', () => { show('canvas'); clear(); });
@@ -833,12 +832,21 @@ function driver() {   // 這個函式整個搬進遊戲的 window 裡跑
   window.requestAnimationFrame = cb => raf(() => cb(vnow()));
   const acs = new Set(), AC = window.AudioContext || window.webkitAudioContext;   // 記下遊戲的 AudioContext，暫停時停住
   for (const m of ['createGain', 'createOscillator', 'createBufferSource']) { const o = AC.prototype[m]; AC.prototype[m] = function (...a) { acs.add(this); return o.apply(this, a); }; }
+  // 所有接到喇叭的聲音先過一個推子：換段時把上一段遊戲裡還在響的聲音淡掉再停
+  const faders = new Map(), oc = AudioNode.prototype.connect, od = AudioNode.prototype.disconnect;
+  const fader = d => { let f = faders.get(d); if (!f) { f = d.context.createGain(); oc.call(f, d); faders.set(d, f); } return f; };
+  AudioNode.prototype.connect = function (d, ...r) { if (d instanceof AudioDestinationNode) { oc.call(this, fader(d), ...r); return d; } return oc.call(this, d, ...r); };
+  AudioNode.prototype.disconnect = function (d, ...r) { return od.call(this, d instanceof AudioDestinationNode ? fader(d) : d, ...r); };
   window.D = {
     warp(s) { v0 = vnow(); r0 = pn(); k = s; if (D.held) D.held.k = s; },
     held: null, pacc: 0, pat: 0,
     pause(on) {   // 宣傳片暫停：遊戲的時鐘停住、打字停住、聲音停住、CSS 轉場停住
       if (on && !D.held) { D.held = { k, pt: !!playTimer }; playFrames(false); D.pat = Date.now(); v0 = vnow(); r0 = pn(); k = 0; for (const c of acs) c.suspend(); document.getAnimations().forEach(a => a.pause()); }
       if (!on && D.held) { const s = D.held.k, pt = D.held.pt; D.held = null; if (pt) playFrames(true); D.pacc += Date.now() - D.pat; v0 = vnow(); r0 = pn(); k = s; for (const c of acs) c.resume(); document.getAnimations().forEach(a => a.play()); }
+    },
+    fade(ms = 350) {   // 換段：遊戲的聲音在 ms 內淡掉，然後真的停掉，推子回到 1
+      for (const f of faders.values()) { const t = f.context.currentTime; f.gain.cancelScheduledValues(t); f.gain.setValueAtTime(f.gain.value, t); f.gain.linearRampToValueAtTime(0, t + ms / 1000); }
+      setTimeout(() => { try { onLeaveGame.forEach(f => f()); Sound.fourier.stop(0); Sound.beacon.stop(); } catch {} for (const f of faders.values()) { const t = f.context.currentTime; f.gain.cancelScheduledValues(t); f.gain.setValueAtTime(1, t + .05); } }, ms + 20);
     },
     now: () => (D.held ? D.pat : Date.now()) - D.pacc,
     sleep: ms => new Promise(r => { const end = D.now() + ms; const f = () => { const w = end - D.now(); if (w <= 0 && !D.held) return r(); setTimeout(f, D.held ? 50 : Math.min(w, 50)); }; f(); }),
@@ -994,12 +1002,13 @@ const SEGS = [
   { n: '3-19', f: () => storyLevel('3-19'), d: 9 },
   { n: '第四章', f: ch4, d: 16.6 },
   { n: '4-10', f: () => storyLevel('4-10'), d: 8.5 },
-  { n: '第五章', f: ch5, d: 21 },
+  { n: '第五章', f: ch5, d: 12 },
+  { n: '中繼站', f: () => ch5scene(true), d: 9.1 },
   { n: '第六章', f: ch6, d: 8.5 },
   { n: '6-5', f: () => storyLevel('6-5'), d: 10.5 },
   { n: '片尾', kind: 'canvas', f: ending, d: 12 },
 ];
-try { const m = JSON.parse(localStorage.getItem('promo-durs3') || '{}'); for (const x of SEGS) if (m[x.n]) x.d = m[x.n]; } catch {}
+try { const m = JSON.parse(localStorage.getItem('promo-durs4') || '{}'); for (const x of SEGS) if (m[x.n]) x.d = m[x.n]; } catch {}
 let cur = -1, segT0 = 0, seekTo = null, gen = 0;
 async function enter(i, cold) {   // 進到第 i 段之前：開場三段一鏡到底；其他段自己帶轉場，直接跳進來時先把畫面收起來
   const x = SEGS[i];
@@ -1022,6 +1031,7 @@ async function film(from = 0) {
         for (; i < SEGS.length; i++) {
           await enter(i, cold); cold = false;
           cur = i; segT0 = vt(); await SEGS[i].f();
+          if (!SEGS[i].kind) GE('D.fade(350)');   // 上一段遊戲裡的聲音淡出，不漏到下一段
           SEGS[i].d = (vt() - segT0) / 1000; saveDurs(); layoutSeek();
         }
         await black(true, 400); break;
@@ -1037,7 +1047,7 @@ async function film(from = 0) {
     stage.classList.remove('play'); if (!recording) $('ui').hidden = false;
   }
 }
-const saveDurs = () => { try { localStorage.setItem('promo-durs3', JSON.stringify(Object.fromEntries(SEGS.map(x => [x.n, +x.d.toFixed(2)])))); } catch {} };
+const saveDurs = () => { try { localStorage.setItem('promo-durs4', JSON.stringify(Object.fromEntries(SEGS.map(x => [x.n, +x.d.toFixed(2)])))); } catch {} };
 // 暫停：片子的時鐘、配樂、遊戲（時鐘、打字、聲音）、CSS 轉場全部停住；空白鍵或進度條左邊的鈕
 function setPause(on) {
   if (on === paused || (on && (cur < 0 || recording))) return;
