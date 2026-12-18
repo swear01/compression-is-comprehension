@@ -512,6 +512,9 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
     def _pay(n):
         steps[0] += n
         if lp and n: prof[_here()] += n; paid[0] += n
+        if lean and n and steps[0] > limit:   # lean 只在段頭比上限：大小補收的錢在這裡就要比，免得一段直線程式補收很多還算過關
+            line[0] = _here()
+            raise StepLimit(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), line[0])
 
     def _stop(b, lib=False):   # lean：這一段一開始就整段收了，超過上限時照每一行的步數找出是哪一行越過的，步數也退回那一行
         own = (_LIBB if lib else ins.blocks)[b]

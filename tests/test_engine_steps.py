@@ -104,6 +104,11 @@ class Bytecode(unittest.TestCase):
         lean = engine._exec(src, {}, 10 ** 6)[1]; fast = engine._exec(src, {}, 10 ** 6, watch={'lo': 10 ** 9, 'hi': 10 ** 9 + 1})[1]
         self.assertEqual(lean, fast)
 
+    def test_lean_size_charge_hits_limit(self):   # 直線程式裡大小補收的錢也要擋上限（不能等到下一段）
+        with self.assertRaises(engine.StepLimit) as e:
+            engine._exec('a = 1\nx = [0] * 100000\nb = 2\n', {}, 10)
+        self.assertEqual(e.exception.line, 2)
+
     def test_guard_catches_raw_ops(self):   # 沒插樁的程式一定會被抓到
         with self.assertRaises(AssertionError):
             engine.check_bytecode(compile('a = 1\nb = a + 1', '<raw>', 'exec'))
