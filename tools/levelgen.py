@@ -39,7 +39,7 @@ def sha(px): return hashlib.sha256(bytes(px)).hexdigest()[:16]
 
 def bits_pack(blob):   # '0'/'1' 的文字（可以有換行）→ (base64, bit 數)；高位在前，最後補 0
     b = ''.join(blob.split()); n = len(b)
-    return base64.b64encode(int(b.ljust((n + 7) // 8 * 8, '0') or '0', 2).to_bytes((n + 7) // 8, 'big')).decode('ascii'), n
+    return base64.b64encode(int(b + '0' * (-n % 8) or '0', 2).to_bytes((n + 7) // 8, 'big')).decode('ascii'), n
 def bits_unpack(b64, n):   # 反過來，排成每行 64 個（和 levels.js 原本的 blob 一樣；index.html 的 blobText 同一個做法）
     s = ''.join(f'{x:08b}' for x in base64.b64decode(b64))[:n]
     return '\n'.join(s[i:i + 64] for i in range(0, n, 64))
@@ -68,8 +68,13 @@ def pack_enc(v):
     return {'w': w, 'n': n, 'b': bits_pack(t)[0]}
 def pack_dec(o):
     if 's' in o: return o['s']
-    w, n = o['w'], o['n']; t = ''.join(f'{x:08b}' for x in base64.b64decode(o['b']))
-    return [int(t[i * w:(i + 1) * w], 2) for i in range(n)]
+    w, n = o['w'], o['n']; mask = (1 << w) - 1; out = []; acc = k = 0   # 高位在前，每 w bits 一個數（不切字串：MicroPython 的字串切片是 O(n)）
+    for x in base64.b64decode(o['b']):
+        acc = acc << 8 | x; k += 8
+        while k >= w and len(out) < n:
+            k -= w; out.append(acc >> k & mask)
+        acc &= (1 << k) - 1
+    return out
 def text_cases(src, sym):   # 回傳每一筆的資料（字串）
     import engine
     shared = [int(c) for c in ''.join(src['blob'].split())] if 'blob' in src else pack_dec(src['shared'])   # blob：劇情題自己的 0/1 文字

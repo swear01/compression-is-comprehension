@@ -109,7 +109,7 @@ def price(src, w):
             if n.value: ex(n.value)
 
     if tree.body: stmts(tree.body)
-    return sum(per.values()), dict(per)
+    return sum(per.values()), dict(per.items())
 
 
 def _gen(n):   # 插樁自己產生的運算（原地算的小整數運算、型別檢查）：計價檢查放行
@@ -291,7 +291,8 @@ FAST_OK = {'BINARY_OP', 'COMPARE_OP', 'IS_OP'}   # fast／lean：這幾種由 ch
 
 
 def check_bytecode(code, ok=()):
-    import dis
+    try: import dis
+    except ImportError: return   # 桌面版的 MicroPython 沒有 dis：插樁後的樹由 desktop/runtime/lib/ast.py 寫回原始碼，只會有計價過的運算
     for ins in dis.get_instructions(code):
         if ins.opname in UNCHARGED and ins.opname not in ok and not (ins.opname == 'LIST_EXTEND' and ins.argval == 1   # [1, 2, 3] 由常數 tuple 展開，大小寫死在程式裡
                                             or ins.opname == 'BINARY_OP' and ins.argrepr == '[]'):   # 3.14 起 x[i] 也編成 BINARY_OP
@@ -344,6 +345,9 @@ def scan(v):
             elif ty is str: n += len(y)
             elif ty is int: w += y.bit_length() // 64
     return n // SCAN + w
+
+try: from _cicmeter import scan, size   # 桌面版（MicroPython）：同樣的規則寫成 C（desktop/micropython/cicmeter），網頁版沒有這個模組
+except ImportError: pass
 
 
 class _TraceDone(Exception): pass   # 回放：記到要的那一段就停，不用跑完
@@ -415,6 +419,12 @@ def _safe_at(v, i, memo=None):   # 回放時看的中間結果不一定長得像
 
 
 def _tb_line(e):   # lean 模式沒有每行記行號：從 traceback 找玩家程式裡最後一個出事的地方
+    if not hasattr(e, '__traceback__'):   # 桌面版的 MicroPython：例外沒有 __traceback__，從印出來的 traceback 找
+        import io
+        buf = io.StringIO(); sys.print_exception(e, buf); L = None
+        for ln in buf.getvalue().split('\n'):
+            if '"<program>", line ' in ln: L = int(ln.split('"<program>", line ')[1].split(',')[0])
+        return L
     L, tb = None, e.__traceback__
     while tb is not None:
         if tb.tb_frame.f_code.co_filename == '<program>': L = tb.tb_lineno
@@ -1247,7 +1257,7 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
                 if relay and len(relay.cost) == len(out): r.setdefault('cost', []).append(relay.cost)
                 if spec:   # 攤平、檢查、照 tol 判定
                     flat = flatten(out, len(data), var)
-                    show = bytes(min(255, max(0, x)) for x in flat[:len(data)]).ljust(len(data), b'\0')
+                    show = bytes(min(255, max(0, x)) for x in flat[:len(data)]); show += bytes(len(data) - len(show))   # 不夠長補 0（桌面版沒有 bytes.ljust）
                     r['outputs'].append(base64.b64encode(show).decode('ascii'))
                     if len(flat) != len(data):
                         fr = spec.get('frames', 1); fz, fe = (f'，{fr} 幀', f', {fr} frames') if fr > 1 else ('', '')
