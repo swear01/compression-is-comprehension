@@ -541,9 +541,14 @@ async function recordFilm() {
   const mime = types.find(t => MediaRecorder.isTypeSupported(t));
   const mr = new MediaRecorder(st, { mimeType: mime, videoBitsPerSecond: 24e6, audioBitsPerSecond: 256e3 }), chunks = [];
   mr.ondataavailable = e => e.data.size && chunks.push(e.data);
-  await sleep(800); mr.start(1000);
-  await film(); await sleep(500);
-  mr.stop(); await new Promise(r => mr.onstop = r); on = false; ds.getTracks().forEach(t => t.stop());
+  try {
+    await new Promise(r => setTimeout(r, 800)); mr.start(1000);
+    await film(); await new Promise(r => setTimeout(r, 500));
+    mr.stop(); await new Promise(r => mr.onstop = r);
+  } finally {   // 不管播完、按 Esc 或出錯，都要把分享停掉（瀏覽器的分享列才會關）
+    on = false; if (mr.state !== 'inactive') try { mr.stop(); } catch {}
+    ds.getTracks().forEach(t => t.stop());
+  }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(chunks, { type: mime })); a.download = '小即是曉_宣傳片.' + (mime.includes('mp4') ? 'mp4' : 'webm'); a.click();
 }
 const onKey = e => { if (e.key === 'Escape') stopped = true; };
