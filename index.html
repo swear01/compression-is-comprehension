@@ -2058,7 +2058,7 @@ function finishReplay(j, out, err) {
   const r = JSON.parse(out), ev = r.events ?? [];
   if (!ev.length) { $('msg').className = 'bad'; $('msg').textContent = t('replayNone'); return; }
   let k = ev.length - 1;
-  if (r.mark != null) k = Math.max(0, ev.findIndex(e => e[1] === r.mark));   // 寫出錯的值的那一行（引擎在這一段每一步都看過）
+  if (r.mark != null) k = r.mark;   // 寫出錯的值的那一行（引擎在這一段每一步都看過）
   else if (j.d.at != null && r.back) { for (let i = ev.length - 1; i >= 0; i--) if (ev[i][1] < r.end) { k = i; break; } }
   rp = { events:ev, k, mark:k, d:j.d, error:r.error, rev:editRev, near:j.d.at != null && r.mark == null };
   ltab = 'replay'; renderLeftTab(); renderReplay(true);

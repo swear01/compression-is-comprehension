@@ -336,6 +336,7 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
         if sys.exc_info()[1] is not None: return
         if prof is not None: prof[line[0] or 0] += steps[0] - mark[0]; mark[0] = steps[0]
         line[0] = L
+        if watch is not None and 'lo' in watch and L is not None and watch['lo'] <= steps[0] <= watch['hi']: _rec(L, steps[0], sys._getframe(1).f_back)   # 回放：回到呼叫的那一行（不收步數）
 
     def _watch(L):
         s = steps[0]; w = watch
@@ -740,7 +741,7 @@ def _replay(d, src, packs, cases, sym, spec, limit, card):
         if len(w['events']) >= REPLAY or end - span <= start or span >= 1 << 24: break
         span *= 16
     ev, hits = list(w['events']), list(w['hits']); w['depth'] = list(w['depth'])
-    cut = len(ev)
+    cut = len(ev); mark = None
     if probe:   # 多層的輸出找的時候是隔幾步看一次：這一段每一步都看過，找出最後一次變成錯的值的前一步，就是寫出它的那一行
         t = next((j for j in range(len(hits) - 1, 0, -1) if hits[j] and not hits[j - 1]), None)
         if t is not None:
@@ -754,9 +755,11 @@ def _replay(d, src, packs, cases, sym, spec, limit, card):
                 if dep[j] != want: break
                 cands.append(j)
             pick = next((c for c in cands if re.search(rf'\b{name}\b', lines[ev[c][0] - 1] if 0 < ev[c][0] <= len(lines) else '')), t - 1)
-            r['mark'] = ev[pick][1]; cut = min(len(ev), t + 10)   # 留到它後面幾步就好
-        elif ev and not r['back']: r['mark'] = ev[-1][1]
-    r['events'] = ev[max(0, cut - REPLAY):cut]; r['end'] = end
+            mark = pick; cut = min(len(ev), t + 10)   # 留到它後面幾步就好
+        elif ev and not r['back']: mark = len(ev) - 1
+    lo = max(0, cut - REPLAY)
+    r['events'] = ev[lo:cut]; r['end'] = end
+    if mark is not None and mark >= lo: r['mark'] = mark - lo   # 回傳的 events 裡第幾個（同一步可能有兩個：函式 return 回到呼叫的那一行不收步數）
     return json.dumps(r, ensure_ascii=False)
 
 

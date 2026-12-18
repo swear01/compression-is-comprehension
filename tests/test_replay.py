@@ -42,10 +42,16 @@ class Lines(unittest.TestCase):
         e = judge('data = []\ni = 0\nwhile 1 // (1 - i):\n    i += 1\n', json.dumps({'case': 0, 'step': r['at']}))
         self.assertEqual(e['events'][-1][0], 3)
 
+    def test_caller_crash_after_return(self):   # f() 回來以後那一行才出錯：回放停在呼叫的那一行
+        dec = 'def f():\n    return 1\ndata = []\nx = f() // 0\n'
+        r = judge(dec); self.assertEqual(r['line'], 4)
+        e = judge(dec, json.dumps({'case': 0, 'step': r['at']}))
+        self.assertEqual(e['events'][-1][0], 4)
+
     def test_cyclic_intermediate(self):   # 中間自己包含自己：回放不會出錯，照樣找到寫出錯值的那一行
         L = json.dumps({'id': 't', 'sym': ['A', 'B'], 'data': 'A'})
         e = json.loads(engine.judge(L, '', 'data = []\ndata.append(data)\ndata = [1]\nx = 0\n', '1', 'zh', '', None, json.dumps({'case': 0, 'at': 0, 'val': 1})))
-        self.assertEqual([x[0] for x in e['events'] if x[1] == e['mark']], [3])
+        self.assertEqual([e['events'][e['mark']][0]], [3])
 
     def test_rgb332_worst(self):
         L = json.dumps({'id': 't', 'image': {'w': 2, 'h': 1, 'fmt': 'rgb332'}, 'data': engine.base64.b64encode(engine.zlib.compress(bytes([0, 31]))).decode(), 'tol': 'psnr:99'})
@@ -122,7 +128,7 @@ class Replay(unittest.TestCase):
         for dec, want in (('def f():\n    return 1\ndata = []\ndata.append(f())\nx = 0\n', 4),
                           ('def put(v):\n    data.append(v)\ndata = []\nput(1)\nx = 0\n', 2)):
             e = json.loads(engine.judge(L, '', dec, '1', 'zh', '', None, json.dumps({'case': 0, 'at': 0, 'val': 1})))
-            self.assertEqual([x[0] for x in e['events'] if x[1] == e['mark']], [want], dec)
+            self.assertEqual([e['events'][e['mark']][0]], [want], dec)
 
     def test_short(self):
         self.assertEqual(engine._short(list(range(20))), '[0, 1, 2, …, 16, 17, 18, 19] (20)')
