@@ -3,6 +3,24 @@
 #        relay(前文) 的狀態就是從這份算出來的；遊戲裡從來不整份給玩家看，只在 6-3 列出大小。
 # ENCYCLOPEDIA：鴻雁號船上的百科（挑戰題「百科」的資料；6-2 送進網路的條目也出自這裡）。
 
+import os
+_B = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arecibo.txt')).read().strip()   # 1974 年阿雷西博天文台送出的 1679 個脈衝（OEIS A248747），1 是有、0 是沒有
+assert len(_B) == 1679 == 23 * 73
+ARECIBO = '\n'.join(_B[i:i + 23].replace('1', '#').replace('0', ' ') for i in range(0, 1679, 23))   # 23 欄 × 73 列
+
+# 網路自己的流量（外星的）：#R 路由（來源、目的、序號、內容），#Q 引用更早的訊息（一來一回 8.7 年），#A 很舊的存檔。
+# 節點 01–0E 加上太陽焦線那一個（7F），十幾個。
+ALIEN = '''#R 0E 7F 00 01 ?PROG
+#R 7F 0E 00 01 =PROG
+#R 01 7F 3A 2C > |:.|::|.:||:.|
+#R 7F 0B 3A 2D > |:.|::|.:||:.|
+#R 0B 7F 3A 2E =
+#Q 0C 7F 4C1 <4C0 +8.7Y |::.|.::|
+#Q 7F 0C 4C2 <4C1 +8.7Y |.::|::.|
+#A 7F T-4812Y |.|..|...|.....|.......|
+#A 7F T-1209Y |:|::|:::|
+'''
+
 PRIMES = ' '.join(str(n) for n in range(2, 300) if all(n % d for d in range(2, int(n ** .5) + 1)))
 
 HEARD = '''. .. ... .... ..... ...... ....... ........ ......... ..........
@@ -10,11 +28,7 @@ HEARD = '''. .. ... .... ..... ...... ....... ........ ......... ..........
 ''' + PRIMES + '''
 1420405751
 1420405751
-#R 0E 7F 00 01 ?PROG
-#R 0E 7F 00 01 ?PROG
-#R 0E 31 00 02 =
-#R 0E 31 00 03 =
-This is London calling. Here is the news.
+''' + ALIEN + ALIEN + '#A 7F 1679\n' + ARECIBO + '\n' + '''This is London calling. Here is the news.
 This is London calling. Here is the weather.
 At the tone the time will be twelve hours exactly.
 At the tone the time will be twelve hours and one minute.
@@ -253,6 +267,54 @@ A probe launched in 1977. It passed Jupiter and Saturn and then left the heliopa
 
 PIONEER 10
 A probe launched in 1972, the first to cross the asteroid belt and pass Jupiter. Its last signal reached Earth in 2003.
+
+CLAUDE SHANNON
+An engineer who in 1948 showed how to measure information in bits, and how few bits a message needs.
+
+DAVID HUFFMAN
+A student who in 1952 found the best way to give each symbol a whole number of bits.
+
+ABRAHAM LEMPEL AND JACOB ZIV
+Two engineers who in 1977 and 1978 showed how to compress a message by copying from what came before.
+
+HUTTER PRIZE
+A prize for compressing a large piece of an encyclopedia. Its idea is that to compress text well, a program must understand it.
+
+KOLMOGOROV COMPLEXITY
+The length of the shortest program that prints a given message. No program can find it for every message.
+
+MORSE CODE
+A code of short and long signals. The common letter E is one short signal; the rare letter Q is four.
+
+SPUTNIK 1
+The first satellite, launched in 1957. Its radio sent only beeps.
+
+APOLLO 11
+The first crewed landing on the Moon, in 1969.
+
+INTERNATIONAL SPACE STATION
+A station that went around the Earth about every 90 minutes. People lived on it for more than twenty years.
+
+LIGHT DELAY
+The time a radio message takes to arrive. From Mars it is a few minutes; from the edge of the solar system it is most of a day.
+
+STAR
+A ball of hot gas that makes its own light. The Sun is a star.
+
+GALAXY
+A great group of stars. The Sun is one of some hundred billion stars in the Milky Way.
+
+COSMIC MICROWAVE BACKGROUND
+Faint radio light left over from the early universe. It comes from every direction, and an antenna pointed at empty sky hears it as noise.
+
+NOISE
+A signal with no pattern. It cannot be compressed, because there is nothing in it to guess.
+
+WATER
+The most needed thing on a ship. Almost all of it is cleaned and used again.
+
+AIR
+On a ship, air is made from water and cleaned by machines and plants.
 
 ALBATROSS
 The first crewed ship to the outer solar system. It left Earth two years before Anser. Contact lost. Communication failure, under investigation.

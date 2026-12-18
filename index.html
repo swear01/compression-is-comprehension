@@ -1895,11 +1895,12 @@ const talk = (() => {
     [...text].forEach((c, i) => {
       const k = cost?.[i], mine = k == null && !!cost;
       if (beat != null && i >= beat) { if (c !== '\n') { at += BEAT; if (++beats === BEATS) beatEnd = at + BEAT; } }
-      else if (mine) { at += run ? 1 / (RATE * SENT) : .5; run = true; } else { at += 1 / RATE; run = false; }
+      else if (mine) { at += run ? 1 / (RATE * SENT) : .5; run = true; }
+      else { at += k == null ? 1 / RATE : .004 + .008 * Math.min(k, 8); run = false; }   // 節點接的字：越意外打得越慢，猜中的一下就過去
       if (c === '\n') { rows++; col = 0; return; }
       if (c === ' ' && col) { const m = text.slice(i + 1).search(/[ \n]|$/); if (col + 1 + m > COLS) { rows++; col = 0; return; } }   // 照字詞換行
       if (col >= COLS) { rows++; col = 0; }
-      cells.push({ c, r:rows, x:col++, at, kind:mine ? 'dim' : k != null && k < 1 ? 'gold' : 'fg', bits:k ?? 0 });
+      cells.push({ c, r:rows, x:col++, at, kind:mine ? 'dim' : k != null && k < 1 ? 'gold' : 'fg', bits:k ?? 0, beat:beat != null && i >= beat });
     });
     rows++; end = at + (beat != null ? BEAT : .6);
   }
@@ -1925,12 +1926,15 @@ const talk = (() => {
   function frame(now) {
     t0 ??= now; shown = (now - t0) / 1000;
     if (shown >= (beatEnd ?? end)) { shown = Infinity; black = beatEnd != null; paint(); $('msg').style.visibility = ''; return; }   // 6-5：N 跳完切黑
+    const nb = cells.filter(q => q.beat && q.at <= shown).length;
+    if (nb > heard) { heard = nb; Sound.sfx('beat'); }   // 6-5：N 每跳一下（audio.js 有這個聲音才響）
     paint(); raf = requestAnimationFrame(frame);
   }
+  let heard = 0;
   return {
     paint,
     start(L, out) {
-      cancelAnimationFrame(raf); t0 = undefined; black = false;
+      cancelAnimationFrame(raf); t0 = undefined; black = false; heard = 0;
       const css = getComputedStyle(document.documentElement);   // 顏色每次開始時讀一次，不在每一幀讀
       colors = Object.fromEntries(['dim', 'gold', 'fg'].map(k => [k, css.getPropertyValue('--' + k)]));
       beat = L.draw.beat; layout(String(out), last?.cost?.[0]);
