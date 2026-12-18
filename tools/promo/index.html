@@ -287,7 +287,7 @@ async function universe() {
     g.lineCap = 'round';
     for (const p of P) {
       const r = ex * p.sp * 760 * (1 + u * .2), x0 = Math.cos(p.a) * r, y0 = Math.sin(p.a) * r * .75;
-      const [gx, gy] = tf(p.gx, p.gy);
+      const gx = p.gx * c - p.gy * s * 1.9, gy = p.gx * s / 1.9 + p.gy * c;   // 同 tf()，展開免得每顆星配一個陣列
       let x = lerp(x0, gx, toG), y = lerp(y0, gy, toG);
       x = (x - fx * fk) * zoom + W / 2; y = (y - fy * fk) * zoom + H / 2;
       if (x < -50 || x > W + 50 || y < -50 || y > H + 50) continue;
@@ -338,7 +338,7 @@ async function home() {
     const a2 = clamp((t - 1.1) / .6);
     if (a2 > 0) {
       // 2.6 秒後往地球頂上（發射台）衝：球越來越大，頂端停到 y=900，變成下一段的地平線
-      const d = ease(clamp((t - 2.6) / .8)), R = lerp(40, 330, ease(clamp((t - 1.1) / 1.5))) * Math.exp(d * Math.log(EARTH_R / 330)), X = W / 2, Y = lerp(H / 2 - 330, GROUND, d) + R;
+      const d = ease(clamp((t - 2.6) / .8)), R = lerp(40, 330, ease(clamp((t - 1.1) / 1.5))) * (EARTH_R / 330) ** d, X = W / 2, Y = lerp(H / 2 - 330, GROUND, d) + R;
       g.globalAlpha = a2; g.lineWidth = 2; g.strokeStyle = FG;
       g.fillStyle = BG; g.beginPath(); g.arc(X, Y, R, 0, Math.PI * 2); g.fill(); g.stroke();
       g.strokeStyle = '#6d6758'; g.lineWidth = 1.4; g.globalAlpha = a2 * clamp(1 - d * 2.5);
@@ -357,7 +357,7 @@ async function launch() {
   const cx = W / 2 + 120, s = .9, pad = 70, top0 = GROUND - pad - 465 * s;
   const gan = gantry(cx - 230, top0 + 40, GROUND - pad);
   const padL = [[cx - 150, GROUND], [cx - 150, GROUND - pad], [cx - 40, GROUND - pad]], padR = [[cx + 40, GROUND - pad], [cx + 150, GROUND - pad], [cx + 150, GROUND]];
-  const smoke = []; let lastT = 0, beeped = -1, lit = false, swelled = false;
+  let smoke = [], lastT = 0, beeped = -1, lit = false, swelled = false;
   const ign = 1.9, lift = 2.5, back = 3.7, far = 5.0, end = 8.4;
   const ECx = cx, ECy = GROUND + EARTH_R;   // 地心
   const rocketY = t => { const r = t - lift; return r > 0 ? 260 * r * r + 80 * r : 0; };   // 往上飛了多高（世界座標）
@@ -396,8 +396,9 @@ async function launch() {
         smoke.push({ x: cx + (rnd() - .5) * 30, y: onPad ? GROUND - pad + 10 : nz + 30, vx: side * (onPad ? 260 + 380 * rnd() : 60), vy: onPad ? -40 * rnd() : 40 + 60 * rnd(), r: 14 + 14 * rnd(), g: 50 + 60 * rnd(), born: t, sh: rnd() });
       }
     }
-    for (const p of smoke) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - 1.4 * dt; p.vy *= 1 - 1.5 * dt; p.y = Math.min(p.y, GROUND - p.r * .5); p.r += p.g * dt; }
-    for (const p of smoke) { const age = t - p.born, c = Math.round(lerp(52, 26, clamp(age / 2.5)) + p.sh * 10); g.fillStyle = `rgba(${c + 4},${c + 2},${c - 4},${clamp(1.4 - age / 3)})`; g.beginPath(); g.arc(p.x, p.y, p.r, 0, Math.PI * 2); g.fill(); }
+    smoke = smoke.filter(p => t - p.born < 4.2);   // 完全透明的就丟掉
+    for (const p of smoke) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - 1.4 * dt; p.vy *= 1 - 1.5 * dt; p.y = Math.min(p.y, GROUND - p.r * .5); p.r += p.g * dt;
+      const age = t - p.born, c = Math.round(lerp(52, 26, clamp(age / 2.5)) + p.sh * 10); g.fillStyle = `rgba(${c + 4},${c + 2},${c - 4},${clamp(1.4 - age / 3)})`; g.beginPath(); g.arc(p.x, p.y, p.r, 0, Math.PI * 2); g.fill(); }
     // 火焰：金色的水滴，一直抖
     if (t > ign && sc > .02) {
       const fl = (110 + 120 * clamp((t - ign) / .5)) * (1 + .12 * Math.sin(t * 47) + .08 * (rnd() - .5));
@@ -634,7 +635,7 @@ async function film(from = 0) {
         for (; i < SEGS.length; i++) {
           await enter(i, cold); cold = false;
           cur = i; segT0 = performance.now(); await SEGS[i].f();
-          SEGS[i].d = (performance.now() - segT0) / 1000; saveDurs();
+          SEGS[i].d = (performance.now() - segT0) / 1000; saveDurs(); layoutSeek();
         }
         await black(true, 400); break;
       } catch (e) {
@@ -653,22 +654,23 @@ const saveDurs = () => { try { localStorage.setItem('promo-durs', JSON.stringify
 const seek = i => { if (cur < 0 || recording) return; seekTo = Math.max(0, Math.min(SEGS.length - 1, i)); stopped = true; };
 // 進度條：每段一格，寬度照長度；滑鼠動了才出現，兩秒不動就收起來；錄影時不出現
 const bar = $('seek').querySelector('.bar'), segEls = [];
-function layoutSeek() {
-  const tot = SEGS.reduce((a, x) => a + x.d, 0); let a = 0;
+let seekTot = 0;
+function layoutSeek() {   // 只在一開始和每段量到新長度時排
+  const tot = seekTot = SEGS.reduce((a, x) => a + x.d, 0); let a = 0;
   SEGS.forEach((x, i) => {
-    let el = segEls[i]; if (!el) { el = segEls[i] = document.createElement('div'); el.className = 'seg'; el.innerHTML = '<span></span>'; el.firstChild.textContent = x.n; bar.insertBefore(el, bar.firstChild); }
+    let el = segEls[i]; if (!el) { el = segEls[i] = document.createElement('div'); el.className = 'seg'; el.innerHTML = '<span></span>'; el.firstChild.textContent = x.n; bar.insertBefore(el, bar.querySelector('.fill')); }
     el.style.left = a / tot * 100 + '%'; el.style.width = x.d / tot * 100 + '%'; el.dataset.a = a; a += x.d;
   });
-  return tot;
 }
-const segAt = x => { const r = bar.getBoundingClientRect(), tot = SEGS.reduce((a, s) => a + s.d, 0), t = (x - r.left) / r.width * tot; let a = 0; for (let i = 0; i < SEGS.length; i++) { a += SEGS[i].d; if (t < a) return i; } return SEGS.length - 1; };
+layoutSeek();
+const segAt = x => { const r = bar.getBoundingClientRect(), t = (x - r.left) / r.width * seekTot; let a = 0; for (let i = 0; i < SEGS.length; i++) { a += SEGS[i].d; if (t < a) return i; } return SEGS.length - 1; };
 let drag = -1;   // 拖的時候只亮著要去的那段，放開才跳
 $('seek').addEventListener('pointerdown', e => { drag = segAt(e.clientX); $('seek').setPointerCapture(e.pointerId); });
 $('seek').addEventListener('pointermove', e => { if (drag >= 0) drag = segAt(e.clientX); });
 $('seek').addEventListener('pointerup', e => { if (drag >= 0) seek(segAt(e.clientX)); drag = -1; });
 (function tickSeek() {
   if (cur >= 0) {
-    const tot = layoutSeek(), p = (+segEls[cur].dataset.a + Math.min((performance.now() - segT0) / 1000, SEGS[cur].d)) / tot * 100;
+    const p = (+segEls[cur].dataset.a + Math.min((performance.now() - segT0) / 1000, SEGS[cur].d)) / seekTot * 100;
     bar.querySelector('.fill').style.width = p + '%'; bar.querySelector('.head').style.left = p + '%';
     segEls.forEach((el, i) => el.classList.toggle('hot', i === (drag >= 0 ? drag : cur)));
   }
