@@ -2,6 +2,7 @@
 // 規則逐條照抄 engine.py（scan、size、BIG 的檢查都一樣），只是快很多。engine 找得到 _cicmeter 才會用（網頁版的 Pyodide 沒有）。
 // 出錯（超過步數、數字太大……）時呼叫 engine 給的 err(種類, 行號)，由 Python 那邊丟出翻譯好的 GameError。
 // desktop/tests/run_cases.py 拿 177 筆作者解比對 CPython 的步數，任何一條規則抄錯都會對不上。
+#include <string.h>
 #include "py/runtime.h"
 #include "py/objint.h"
 #include "py/objlist.h"
@@ -300,10 +301,37 @@ static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(cic_make_obj, 4, 4, cic_make);
 static mp_obj_t cic_scan(mp_obj_t v) { return mp_obj_new_int(scan(v)); }
 static MP_DEFINE_CONST_FUN_OBJ_1(cic_scan_obj, cic_scan);
 
+
+// zlib_stored(data)：不壓縮的 zlib 格式（stored blocks + Adler-32）。MicroPython 的 deflate 壓縮很慢（49 KB 要 1.2 秒）而且幾乎沒壓小，
+// 產生器的 pack 只是在遊戲裡傳來傳去、馬上解開，不需要壓縮；任何 zlib 都解得開。
+static mp_obj_t cic_zlib_stored(mp_obj_t data_in) {
+    mp_buffer_info_t b;
+    mp_get_buffer_raise(data_in, &b, MP_BUFFER_READ);
+    const uint8_t *p = b.buf; size_t n = b.len;
+    size_t blocks = n ? (n + 65534) / 65535 : 1, outlen = 2 + blocks * 5 + n + 4;
+    vstr_t v; vstr_init_len(&v, outlen);
+    uint8_t *o = (uint8_t *)v.buf;
+    *o++ = 0x78; *o++ = 0x01;
+    size_t i = 0;
+    do {
+        size_t len = n - i > 65535 ? 65535 : n - i;
+        *o++ = (i + len >= n) ? 1 : 0;
+        *o++ = len & 0xff; *o++ = len >> 8; *o++ = ~len & 0xff; *o++ = (~len >> 8) & 0xff;
+        memcpy(o, p + i, len); o += len; i += len;
+    } while (i < n);
+    uint32_t a = 1, c = 0;
+    for (size_t k = 0; k < n; k++) { a = (a + p[k]) % 65521; c = (c + a) % 65521; }
+    uint32_t ad = (c << 16) | a;
+    *o++ = ad >> 24; *o++ = ad >> 16; *o++ = ad >> 8; *o++ = ad;
+    return mp_obj_new_bytes_from_vstr(&v);
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(cic_zlib_stored_obj, cic_zlib_stored);
+
 static const mp_rom_map_elem_t cic_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR__cicmeter) },
     { MP_ROM_QSTR(MP_QSTR_make), MP_ROM_PTR(&cic_make_obj) },
     { MP_ROM_QSTR(MP_QSTR_scan), MP_ROM_PTR(&cic_scan_obj) },
+    { MP_ROM_QSTR(MP_QSTR_zlib_stored), MP_ROM_PTR(&cic_zlib_stored_obj) },
 };
 static MP_DEFINE_CONST_DICT(cic_globals, cic_globals_table);
 

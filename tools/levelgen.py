@@ -68,8 +68,13 @@ def pack_enc(v):
     return {'w': w, 'n': n, 'b': bits_pack(t)[0]}
 def pack_dec(o):
     if 's' in o: return o['s']
-    w, n = o['w'], o['n']; t = ''.join(f'{x:08b}' for x in base64.b64decode(o['b']))
-    return [int(t[i * w:(i + 1) * w], 2) for i in range(n)]
+    w, n = o['w'], o['n']; mask = (1 << w) - 1; out = []; acc = k = 0   # 高位在前，每 w bits 一個數（不切字串：MicroPython 的字串切片是 O(n)）
+    for x in base64.b64decode(o['b']):
+        acc = acc << 8 | x; k += 8
+        while k >= w and len(out) < n:
+            k -= w; out.append(acc >> k & mask)
+        acc &= (1 << k) - 1
+    return out
 def text_cases(src, sym):   # 回傳每一筆的資料（字串）
     import engine
     shared = [int(c) for c in ''.join(src['blob'].split())] if 'blob' in src else pack_dec(src['shared'])   # blob：劇情題自己的 0/1 文字

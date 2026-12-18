@@ -1,6 +1,8 @@
 # 和 CPython 3.12 的 random.Random 逐位元一樣的亂數（Mersenne Twister + 同樣的取數方法），
 # 第三、四章的產生器才會在桌面版算出和網頁版同一張圖。只做了產生器用到的方法。
 import math
+try: from _cicrandom import MT as _MT   # 桌面版的 C 核心（desktop/micropython/cicmeter/cicrandom.c），一樣的結果、快幾十倍
+except ImportError: _MT = None
 
 _N = 624; _M = 397
 
@@ -21,6 +23,10 @@ class Random:
         a = abs(a); key = []
         while a: key.append(a & 0xffffffff); a >>= 32
         if not key: key = [0]
+        if _MT:
+            mt = _MT(key)
+            self.random = mt.random; self.getrandbits = mt.getrandbits; self.gauss = mt.gauss; self._mtbelow = mt.randbelow
+            return
         self._init_genrand(19650218); mt = self.mt
         i = 1; j = 0; k = max(_N, len(key))
         for _ in range(k):
@@ -67,6 +73,7 @@ class Random:
         return r
 
     def _randbelow(self, n):
+        if _MT and n <= 0xffffffff: return self._mtbelow(n)
         k = n.bit_length()
         r = self.getrandbits(k)
         while r >= n: r = self.getrandbits(k)

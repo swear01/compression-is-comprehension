@@ -1,6 +1,6 @@
 # 用 CPython 跑每一題的三份作者解（tools/stars/<題號>/{1,2,3}.json），把 judge 的輸入和輸出存成一份 JSON，
 # 給 run_cases.py 在桌面版的 MicroPython 上重跑比對。
-# 用法：python3 -I desktop/tests/make_cases.py 輸出.json [題號 …]
+# 用法：python3 -I desktop/tests/make_cases.py cases.jsonl [題號 …]   （一行一筆）
 import sys, os, re, json, time
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, 'tools')); sys.path.insert(0, ROOT)
@@ -43,5 +43,6 @@ for k in sorted(LV, key=lambda s: tuple(int(x) for x in s.split('-'))):
         j = json.loads(r)
         print(k, n, 'ok' if j.get('ok') else 'FAIL ' + str(j.get('error')), j.get('steps'), f'{t:.2f}s', flush=True)
         out.append({'id': k, 'n': n, 'args': a, 'want': r, 'secs': round(t, 3)})
-json.dump(out, open(sys.argv[1], 'w'), ensure_ascii=False)
+with open(sys.argv[1], 'w', encoding='utf-8') as f:
+    for c in out: f.write(json.dumps(c, ensure_ascii=False) + '\n')
 print(len(out), 'cases')
