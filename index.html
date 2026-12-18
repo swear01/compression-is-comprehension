@@ -1892,13 +1892,14 @@ const talk = (() => {
   let cells, rows, shown, t0, raf, beat, end, black, beatEnd, colors;
   function layout(text, cost) {   // 每個字的行、欄、顏色、出現的時間
     cells = []; rows = 0; let col = 0, at = .4, run = false, beats = 0; beatEnd = null;
-    [...text].forEach((c, i) => {
+    const cs = [...text];
+    cs.forEach((c, i) => {
       const k = cost?.[i], mine = k == null && !!cost;
       if (beat != null && i >= beat) { if (c !== '\n') { at += BEAT; if (++beats === BEATS) beatEnd = at + BEAT; } }
       else if (mine) { at += run ? 1 / (RATE * SENT) : .5; run = true; }
       else { at += k == null ? 1 / RATE : .004 + .008 * Math.min(k, 8); run = false; }   // 節點接的字：越意外打得越慢，猜中的一下就過去
       if (c === '\n') { rows++; col = 0; return; }
-      if (c === ' ' && col) { const m = text.slice(i + 1).search(/[ \n]|$/); if (col + 1 + m > COLS) { rows++; col = 0; return; } }   // 照字詞換行
+      if (c === ' ' && col) { let m = i + 1; while (m < cs.length && cs[m] !== ' ' && cs[m] !== '\n') m++; m -= i + 1; if (col + 1 + m > COLS) { rows++; col = 0; return; } }   // 照字詞換行
       if (col >= COLS) { rows++; col = 0; }
       cells.push({ c, r:rows, x:col++, at, kind:mine ? 'dim' : k != null && k < 1 ? 'gold' : 'fg', bits:k ?? 0, beat:beat != null && i >= beat });
     });

@@ -437,7 +437,7 @@ def _relay_dist(tabs, seq, n):
             for s, c in d.items(): f[s] += w * c // tot
     tot = sum(f); free = RELAY_M - n
     out = [1 + v * free // tot for v in f]
-    out[max(range(n), key=out.__getitem__)] += RELAY_M - sum(out)
+    out[out.index(max(out))] += RELAY_M - sum(out)
     return out
 
 class Relay:
