@@ -1407,7 +1407,7 @@ const drawing = (() => {
     const t = ux * n;
     let [x, y] = o;
     if (u < 1) {
-      const fi = Math.min(1, ux / .06);   // 對焦完到開始描線之間淡入淡出，不要一下子跳出一堆圓
+      const fi = Math.max(0, Math.min(1, ux / .06));   // 對焦完到開始描線之間淡入淡出，不要一下子跳出一堆圓
       g.lineWidth = 1.5 / k; g.strokeStyle = color('--gold'); g.globalAlpha = 1 - .82 * fi;   // 對焦好的圖淡淡留著，筆尖在上面描
       g.beginPath(); for (const p of pts) g.lineTo(...p); g.closePath(); g.stroke();
       const arm = new Path2D(); arm.moveTo(x, y);
