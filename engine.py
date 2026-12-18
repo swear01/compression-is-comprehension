@@ -113,7 +113,19 @@ def price(src, w):
 
 
 class _Instrument(ast.NodeTransformer):
-    """每個敘述前插一個 _t()；每個運算改成 _op()，依運算元大小計步。"""
+    """每個敘述前插一個 _t()；每個運算改成 _op()，依運算元大小計步。
+    wrap：玩家的函式包一層，return 時把「目前在第幾行」換回呼叫它的那一行（每行步數不會記到函式最後一行）。"""
+    def __init__(self, wrap=False): self.wrap = wrap
+
+    def visit_FunctionDef(self, n):
+        self.generic_visit(n)
+        if self.wrap:
+            sv = lambda ctx: ast.Name('_sv', ctx)
+            n.body = [ast.Assign([sv(ast.Store())], ast.Call(ast.Name('_ln', ast.Load()), [], [])),
+                      ast.Try(n.body, [], [], [ast.Expr(ast.Call(ast.Name('_rs', ast.Load()), [sv(ast.Load())], []))])]
+            for x in n.body: ast.copy_location(x, n)
+        return n
+
     def generic_visit(self, n):
         super().generic_visit(n)
         for f in ('body', 'orelse'):
@@ -284,7 +296,7 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
     """prof：每一行花了幾步（list，以行號為索引，會累加）。
     watch：回放用。{'lo', 'hi'}：步數在這之間時記下每一步的行號和變數，超過 hi 就停；
     {'var', 'at', 'val'}：輸出攤平後第 at 個變成 val 時記下步數（每 16 步看一次），然後停。"""
-    tree = ast.fix_missing_locations(_Instrument().visit(parse(src)))
+    tree = ast.fix_missing_locations(_Instrument(wrap=True).visit(parse(src)))
     steps = [start]; line = [None]   # start：多筆時接著前面幾筆的步數算
     if prof is not None:
         need = src.count('\n') + 2
@@ -301,6 +313,13 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
                 except _TraceDone: pass
             raise StepLimit(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), L)
         if watch is not None: _watch(L)
+
+    def _ln(): return line[0]
+
+    def _rs(L):   # 函式 return 了：之後的步數記回呼叫它的那一行（出錯往外傳時不換，錯誤指著函式裡那一行）
+        if sys.exc_info()[1] is not None: return
+        if prof is not None: prof[line[0] or 0] += steps[0] - mark[0]; mark[0] = steps[0]
+        line[0] = L
 
     def _watch(L):
         s = steps[0]; w = watch
@@ -384,7 +403,7 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
 
     env = {k: _one(v) if v is str else v for k, v in env.items()}
     g = {'__builtins__': {}, 'range': range, 'len': len, 'abs': _one(abs), 'int': _one(int), 'min': _many(min), 'max': _many(max),
-         **env, '_t': _t, '_tl': _tl, '_op': _op, '_aug': _aug, '_cmp': _cmp, '_un': _un}
+         **env, '_t': _t, '_tl': _tl, '_ln': _ln, '_rs': _rs, '_op': _op, '_aug': _aug, '_cmp': _cmp, '_un': _un}
     if card:
         spec, gpu = card
         def infer(weights):
@@ -695,12 +714,13 @@ def _replay(d, src, packs, cases, sym, spec, limit, card):
     if end is None: return json.dumps(r)
     start = d.get('start', 0); span = 8 * REPLAY + gap
     while True:   # 一個敘述常常不只一步：多記一些，留最後 REPLAY 個；很貴的敘述（一行幾萬步）就往前多拿
-        w = {'lo': end - span, 'hi': end, 'events': [], 'hits': [], 'depth': []}
+        keep = min(50000, 2 * REPLAY + gap)   # 只留最後這麼多步的快照：往前多拿時記憶體不會跟著漲
+        w = {'lo': end - span, 'hi': end, 'events': collections.deque(maxlen=keep), 'hits': collections.deque(maxlen=keep), 'depth': collections.deque(maxlen=keep)}
         if probe: w['probe'] = probe
         go(w)
         if len(w['events']) >= REPLAY or end - span <= start or span >= 1 << 24: break
         span *= 16
-    ev, hits = w['events'], w['hits']
+    ev, hits = list(w['events']), list(w['hits']); w['depth'] = list(w['depth'])
     cut = len(ev)
     if probe:   # 多層的輸出找的時候是隔幾步看一次：這一段每一步都看過，找出最後一次變成錯的值的前一步，就是寫出它的那一行
         t = next((j for j in range(len(hits) - 1, 0, -1) if hits[j] and not hits[j - 1]), None)

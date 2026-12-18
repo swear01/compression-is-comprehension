@@ -28,6 +28,14 @@ class Lines(unittest.TestCase):
         self.assertEqual(sum(r['lines']), r['steps'])
         self.assertGreater(r['lines'][9], 0)   # i += 1 每一圈都跑
 
+    def test_caller_line_after_return(self):   # f() 回來以後那一行剩下的步數記給呼叫的那一行
+        r = json.loads(engine.judge(LEVEL, '', 'def f():\n    return 0\ndata = [0]\nx = f() + min([0] * 200000)\n', PACK))
+        self.assertGreater(r['lines'][4], 10000); self.assertLess(r['lines'][2], 10)
+
+    def test_error_inside_function_keeps_its_line(self):
+        r = json.loads(engine.judge(LEVEL, '', 'def f(a):\n    return a[5]\ndata = [0]\nx = f(data)\n', PACK))
+        self.assertEqual(r['line'], 2)
+
     def test_same_steps_as_before(self):
         g, n = engine._exec(DEC.replace('pack', '"' + PACK + '"'), {}, 10 ** 6)
         g2, n2 = engine._exec(DEC.replace('pack', '"' + PACK + '"'), {}, 10 ** 6, prof=[])
