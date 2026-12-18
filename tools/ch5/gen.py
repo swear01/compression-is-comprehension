@@ -128,6 +128,46 @@ def lv_5_7():
     return dict(id='5-7', name='好幾座站', en='Many Stations', image=snd(PKT * NPK, 4), tol=0, data=out, limit=20_000_000)
 
 
-LEVELS = [lv_5_1, lv_5_2, lv_5_3, lv_5_4, lv_5_5, lv_5_6, lv_5_7]
+# ---------------- 5-9 歌聲（挑戰：有人聲的歌） ----------------
+# 恆宇在船上自己寫的一首歌（原創旋律），自己唱，要傳回地球。伴奏是一把撥弦低音。人聲用合成的：聲帶是一串泛音，
+# 嘴巴是三個共振峰（母音不同，共振峰的頻率不同），第 k 個泛音的大小 = S_AMP / √k × 三個共振的增益。每個音開頭 30 毫秒慢慢變大、最後 40 毫秒變小，
+# 0.2 秒後加上抖音（每秒 5.5 次、±1.2%）。一拍 3,200 個取樣（每分鐘 150 拍），八小節。男聲的共振峰。
+VOWEL = {'a': (730, 1090, 2440), 'e': (530, 1840, 2480), 'i': (270, 2290, 3010), 'o': (570, 840, 2410), 'u': (300, 870, 2240)}
+VBW = (90, 110, 160)   # 共振峰的頻寬（Hz）
+BEAT = 3200; S_AMP = 3
+LULLABY = [(57, 2, 'a'), (55, 1, 'o'), (52, 1, 'u'), (50, 4, 'a'),
+           (52, 1, 'i'), (55, 1, 'e'), (57, 2, 'a'), (59, 2, 'o'), (55, 2, 'u'),
+           (60, 2, 'a'), (59, 1, 'i'), (57, 1, 'e'), (55, 2, 'o'), (52, 2, 'a'),
+           (50, 1, 'u'), (52, 1, 'e'), (55, 2, 'i'), (57, 4, 'a')]   # (MIDI 音高, 幾拍, 母音)
+LBASS = [45, 40, 38, 41, 40, 43, 43, 40, 41, 45, 40, 45, 38, 43, 45, 45]   # 每兩拍撥一下
+BASS_AMP = (26, 10, 4)
+def bass_tau(k): return .5 / (k + 1) ** .6
+def formant_gain(f, v):
+    g = 1.0
+    for F, B in zip(VOWEL[v], VBW):
+        g *= F * F / math.sqrt((F * F - f * f) ** 2 + (f * B) ** 2)
+    return g
+def sing_amps(m, v):   # 每個泛音的大小（到 3,900 Hz 為止）
+    f0 = hz(m); return [S_AMP * formant_gain(f0 * k, v) / math.sqrt(k) for k in range(1, int(3900 // f0) + 1)]
+def lv_5_9():
+    n = sum(d for _, d, _ in LULLABY) * BEAT; out = [0.0] * n; t0 = 0
+    for m, d, v in LULLABY:
+        L = d * BEAT; f0 = hz(m); amps = sing_amps(m, v); ph = 0.0
+        for i in range(L):
+            t = i / RATE; dep = .012 * min(1, max(0, (t - .2) / .2))
+            ph += 2 * math.pi * f0 * (1 + dep * math.sin(2 * math.pi * 5.5 * t)) / RATE
+            env = min(1, i / 240, (L - i) / 320)
+            out[t0 + i] = env * sum(a * math.sin(k * ph) for k, a in enumerate(amps, 1))
+        t0 += L
+    t0 = 0
+    for m in LBASS:
+        f = hz(m)
+        env = [(a, math.exp(-1 / (RATE * bass_tau(k))), 2 * math.pi * f * (k + 1) / RATE) for k, a in enumerate(BASS_AMP)]
+        for i in range(2 * BEAT): out[t0 + i] += sum(a * e ** i * math.sin(w * i) for a, e, w in env)
+        t0 += 2 * BEAT
+    return dict(id='5-9', name='歌聲', en='The Singing Voice', image=snd(n), tol='lsd:3', data=[clip(128 + x) for x in out], limit=40_000_000, challenge=True)
+
+
+LEVELS = [lv_5_1, lv_5_2, lv_5_3, lv_5_4, lv_5_5, lv_5_6, lv_5_7, lv_5_9]
 def build(ids=None):
     return [f() for f in LEVELS if ids is None or f.__name__[3:].replace('_', '-') in ids]
