@@ -326,7 +326,7 @@ for L in LV6:
     assert ''.join(L['sym'][i] for i in out) == L['data'], L['id']
 LV6[0]['heard'] = HEARD   # 節點聽過的東西只存一份，畫面判定 relay 題時帶上
 S6 = json.load(open(f'{SP}/stars/ch6.json')) if os.path.exists(f'{SP}/stars/ch6.json') else {}
-LV6.append(dict(text_lv('6-7', '百科', ENCYCLOPEDIA, stars=star3(S6.get('6-7', [None, None, None])), challenge=True), en='Encyclopedia', limit=50_000_000))
+LV6.append(dict(text_lv('6-7', '百科', ENCYCLOPEDIA, stars=star3(S6.get('6-7', [None, None, None])), challenge=True), en='Encyclopedia', limit=100_000_000))
 # 資料的指紋：資料換了，舊的最佳成績就不算數（index.html 比對 ver）
 import hashlib
 for L in LV1 + LV2 + LV3 + LV4 + LV6:   # 圖片、影片題的 data／cases 是壓縮過的像素；容許值也算進去（換了就不是同一題）。文字題的雜湊維持原樣，不然舊存檔的最佳成績會被清掉
