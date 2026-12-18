@@ -942,9 +942,9 @@ for (const L of Object.values(LEVELS).flat()) {
   if (L.blob64) { L.blob = blobText(L.blob64, L.blobN); delete L.blob64; }
   if (L.gen && L.image) { if (L.gen.multi) L.cases = L.gen.sha.map(() => ''); else L.data = ''; }   // 圖片還沒算之前先放空的，筆數照舊（isMulti、rawBits 用得到）；文字題等解好才開
 }
-// 快速體驗第三章：題目給的 pack 由 encoder 分頁那份 encoder（encView）跑這一題的圖片產生（gen-worker 裡，不計步），和 easy.js 記下的 packSha 比對
+// 快速體驗第三、四章：題目給的 pack 由 encoder 分頁那份 encoder（encView）跑這一題的圖片產生（gen-worker 裡，不計步），和 easy.js 記下的 packSha 比對
 const easyGiven = L => L.givenP ??= loadPixels(L).then(async () => {
-  const multi = !!L.cases, out = JSON.parse(await genCall('easy_pack', L.encView, JSON.stringify(multi ? L.cases : [L.data]), multi));
+  const multi = !!L.cases, out = JSON.parse(await genCall('easy_pack', L.encView, JSON.stringify(multi ? L.cases : [L.data]), multi, JSON.stringify(L.image ?? {})));
   if (out.sha !== L.packSha) throw new Error(`${L.id}: generated pack does not match (${out.sha} ≠ ${L.packSha})`);
   return L.given = out.given;
 });
