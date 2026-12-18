@@ -485,7 +485,7 @@ RGB      3 values per pixel, R,G,B,R,G,B…</pre>
 <p>decoder 讀 pack，最後留下 <b>snd</b>：一串整數，一個取樣接一個取樣。有好幾個聲道時，一個聲道接一個聲道，也可以一個聲道一個 list。</p>
 <p>encoder 拿到的 <b>snd</b> 是目標的取樣；有好幾個聲道時，<b>snd[c]</b> 是第 c 個聲道。</p>
 <p>右邊的 <b>wave</b>、<b>spectrum</b>、<b>Hz</b> 切換波形、頻譜圖和頻率：頻譜圖橫軸是時間，縱軸是 0–4,000 Hz，越亮越大聲。<b>Hz</b> 是畫面上這段時間的平均頻譜，最大聲的幾個頻率會標出 Hz 和音名；先放大到一個音再看，就是那個音的頻譜。再按一次 <b>Hz</b> 切換對數和線性的頻率軸（線性的看泛音比較清楚：f、2f、3f… 一樣寬）。−40 dB 那條線以下的頻率不算分。</p>
-<p>右邊的 maxerr 只是參考，聲音題只看 lsd。</p>
+<p>有損的聲音題只看 lsd，右邊的 maxerr 只是參考；無損的（tolerance 是 0）每個取樣都要一模一樣。</p>
 <p>有損的聲音題用頻率判（tolerance 寫成 <b>lsd ≤ 2 dB</b> 這樣）：每 512 個取樣切一段、往後 256 個再切一段，乘一個兩頭小中間大的窗，做傅立葉，比兩邊每個頻率的大小差幾 dB（只比聽得到的頻率：比目標最大聲的那格小 40 dB 以內），一段取均方根，再對所有段平均。只比大小、不比相位，所以波形長得不一樣也沒關係，聽起來一樣就好。0 Hz（整段往上或往下偏）不算。</p>` },
     en:{ title:'Sound levels', body:`
 <p>Sound is a list of samples: 8,000 per second, each an integer 0–255. <b>128</b> is silence; the farther from 128, the louder.</p>
@@ -493,7 +493,7 @@ RGB      3 values per pixel, R,G,B,R,G,B…</pre>
 <p>The decoder reads pack and must leave <b>snd</b>: a list of integers, one sample after another. With several channels, one channel after another, or one list per channel.</p>
 <p>The encoder gets <b>snd</b>, the target's samples; with several channels, <b>snd[c]</b> is channel c.</p>
 <p><b>wave</b>, <b>spectrum</b> and <b>Hz</b> switch between the waveform, the spectrogram and the frequencies: the spectrogram has time across, 0–4,000 Hz up, brighter is louder. <b>Hz</b> is the average spectrum of what is on screen, with the loudest frequencies marked in Hz and as notes; zoom into one note first to see that note. Press <b>Hz</b> again to switch between a log and a linear frequency axis (linear shows harmonics better: f, 2f, 3f… are evenly spaced). Frequencies below the −40 dB line do not count.</p>
-<p>maxerr on the right is only for reference; sound levels go by lsd.</p>
+<p>Lossy sound levels go by lsd only; maxerr on the right is just for reference. Lossless ones (tolerance 0) need every sample to match exactly.</p>
 <p>Lossy sound levels are judged by frequency (tolerance reads like <b>lsd ≤ 2 dB</b>): cut the sound into pieces of 512 samples, a new piece every 256, multiply by a window that is small at both ends, take the Fourier transform, and compare how loud each frequency is on both sides, in dB (only frequencies you could hear: within 40 dB of the target's loudest). Take the root mean square per piece, then average over the pieces. Only loudness is compared, not phase, so the waveform may look different as long as it sounds the same. 0 Hz (the whole thing shifted up or down) does not count.</p>` } },
 
   { id:'lib-sin', open:'5',

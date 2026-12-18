@@ -1400,15 +1400,17 @@ function sliceOf(buf, off, n) {   // {db：Float64Array，bin：一格幾 Hz}；
   buf.cut ??= new Map(); if (buf.cut.has(key)) return buf.cut.get(key); if (buf.cut.size > 40) buf.cut.clear();   // 放大、平移時每段時間各算一次
   let N = 512; while (N < 4096 && 2 * N <= i1 - i0) N *= 2;
   const K = N / 2 + 1, pw = new Float64Array(K), win = Float64Array.from({ length:N }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / N)), re = new Float64Array(N), im = new Float64Array(N);
+  const starts = []; for (let s0 = i0; s0 + N <= i1 || !starts.length; s0 += N / 2) starts.push(s0);
+  if (starts.at(-1) + N < i1) starts.push(i1 - N);   // 最後不滿一跳的那段也要算到：多一段貼齊結尾
   let cnt = 0;
-  for (let s0 = i0; cnt === 0 || s0 + N <= i1; s0 += N / 2) {
+  for (const s0 of starts) {
     let dc = 0; for (let i = 0; i < N; i++) dc += s0 + i < i1 ? buf[off + s0 + i] : 128; dc /= N;
     for (let i = 0; i < N; i++) { re[i] = ((s0 + i < i1 ? buf[off + s0 + i] : 128) - dc) * win[i]; im[i] = 0; }
     for (let i = 1, j = 0; i < N; i++) { let bb = N >> 1; for (; j & bb; bb >>= 1) j ^= bb; j ^= bb; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; } }
     for (let m = 2; m <= N; m <<= 1) for (let k = 0; k < m / 2; k++) { const an = -2 * Math.PI * k / m, wr = Math.cos(an), wi = Math.sin(an);
       for (let x = k; x < N; x += m) { const t = x + m / 2, xr = re[t] * wr - im[t] * wi, xi = re[t] * wi + im[t] * wr; re[t] = re[x] - xr; im[t] = im[x] - xi; re[x] += xr; im[x] += xi; } }
     for (let k = 0; k < K; k++) pw[k] += re[k] * re[k] + im[k] * im[k];
-    cnt++; if (s0 + N >= i1) break;
+    cnt++;
   }
   const db = Float64Array.from(pw, p => 10 * Math.log10(p / cnt / (N / 512) ** 2 + 1e-9));   // 換成和 512 窗差不多的大小
   const r = { db, bin:SND_RATE / N }; buf.cut.set(key, r); return r;
