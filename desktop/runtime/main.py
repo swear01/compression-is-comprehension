@@ -7,6 +7,8 @@ import sys, json
 ROOT = sys.argv[1] if len(sys.argv) > 1 else '.'
 sys.path.insert(0, ROOT + '/desktop/runtime'); sys.path.insert(0, ROOT + '/tools'); sys.path.insert(0, ROOT)
 import boot, engine, levelgen
+# 網頁版的 judge 由 JS 直接呼叫，是第 1 層；這裡多了本模組這一層，所以上限加 1，玩家的遞迴層數才和網頁版一樣
+sys.setrecursionlimit(1001)
 
 FN = {'judge': engine.judge, 'measure': engine.measure,
       'make': levelgen.make, 'make_text': levelgen.make_text, 'easy_pack': levelgen.easy_pack}

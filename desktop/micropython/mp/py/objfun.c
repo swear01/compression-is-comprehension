@@ -291,8 +291,7 @@ static mp_obj_t fun_bc_call(mp_obj_t self_in, size_t n_args, size_t n_kw, const 
 
     // execute the byte code with the correct globals context
     mp_globals_set(self->context->module.globals);
-    code_state->cic_prev = cic_cur_state;
-    cic_cur_state = code_state;
+    cic_frame_enter(code_state);
     mp_vm_return_kind_t vm_return_kind = mp_execute_bytecode(code_state, MP_OBJ_NULL);
     cic_cur_state = code_state->cic_prev;
     mp_globals_set(code_state->old_globals);
@@ -424,6 +423,39 @@ MP_DEFINE_CONST_OBJ_TYPE(
     FUN_BC_TYPE_ATTR
     call, fun_bc_call
     );
+
+// CIC: the exception for reading local slot `slot` of f before it was assigned, in CPython's words
+// Names of the local slots of each compiled function, keyed by its bytecode address. Cleared when it gets big
+// (the game compiles the player's program for every run); a function whose entry is gone gets the generic message.
+void cic_set_local_names(const byte *code, mp_obj_t names) {
+    mp_obj_t m = MP_STATE_VM(cic_local_names);
+    if (m == MP_OBJ_NULL || mp_obj_dict_len(m) > 20000) {
+        m = MP_STATE_VM(cic_local_names) = mp_obj_new_dict(0);
+    }
+    mp_obj_dict_store(m, MP_OBJ_NEW_SMALL_INT((uintptr_t)code >> 2), names);
+}
+MP_REGISTER_ROOT_POINTER(mp_obj_t cic_local_names);
+
+mp_obj_t cic_unbound_local(const mp_obj_fun_bc_t *f, size_t slot) {
+    mp_obj_t m = MP_STATE_VM(cic_local_names);
+    mp_map_elem_t *e = m == MP_OBJ_NULL ? NULL
+        : mp_map_lookup(mp_obj_dict_get_map(m), MP_OBJ_NEW_SMALL_INT((uintptr_t)f->bytecode >> 2), MP_MAP_LOOKUP);
+    if (e != NULL) {
+        size_t n;
+        mp_obj_t *items;
+        mp_obj_tuple_get(e->value, &n, &items);
+        if (slot < n && mp_obj_is_small_int(items[slot])) {
+            mp_int_t v = MP_OBJ_SMALL_INT_VALUE(items[slot]);
+            if (v & 1) {
+                return mp_obj_new_exception_msg_varg(&mp_type_NameError,
+                    MP_ERROR_TEXT("cannot access free variable '%q' where it is not associated with a value in enclosing scope"), (qstr)(v >> 2));
+            }
+            return mp_obj_new_exception_msg_varg(&mp_type_UnboundLocalError,
+                MP_ERROR_TEXT("cannot access local variable '%q' where it is not associated with a value"), (qstr)(v >> 2));
+        }
+    }
+    return mp_obj_new_exception_msg(&mp_type_UnboundLocalError, MP_ERROR_TEXT("local variable referenced before assignment"));
+}
 
 mp_obj_t mp_obj_new_fun_bc(const mp_obj_t *def_args, const byte *code, const mp_module_context_t *context, struct _mp_raw_code_t *const *child_table) {
     size_t n_def_args = 0;

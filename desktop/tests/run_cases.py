@@ -1,5 +1,5 @@
 # 在桌面版的 MicroPython 上重跑 make_cases.py 存下的每一筆 judge，和 CPython 的結果比對。
-# 用法：MICROPYPATH=desktop/runtime/lib:. micropython -X heapsize=1G desktop/tests/run_cases.py cases.jsonl [題號 …]
+# 用法：MICROPYPATH=desktop/runtime/lib:. micropython -X heapsize=1024M desktop/tests/run_cases.py cases.jsonl [題號 …]
 import sys, json, time
 sys.path.insert(0, 'desktop/runtime'); sys.path.insert(0, '.')
 import boot, engine

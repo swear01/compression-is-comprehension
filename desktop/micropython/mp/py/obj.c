@@ -480,6 +480,15 @@ void mp_obj_get_array_fixed_n(mp_obj_t o, size_t len, mp_obj_t **items) {
 
 // is_slice determines whether the index is a slice index
 size_t mp_get_index(const mp_obj_type_t *type, size_t len, mp_obj_t index, bool is_slice) {
+    return cic_get_index(type, len, index, is_slice, NULL);
+}
+
+size_t cic_list_assign_index(const mp_obj_type_t *type, size_t len, mp_obj_t index) {
+    return cic_get_index(type, len, index, false, MP_ERROR_TEXT("list assignment index out of range"));
+}
+
+// CIC: mp_get_index with CPython's messages; oor = the IndexError message (NULL: the type's usual one)
+size_t cic_get_index(const mp_obj_type_t *type, size_t len, mp_obj_t index, bool is_slice, mp_rom_error_text_t oor) {
     mp_int_t i;
     if (mp_obj_is_small_int(index)) {
         i = MP_OBJ_SMALL_INT_VALUE(index);
@@ -488,8 +497,8 @@ size_t mp_get_index(const mp_obj_type_t *type, size_t len, mp_obj_t index, bool 
         mp_raise_TypeError(MP_ERROR_TEXT("indices must be integers"));
         #else
         mp_raise_msg_varg(&mp_type_TypeError,
-            MP_ERROR_TEXT("%q indices must be integers, not %s"),
-            type->name, mp_obj_get_type_str(index));
+            MP_ERROR_TEXT("%s indices must be integers or slices, not %s"),
+            type == &mp_type_bytes ? "byte" : qstr_str(type->name), mp_obj_get_type_str(index));
         #endif
     }
 
@@ -507,6 +516,13 @@ size_t mp_get_index(const mp_obj_type_t *type, size_t len, mp_obj_t index, bool 
             #if MICROPY_ERROR_REPORTING <= MICROPY_ERROR_REPORTING_TERSE
             mp_raise_msg(&mp_type_IndexError, MP_ERROR_TEXT("index out of range"));
             #else
+            if (oor != NULL) {
+                mp_raise_msg(&mp_type_IndexError, oor);
+            } else if (type == &mp_type_range) {
+                mp_raise_msg(&mp_type_IndexError, MP_ERROR_TEXT("range object index out of range"));
+            } else if (type == &mp_type_bytes) {
+                mp_raise_msg(&mp_type_IndexError, MP_ERROR_TEXT("index out of range"));
+            }
             mp_raise_msg_varg(&mp_type_IndexError, MP_ERROR_TEXT("%q index out of range"), type->name);
             #endif
         }
@@ -580,24 +596,24 @@ mp_obj_t mp_obj_subscr(mp_obj_t base, mp_obj_t index, mp_obj_t value) {
     }
     if (value == MP_OBJ_NULL) {
         #if MICROPY_ERROR_REPORTING <= MICROPY_ERROR_REPORTING_TERSE
-        mp_raise_TypeError(MP_ERROR_TEXT("object doesn't support item deletion"));
+        mp_raise_TypeError(MP_ERROR_TEXT("object does not support item deletion"));
         #else
         mp_raise_msg_varg(&mp_type_TypeError,
-            MP_ERROR_TEXT("'%s' object doesn't support item deletion"), mp_obj_get_type_str(base));
+            MP_ERROR_TEXT("'%s' object does not support item deletion"), mp_obj_get_type_str(base));
         #endif
     } else if (value == MP_OBJ_SENTINEL) {
         #if MICROPY_ERROR_REPORTING <= MICROPY_ERROR_REPORTING_TERSE
-        mp_raise_TypeError(MP_ERROR_TEXT("object isn't subscriptable"));
+        mp_raise_TypeError(MP_ERROR_TEXT("object is not subscriptable"));
         #else
         mp_raise_msg_varg(&mp_type_TypeError,
-            MP_ERROR_TEXT("'%s' object isn't subscriptable"), mp_obj_get_type_str(base));
+            MP_ERROR_TEXT("'%s' object is not subscriptable"), mp_obj_get_type_str(base));
         #endif
     } else {
         #if MICROPY_ERROR_REPORTING <= MICROPY_ERROR_REPORTING_TERSE
-        mp_raise_TypeError(MP_ERROR_TEXT("object doesn't support item assignment"));
+        mp_raise_TypeError(MP_ERROR_TEXT("object does not support item assignment"));
         #else
         mp_raise_msg_varg(&mp_type_TypeError,
-            MP_ERROR_TEXT("'%s' object doesn't support item assignment"), mp_obj_get_type_str(base));
+            MP_ERROR_TEXT("'%s' object does not support item assignment"), mp_obj_get_type_str(base));
         #endif
     }
 }

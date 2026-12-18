@@ -17,5 +17,4 @@ def compile(src, filename='<string>', mode='exec', *a):
 
 
 builtins.compile = compile
-builtins.RecursionError = RuntimeError   # MicroPython 遞迴太深是 RuntimeError
 builtins.format = lambda v, spec='': ('{:' + spec + '}').format(v)   # MicroPython 沒有內建的 format()

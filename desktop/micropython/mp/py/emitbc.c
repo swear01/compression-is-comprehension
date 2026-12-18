@@ -34,6 +34,7 @@
 #include "py/mpstate.h"
 #include "py/smallint.h"
 #include "py/emit.h"
+#include "py/objfun.h"
 #include "py/bc0.h"
 
 #if MICROPY_ENABLE_COMPILER
@@ -399,6 +400,22 @@ bool mp_emit_bc_end_pass(emit_t *emit) {
         emit->scope->raw_code_data_len = bytecode_len;
         #endif
         #endif
+
+        // CIC: remember the names of the local slots, for "cannot access local variable 'x' ..."
+        // (tuple: slot -> small int qstr << 2 | is_cell << 1 | is_free; kept in a table by bytecode address, so function objects stay small)
+        if (emit->scope->num_locals > 0) {
+            mp_obj_tuple_t *names = MP_OBJ_TO_PTR(mp_obj_new_tuple(emit->scope->num_locals, NULL));
+            for (size_t k = 0; k < names->len; k++) {
+                names->items[k] = mp_const_none;
+            }
+            for (size_t k = 0; k < emit->scope->id_info_len; k++) {
+                id_info_t *id = &emit->scope->id_info[k];
+                if ((id->kind == ID_INFO_KIND_LOCAL || id->kind == ID_INFO_KIND_CELL || id->kind == ID_INFO_KIND_FREE) && id->local_num < names->len) {
+                    names->items[id->local_num] = MP_OBJ_NEW_SMALL_INT(((mp_int_t)id->qst << 2) | (id->kind == ID_INFO_KIND_CELL) << 1 | (id->kind == ID_INFO_KIND_FREE));
+                }
+            }
+            cic_set_local_names(emit->code_base, MP_OBJ_FROM_PTR(names));
+        }
 
         // Bytecode is finalised, assign it to the raw code object.
         mp_emit_glue_assign_bytecode(emit->scope->raw_code, emit->code_base,

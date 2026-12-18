@@ -61,7 +61,7 @@ static mp_obj_t mp_obj_int_make_new(const mp_obj_type_t *type_in, size_t n_args,
                 return mp_obj_new_int_from_float(mp_obj_float_get(args[0]));
             #endif
             } else {
-                mp_raise_TypeError_int_conversion(args[0]);
+                mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("int() argument must be a string, a bytes-like object or a real number, not '%s'"), mp_obj_get_type_str(args[0]));
             }
         }
 
@@ -146,9 +146,9 @@ mp_obj_t mp_obj_new_int_from_float(mp_float_t val) {
     if (u.p.exp == ((1 << MP_FLOAT_EXP_BITS) - 1)) {
         // ...then number is Inf (positive or negative) if fraction is 0, else NaN.
         if (u.p.frc == 0) {
-            mp_raise_msg(&mp_type_OverflowError, MP_ERROR_TEXT("can't convert inf to int"));
+            mp_raise_msg(&mp_type_OverflowError, MP_ERROR_TEXT("cannot convert float infinity to integer"));
         } else {
-            mp_raise_ValueError(MP_ERROR_TEXT("can't convert NaN to int"));
+            mp_raise_ValueError(MP_ERROR_TEXT("cannot convert float NaN to integer"));
         }
     } else {
         mp_fp_as_int_class_t icl = mp_classify_fp_as_int(val);

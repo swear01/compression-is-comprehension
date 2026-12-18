@@ -29,6 +29,17 @@
 - 和 CPython 一樣：`x in range(...)` 對整數直接算（objrange.c）；`for x in range(...)` 的編譯最佳化只留給 viper（它只看名字，玩家自己定義的 range 會被跳過，compile.c）；tuple／list 重複次數太大時丟 MemoryError（objtuple.c、objlist.c）
 - 和 CPython 一樣：globals 裡有 `__builtins__` 字典時，內建名字只從它找（engine 給 `{}`，玩家碰不到 print、str……；runtime.c）；NameError 訊息 `name 'x' is not defined`
 - 因此和官方測試不同：opt_level_lineno、heapalloc_exc_compressed_emg_exc（NameError 的字）；heapalloc、heapalloc_yield_from（鎖住 heap 時 range 迴圈要配置記憶體，只有微控制器的中斷會用到）
+- 上架前和 CPython 對齊（2026-12-18 午夜）：
+  - 錯誤訊息照 CPython 的字句（runtime.c cic_raise_binop_type／cic_raise_zero_division、obj.c cic_get_index、bc.c 參數個數、objlist.c、objint.c、objfloat.c、parsenum.c）
+  - RecursionError、UnboundLocalError（objexcept.c）；遞迴深度照 CPython 數（bc.h cic_frame_enter，上限 1000，`sys.setrecursionlimit`）；
+    沒有值的區域變數報出名字：編譯時把每個 slot 的名字存在一張表（emitbc.c → objfun.c cic_set_local_names，函式物件不變大）
+  - unix main.c：CIC_BIG_STACK 時在 64 MB 堆疊的執行緒上跑（C 層的深遞迴不會撐爆）
+  - `int()`／`float()` 認得 Unicode 數字和空白、底線規則和 4300 位數上限（parsenum.c、mpz.c、objint_mpz.c）；repr 跳脫不可見字元（objstrunicode.c，表由 python3.12 產生）
+  - range 超過 64 位元：step 為 0 代表「大 range」，start 指向 (start, stop, step, len) tuple（objrange.c，range 物件大小不變）；range 用值比較相等
+  - `sys._linemap` 跟著每次編譯的 module context 走（compile.c、modsys.c），巢狀編譯不會蓋掉；exec 程式碼物件時用新的 context（builtinevex.c，前一次 exec 的函式不會共用到後一次的 globals）
+  - frame 的 `f_locals`（modsys.c）：模組層是 globals，函式是 slot 名字表對到的值（cell 解開）
+  - 效能教訓：range、函式物件多一個欄位就會從 2 塊變 3 塊 gc 配置，判題慢 5 倍，所以新資訊都放在旁邊的表
+  - 因此和官方測試不同的：extreme_exc（RecursionError）、stress/recursive_data、recursive_iternext（堆疊夠深，不會丟錯，heap 先用完）
 
 分支時期改過的檔案（之後的見 git log desktop/micropython/mp）：
 

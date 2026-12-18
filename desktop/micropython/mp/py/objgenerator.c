@@ -207,8 +207,7 @@ mp_vm_return_kind_t mp_obj_gen_resume(mp_obj_t self_in, mp_obj_t send_value, mp_
     #endif
     {
         // A bytecode generator
-        self->code_state.cic_prev = cic_cur_state;
-        cic_cur_state = &self->code_state;
+        cic_frame_enter(&self->code_state);
         ret_kind = mp_execute_bytecode(&self->code_state, throw_value);
         cic_cur_state = self->code_state.cic_prev;
     }

@@ -300,6 +300,8 @@ MP_NORETURN void mp_raise_TypeError_int_conversion(mp_const_obj_t arg);
 MP_NORETURN void mp_raise_OSError(int errno_);
 MP_NORETURN void mp_raise_OSError_with_filename(int errno_, const char *filename);
 MP_NORETURN void mp_raise_recursion_depth(void);
+MP_NORETURN void cic_raise_binop_type(mp_uint_t op, mp_obj_t lhs, mp_obj_t rhs);
+MP_NORETURN void cic_raise_zero_division(mp_uint_t op, bool is_float);
 
 #if MICROPY_BUILTIN_METHOD_CHECK_SELF_ARG
 #undef mp_check_self

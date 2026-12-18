@@ -134,7 +134,11 @@ static mp_obj_t float_make_new(const mp_obj_type_t *type_in, size_t n_args, size
                 return args[0];
             } else {
                 // something else, try to cast it to a float
-                return mp_obj_new_float(mp_obj_get_float(args[0]));
+                mp_float_t f;
+                if (!mp_obj_get_float_maybe(args[0], &f)) {
+                    mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("float() argument must be a string or a real number, not '%s'"), mp_obj_get_type_str(args[0]));
+                }
+                return mp_obj_new_float(f);
             }
         }
     }
@@ -270,7 +274,7 @@ mp_obj_t mp_obj_float_binary_op(mp_binary_op_t op, mp_float_t lhs_val, mp_obj_t 
         case MP_BINARY_OP_INPLACE_FLOOR_DIVIDE:
             if (rhs_val == 0) {
             zero_division_error:
-                mp_raise_msg(&mp_type_ZeroDivisionError, MP_ERROR_TEXT("divide by zero"));
+                cic_raise_zero_division(op, true);
             }
             // Python specs require that x == (x//y)*y + (x%y) so we must
             // call divmod to compute the correct floor division, which
@@ -321,7 +325,16 @@ mp_obj_t mp_obj_float_binary_op(mp_binary_op_t op, mp_float_t lhs_val, mp_obj_t 
                 break;
             }
             #endif
-            lhs_val = MICROPY_FLOAT_C_FUN(pow)(lhs_val, rhs_val);
+            {
+                // CIC: like CPython, a finite ** finite that overflows is an error (errno ERANGE); the message is
+                // the one the web version (Pyodide, Emscripten libc) gives
+                mp_float_t base_val = lhs_val;
+                lhs_val = MICROPY_FLOAT_C_FUN(pow)(lhs_val, rhs_val);
+                if (isinf(lhs_val) && isfinite(base_val) && isfinite(rhs_val)) {
+                    mp_obj_t a[2] = {MP_OBJ_NEW_SMALL_INT(68), mp_obj_new_str("Result not representable", 24)};
+                    nlr_raise(mp_obj_new_exception_args(&mp_type_OverflowError, 2, a));
+                }
+            }
             break;
         case MP_BINARY_OP_DIVMOD: {
             if (rhs_val == 0) {

@@ -534,13 +534,10 @@ dispatch_loop:
                 ENTRY(MP_BC_LOAD_FAST_N): {
                     DECODE_UINT;
                     obj_shared = fastn[-unum];
-                    load_check:
                     if (obj_shared == MP_OBJ_NULL) {
-                        local_name_error: {
-                            MARK_EXC_IP_SELECTIVE();
-                            mp_obj_t obj = mp_obj_new_exception_msg(&mp_type_NameError, MP_ERROR_TEXT("local variable referenced before assignment"));
-                            RAISE(obj);
-                        }
+                        // CIC: CPython's UnboundLocalError with the variable's name
+                        MARK_EXC_IP_SELECTIVE();
+                        RAISE(cic_unbound_local(code_state->fun_bc, unum));
                     }
                     PUSH(obj_shared);
                     DISPATCH();
@@ -549,7 +546,12 @@ dispatch_loop:
                 ENTRY(MP_BC_LOAD_DEREF): {
                     DECODE_UINT;
                     obj_shared = mp_obj_cell_get(fastn[-unum]);
-                    goto load_check;
+                    if (obj_shared == MP_OBJ_NULL) {
+                        MARK_EXC_IP_SELECTIVE();
+                        RAISE(cic_unbound_local(code_state->fun_bc, unum));
+                    }
+                    PUSH(obj_shared);
+                    DISPATCH();
                 }
 
                 ENTRY(MP_BC_LOAD_NAME): {
@@ -678,7 +680,7 @@ dispatch_loop:
                     MARK_EXC_IP_SELECTIVE();
                     DECODE_UINT;
                     if (fastn[-unum] == MP_OBJ_NULL) {
-                        goto local_name_error;
+                        RAISE(cic_unbound_local(code_state->fun_bc, unum));
                     }
                     fastn[-unum] = MP_OBJ_NULL;
                     DISPATCH();
@@ -688,7 +690,7 @@ dispatch_loop:
                     MARK_EXC_IP_SELECTIVE();
                     DECODE_UINT;
                     if (mp_obj_cell_get(fastn[-unum]) == MP_OBJ_NULL) {
-                        goto local_name_error;
+                        RAISE(cic_unbound_local(code_state->fun_bc, unum));
                     }
                     mp_obj_cell_set(fastn[-unum], MP_OBJ_NULL);
                     DISPATCH();
@@ -1458,7 +1460,12 @@ yield:
 
                 ENTRY(MP_BC_LOAD_FAST_MULTI):
                     obj_shared = fastn[MP_BC_LOAD_FAST_MULTI - (mp_int_t)ip[-1]];
-                    goto load_check;
+                    if (obj_shared == MP_OBJ_NULL) {
+                        MARK_EXC_IP_SELECTIVE();
+                        RAISE(cic_unbound_local(code_state->fun_bc, ip[-1] - MP_BC_LOAD_FAST_MULTI));
+                    }
+                    PUSH(obj_shared);
+                    DISPATCH();
 
                 ENTRY(MP_BC_STORE_FAST_MULTI):
                     fastn[MP_BC_STORE_FAST_MULTI - (mp_int_t)ip[-1]] = POP();
@@ -1488,7 +1495,12 @@ yield:
                         DISPATCH();
                     } else if (ip[-1] < MP_BC_LOAD_FAST_MULTI + MP_BC_LOAD_FAST_MULTI_NUM) {
                         obj_shared = fastn[MP_BC_LOAD_FAST_MULTI - (mp_int_t)ip[-1]];
-                        goto load_check;
+                        if (obj_shared == MP_OBJ_NULL) {
+                            MARK_EXC_IP_SELECTIVE();
+                            RAISE(cic_unbound_local(code_state->fun_bc, ip[-1] - MP_BC_LOAD_FAST_MULTI));
+                        }
+                        PUSH(obj_shared);
+                        DISPATCH();
                     } else if (ip[-1] < MP_BC_STORE_FAST_MULTI + MP_BC_STORE_FAST_MULTI_NUM) {
                         fastn[MP_BC_STORE_FAST_MULTI - (mp_int_t)ip[-1]] = POP();
                         DISPATCH();
@@ -1634,6 +1646,9 @@ unwind_loop:
                 qstr source_file = code_state->fun_bc->context->constants.source_file;
                 #endif
                 size_t source_line = mp_bytecode_get_source_line(ip, line_info_top, bc);
+                #if MICROPY_PY_SYS_EXC_INFO
+                source_line = cic_map_line(code_state->fun_bc->context, source_line); // CIC: see sys._linemap
+                #endif
                 mp_obj_exception_add_traceback(MP_OBJ_FROM_PTR(nlr.ret_val), source_file, source_line, block_name);
             }
 

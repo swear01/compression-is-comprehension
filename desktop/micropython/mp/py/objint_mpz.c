@@ -94,7 +94,21 @@ char *mp_obj_int_formatted_impl(char **buf, size_t *buf_size, size_t *fmt_size, 
     assert(mp_obj_is_exact_type(self_in, &mp_type_int));
     const mp_obj_int_t *self = MP_OBJ_TO_PTR(self_in);
 
-    size_t needed_size = mp_int_format_size(mpz_max_num_bits(&self->mpz), base, prefix, comma);
+    // CIC: CPython 3.12 refuses to write more than 4300 decimal digits (str, repr, format, %d)
+    size_t bits = mpz_max_num_bits(&self->mpz);
+    bool cic_check = base == 10 && bits > 14000;
+    if (cic_check && bits > 14300) {
+        // 14300 bits and more are surely over 4300 digits: give up before the (quadratic) conversion
+        size_t exact = bits;
+        while (exact > 0 && !((self->mpz.dig[(exact - 1) / MPZ_DIG_SIZE] >> ((exact - 1) % MPZ_DIG_SIZE)) & 1)) {
+            exact--;
+        }
+        if ((exact - 1) * 0.30103 >= 4300) {
+            mp_raise_ValueError(MP_ERROR_TEXT("Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit"));
+        }
+    }
+
+    size_t needed_size = mp_int_format_size(bits, base, prefix, comma);
     if (needed_size > *buf_size) {
         *buf = m_new(char, needed_size);
         *buf_size = needed_size;
@@ -102,6 +116,15 @@ char *mp_obj_int_formatted_impl(char **buf, size_t *buf_size, size_t *fmt_size, 
     char *str = *buf;
 
     *fmt_size = mpz_as_str_inpl(&self->mpz, base, prefix, base_char, comma, str);
+    if (cic_check) {
+        size_t digits = 0;
+        for (size_t k = 0; k < *fmt_size; k++) {
+            digits += str[k] >= '0' && str[k] <= '9';
+        }
+        if (digits > 4300) {
+            mp_raise_ValueError(MP_ERROR_TEXT("Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit"));
+        }
+    }
 
     return str;
 }
@@ -239,7 +262,7 @@ mp_obj_t cic_int_float_compare_op(mp_binary_op_t op, mp_obj_t i, mp_float_t f, b
 
 mp_obj_t cic_int_true_divide(mp_obj_t a, mp_obj_t b) {
     if (mp_obj_is_small_int(b) && MP_OBJ_SMALL_INT_VALUE(b) == 0) {
-        mp_raise_msg(&mp_type_ZeroDivisionError, MP_ERROR_TEXT("divide by zero"));
+        cic_raise_zero_division(MP_BINARY_OP_TRUE_DIVIDE, false);
     }
     size_t la = cic_int_bitlen(a), lb = cic_int_bitlen(b);
     if (la <= 53 && lb <= 53) {
@@ -343,7 +366,7 @@ mp_obj_t mp_obj_int_binary_op(mp_binary_op_t op, mp_obj_t lhs_in, mp_obj_t rhs_i
             case MP_BINARY_OP_INPLACE_FLOOR_DIVIDE: {
                 if (mpz_is_zero(zrhs)) {
                 zero_division_error:
-                    mp_raise_msg(&mp_type_ZeroDivisionError, MP_ERROR_TEXT("divide by zero"));
+                    cic_raise_zero_division(op, false);
                 }
                 mpz_t rem;
                 mpz_init_zero(&rem);

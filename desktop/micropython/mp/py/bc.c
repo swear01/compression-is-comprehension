@@ -101,9 +101,47 @@ static MP_NORETURN void fun_pos_args_mismatch(mp_obj_fun_bc_t *f, size_t expecte
         MP_ERROR_TEXT("function takes %d positional arguments but %d were given"), expected, given);
     #elif MICROPY_ERROR_REPORTING == MICROPY_ERROR_REPORTING_DETAILED
     mp_raise_msg_varg(&mp_type_TypeError,
-        MP_ERROR_TEXT("%q() takes %d positional arguments but %d were given"),
-        mp_obj_fun_bc_get_name(f), expected, given);
+        MP_ERROR_TEXT("%q() takes %d positional argument%s but %d %s given"),
+        mp_obj_fun_bc_get_name(f), expected, expected == 1 ? "" : "s", given, given == 1 ? "was" : "were");
     #endif
+}
+
+// CIC: CPython's "f() takes from 1 to 2 positional arguments but 3 were given"
+static MP_NORETURN void cic_too_many_args(mp_obj_fun_bc_t *f, size_t lo, size_t hi, size_t given) {
+    if (lo == hi) {
+        fun_pos_args_mismatch(f, hi, given);
+    }
+    mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("%q() takes from %d to %d positional arguments but %d %s given"),
+        mp_obj_fun_bc_get_name(f), lo, hi, given, given == 1 ? "was" : "were");
+}
+
+// CIC: CPython's "f() missing 2 required positional arguments: 'a' and 'b'". Positional argument i is missing
+// when i >= given (given != (size_t)-1) or when its slot state[n_state - 1 - i] is still empty.
+static MP_NORETURN void cic_missing_args(mp_obj_fun_bc_t *f, const uint8_t *ip, const mp_obj_t *state, size_t n_state, size_t n_required, size_t given) {
+    vstr_t vstr;
+    mp_print_t print;
+    vstr_init_print(&vstr, 32, &print);
+    size_t n_missing = 0;
+    for (size_t i = 0; i < n_required; i++) {
+        n_missing += given != (size_t)-1 ? i >= given : state[n_state - 1 - i] == MP_OBJ_NULL;
+    }
+    mp_printf(&print, "%q() missing %d required positional argument%s: ", mp_obj_fun_bc_get_name(f), (int)n_missing, n_missing == 1 ? "" : "s");
+    const uint8_t *arg_names = mp_decode_uint_skip(ip);
+    size_t k = 0;
+    for (size_t i = 0; i < n_required; i++) {
+        qstr q = mp_decode_uint(&arg_names);
+        #if MICROPY_EMIT_BYTECODE_USES_QSTR_TABLE
+        q = f->context->constants.qstr_table[q];
+        #endif
+        if (given != (size_t)-1 ? i >= given : state[n_state - 1 - i] == MP_OBJ_NULL) {
+            k++;
+            if (k > 1) {
+                mp_print_str(&print, n_missing == 2 ? " and " : k == n_missing ? ", and " : ", ");
+            }
+            mp_printf(&print, "'%q'", q);
+        }
+    }
+    nlr_raise(mp_obj_new_exception_arg1(&mp_type_TypeError, mp_obj_new_str_from_utf8_vstr(&vstr)));
 }
 
 #if DEBUG_PRINT
@@ -157,7 +195,7 @@ static void mp_setup_code_state_helper(mp_code_state_t *code_state, size_t n_arg
     if (n_args > n_pos_args) {
         // given more than enough arguments
         if ((scope_flags & MP_SCOPE_FLAG_VARARGS) == 0) {
-            fun_pos_args_mismatch(self, n_pos_args, n_args);
+            cic_too_many_args(self, n_pos_args - n_def_pos_args, n_pos_args, n_args);
         }
         // put extra arguments in varargs tuple
         *var_pos_kw_args-- = mp_obj_new_tuple(n_args - n_pos_args, args + n_pos_args);
@@ -176,7 +214,7 @@ static void mp_setup_code_state_helper(mp_code_state_t *code_state, size_t n_arg
                     code_state_state[n_state - 1 - i] = self->extra_args[i - (n_pos_args - n_def_pos_args)];
                 }
             } else {
-                fun_pos_args_mismatch(self, n_pos_args - n_def_pos_args, n_args);
+                cic_missing_args(self, code_state->ip, code_state_state, n_state, n_pos_args - n_def_pos_args, n_args);
             }
         }
     }
@@ -215,7 +253,7 @@ static void mp_setup_code_state_helper(mp_code_state_t *code_state, size_t n_arg
                     if (code_state_state[n_state - 1 - j] != MP_OBJ_NULL) {
                     error_multiple:
                         mp_raise_msg_varg(&mp_type_TypeError,
-                            MP_ERROR_TEXT("function got multiple values for argument '%q'"), MP_OBJ_QSTR_VALUE(wanted_arg_name));
+                            MP_ERROR_TEXT("%q() got multiple values for argument '%q'"), mp_obj_fun_bc_get_name(self), MP_OBJ_QSTR_VALUE(wanted_arg_name));
                     }
                     code_state_state[n_state - 1 - j] = kwargs[2 * i + 1];
                     goto continue2;
@@ -227,7 +265,7 @@ static void mp_setup_code_state_helper(mp_code_state_t *code_state, size_t n_arg
                 mp_raise_TypeError(MP_ERROR_TEXT("unexpected keyword argument"));
                 #else
                 mp_raise_msg_varg(&mp_type_TypeError,
-                    MP_ERROR_TEXT("unexpected keyword argument '%q'"), MP_OBJ_QSTR_VALUE(wanted_arg_name));
+                    MP_ERROR_TEXT("%q() got an unexpected keyword argument '%q'"), mp_obj_fun_bc_get_name(self), MP_OBJ_QSTR_VALUE(wanted_arg_name));
                 #endif
             }
             mp_map_elem_t *elem = mp_map_lookup(mp_obj_dict_get_map(dict), wanted_arg_name, MP_MAP_LOOKUP_ADD_IF_NOT_FOUND);
@@ -257,8 +295,7 @@ static void mp_setup_code_state_helper(mp_code_state_t *code_state, size_t n_arg
         // Check that all mandatory positional args are specified
         while (d < &code_state_state[n_state]) {
             if (*d++ == MP_OBJ_NULL) {
-                mp_raise_msg_varg(&mp_type_TypeError,
-                    MP_ERROR_TEXT("function missing required positional argument #%d"), &code_state_state[n_state] - d);
+                cic_missing_args(self, code_state->ip, code_state_state, n_state, n_pos_args - n_def_pos_args, (size_t)-1);
             }
         }
 
