@@ -23,29 +23,47 @@ def lv_5_1():
     return dict(id='5-1', name='泵浦', en='The Pump', image=snd(n), tol=0, data=[p[i % P51] for i in range(n)])
 
 
-# ---------------- 5-2 風扇（頻譜上三組亮線） ----------------
+# ---------------- 5-2 隆隆聲（第一題有損：聲音都在低頻） ----------------
+# 船尾艙壁上的麥克風錄到的隆隆聲：雜訊經過兩個共振（約 70 Hz、190 Hz），音量每 1.4 秒起伏一次，三秒。
+# 每個取樣都不一樣、也沒有週期，但幾乎都在 500 Hz 以下：判定看頻率，差一點點、或是高頻多一點雜訊都還算一樣。
+def lv_5_2():
+    r = random.Random(52); n = 3 * RATE; out = []; y = [0.0] * 4
+    def pole(f, q):
+        w = 2 * math.pi * f / RATE; rr = math.exp(-w / (2 * q)); return 2 * rr * math.cos(w), -rr * rr
+    a1, b1 = pole(70, 6); a2, b2 = pole(190, 4)
+    for i in range(n):
+        x = r.gauss(0, 1)
+        y0 = a1 * y[0] + b1 * y[1] + x; y[1] = y[0]; y[0] = y0
+        z0 = a2 * y[2] + b2 * y[3] + x; y[3] = y[2]; y[2] = z0
+        out.append(1.6 * y0 + z0)
+    m = max(abs(v) for v in out)
+    data = [clip(128 + v * 90 / m * (1 + .3 * math.sin(2 * math.pi * .7 * i / RATE))) for i, v in enumerate(out)]
+    return dict(id='5-2', name='隆隆聲', en='The Rumble', image=snd(n), tol='lsd:3.5', data=data, limit=12_000_000)
+
+
+# ---------------- 5-3 風扇（頻譜上三組亮線） ----------------
 # 維生系統的三台風扇，轉速不同（約 114、257、418 Hz）。每台是基頻加幾個泛音，各有自己的相位；
 # 很小的氣流聲在判定的底線（比最大聲小 40 dB）以下。三秒。週期不是整數個取樣，存一個週期行不通。
 FANS = [(114.1, (36, 20, 13, 9, 6, 4, 3, 2)), (256.9, (22, 12, 7, 4, 2)), (418.0, (14, 7, 4, 2))]
-def lv_5_2():
+def lv_5_3():
     r = random.Random(52); n = 3 * RATE
     parts = [(f * (k + 1), a, r.uniform(0, 2 * math.pi)) for f, amps in FANS for k, a in enumerate(amps)]
     data = [clip(128 + sum(a * math.sin(2 * math.pi * f * i / RATE + ph) for f, a, ph in parts) + r.uniform(-.8, .8)) for i in range(n)]
-    return dict(id='5-2', name='風扇', en='The Fans', image=snd(n), tol='lsd:2.5', data=data, limit=12_000_000)
+    return dict(id='5-3', name='風扇', en='The Fans', image=snd(n), tol='lsd:2.5', data=data, limit=12_000_000)
 
 
-# ---------------- 5-3 追蹤音（頻率曲線） ----------------
+# ---------------- 5-4 追蹤音（頻率曲線） ----------------
 # 鴻雁號的追蹤載波，降到聽得見的音高。船慢慢加速，音高一直往下飄；擦過第九行星的那幾百毫秒，重力把船往它拉了一下，
 # 音高多滑了一小段再停住（都卜勒）。四秒，一個正弦波，音量不變。
 def track_freq(t): return 1500 - 6 * t + 28 * math.atan((t - 2.35) / .12) / math.pi
-def lv_5_3():
+def lv_5_4():
     r = random.Random(53); n = 4 * RATE; ph = r.uniform(0, 2 * math.pi); data = []
     for i in range(n):
         data.append(clip(128 + 64 * math.sin(ph) + r.uniform(-.8, .8))); ph += 2 * math.pi * track_freq(i / RATE) / RATE
-    return dict(id='5-3', name='追蹤音', en='The Tracking Tone', image=snd(n), tol='lsd:1', data=data, limit=12_000_000)
+    return dict(id='5-4', name='追蹤音', en='The Tracking Tone', image=snd(n), tol='lsd:1', data=data, limit=12_000_000)
 
 
-# ---------------- 5-4 新歌（合成器當 decoder） ----------------
+# ---------------- 5-5 新歌（合成器當 decoder） ----------------
 # 地球上行的最新流行歌（原創，不是真的歌）：主旋律加低音，段落是 A B B C B B（B 是副歌）。一個八分音符 2,000 個取樣（每分鐘 120 拍），十二秒。
 # 主旋律：基頻加兩個泛音（1、1/2、1/4），每個音從 40 線性小到 16；低音：一個正弦波，30，不變小，每個音一拍。每個音開頭相位歸零。
 MEL_A = [(64, 1), (67, 1), (69, 2), (67, 1), (64, 1), (62, 2)]   # (MIDI 音高, 幾個八分音符)
@@ -68,12 +86,12 @@ def voice(notes, harm, a0, a1, n):
             out[t0 + i] = a * sum(h * math.sin(2 * math.pi * f * (k + 1) * i / RATE) for k, h in enumerate(harm))
         t0 += L
     return out
-def lv_5_4():
+def lv_5_5():
     n = 8 * len(FORM) * EIGHTH; mel = voice(SONG[0], (1, .5, .25), 40, 16, n); bass = voice(SONG[1], (1,), 30, 30, n)
-    return dict(id='5-4', name='新歌', en='The New Song', image=snd(n), tol='lsd:3', data=[clip(128 + a + b) for a, b in zip(mel, bass)], limit=20_000_000)
+    return dict(id='5-5', name='新歌', en='The New Song', image=snd(n), tol='lsd:3', data=[clip(128 + a + b) for a, b in zip(mel, bass)], limit=40_000_000)
 
 
-# ---------------- 5-5 琵琶（撥弦：泛音一起變小；長音用輪指一直重撥） ----------------
+# ---------------- 5-6 琵琶（撥弦：泛音一起變小；長音用輪指一直重撥） ----------------
 # 子睿學琵琶，彈〈彩雲追月〉（任光 1935，1941 年過世，曲子已是公共領域；只用旋律，不用後來的改編）。
 # 第一句彈到第六個音按錯（該是 5 按成 4），停一下，從頭再彈，這次彈完前六小節。
 # 1 = C，八分音符 1,600 個取樣（0.2 秒）；每個音是基頻加五個泛音，越高的泛音越小、也消失得越快（撥弦），下一個音一撥就停掉上一個。
@@ -91,7 +109,7 @@ def pipa_plucks():   # 每一下撥弦：(MIDI 音高或 None, 取樣數)
         if d == 8: out += [(m, TREM)] * (8 * P_EIGHTH // TREM)
         else: out.append((m, d * P_EIGHTH))
     return out
-def lv_5_5():
+def lv_5_6():
     P = pipa_plucks(); n = sum(L for _, L in P); out = [128] * n; t0 = 0
     for m, L in P:
         if m is not None:
@@ -100,17 +118,11 @@ def lv_5_5():
             for i in range(L):
                 out[t0 + i] = clip(128 + sum(a * e ** i * math.sin(w * i) for a, e, w in env))
         t0 += L
-    return dict(id='5-5', name='琵琶', en='The Pipa', image=snd(n), tol='lsd:2', data=out, limit=20_000_000)
+    return dict(id='5-6', name='琵琶', en='The Pipa', image=snd(n), tol='lsd:2', data=out, limit=40_000_000)
 
 
-# ---------------- 5-6 兩段雜訊（各自壓不動，合起來壓掉一半） ----------------
-# 隔壁兩個頻道的嘶嘶聲。每個取樣是兩個 0–31 的亂數加起來（97–159，中間多、兩邊少），頻譜一片平。
-# 第二個頻道是第一個晚了 DELAY 個取樣的樣子，前面接一段自己的檔頭（也是同樣的雜訊）：同一段資料被轉送了一次。
-HISS_N, DELAY = 12000, 1733
+# 雜訊：每個取樣是兩個 0–31 的亂數加起來（97–159，中間多、兩邊少），頻譜一片平。
 def hiss(r, n): return [97 + r.randrange(32) + r.randrange(32) for _ in range(n)]
-def lv_5_6():
-    r = random.Random(56); a = hiss(r, HISS_N); b = hiss(r, DELAY) + a[:HISS_N - DELAY]
-    return dict(id='5-6', name='兩段雜訊', en='Two Hisses', image=snd(HISS_N, 2), tol=0, data=a + b, limit=20_000_000)
 
 
 # ---------------- 5-7 好幾座站（封包轉送） ----------------
@@ -171,12 +183,12 @@ def lv_5_9():
 # ---------------- 錄音標籤（format 分頁顯示，像錄音檔附帶的資訊）：只放碎片，不解釋 ----------------
 INFO = {
     '5-1': [('SRC', 'REACTOR COOLANT PUMP B'), ('NOTE', 'ROUTINE. SAME AS LAST WEEK.')],
-    '5-2': [('SRC', 'LIFE SUPPORT FANS 1-3'), ('NOTE', 'FAN 2 BEARING. LISTEN TO IT.')],
-    '5-3': [('SRC', 'TRACKING CARRIER, EARTH LINK'), ('NOTE', 'RESIDUAL AT 2.35 S. CAUSE UNKNOWN.')],
-    '5-4': [('SRC', 'UPLINK, EARTH. NO. 1 THIS WEEK'), ('NOTE', 'REQUESTED BY ENGINEERING.')],
-    '5-5': [('SRC', 'UPLINK, EARTH. HOME RECORDING'), ('BY', 'JERRY'), ('NOTE', 'FOR DAD. TAKE 2.')],
-    '5-6': [('SRC', 'CH 7, CH 9. UNIDENTIFIED'), ('NOTE', 'CH 9 = CH 7, 0.217 S LATER.'), ('', 'NOT AN ECHO.')],
-    '5-7': [('SRC', 'CH 3, 7, 9, 12. UNIDENTIFIED'), ('NOTE', 'NONE POINTED AT EARTH.')],
+    '5-2': [('SRC', 'HULL MIC, AFT RING'), ('NOTE', 'HENRY SAYS IT CHANGED.'), ('', 'IT HAS NOT.')],
+    '5-3': [('SRC', 'LIFE SUPPORT FANS 1-3'), ('NOTE', 'FAN 2 BEARING. LISTEN TO IT.')],
+    '5-4': [('SRC', 'TRACKING CARRIER, EARTH LINK'), ('NOTE', 'RESIDUAL AT 2.35 S. CAUSE UNKNOWN.')],
+    '5-5': [('SRC', 'UPLINK, EARTH. NO. 1 THIS WEEK'), ('NOTE', 'REQUESTED BY ENGINEERING.')],
+    '5-6': [('SRC', 'UPLINK, EARTH. HOME RECORDING'), ('BY', 'JERRY'), ('NOTE', 'FOR DAD. TAKE 2.')],
+    '5-7': [('SRC', 'CH 3, 7, 9, 12. UNIDENTIFIED'), ('NOTE', 'NOT AN ECHO.'), ('', 'NONE POINTED AT EARTH.')],
     '5-9': [('SRC', "CAPTAIN'S CABIN"), ('BY', 'HENRY'), ('NOTE', "FOR EARTH. WHEN THERE'S ROOM.")],
 }
 def info(id): return '\n'.join(f'{k:<5}{v}' for k, v in INFO.get(id, []))

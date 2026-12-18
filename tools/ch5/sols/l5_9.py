@@ -1,5 +1,5 @@
-# 5-9 歌聲（挑戰）：人聲加撥弦低音。
-# 一星（前面學過的）：每個音照存頻率、拍數，和每個泛音的大小（7 bits）；低音照 5-5 存樂器和每一下的頻率。
+# 5-9 歌聲（挑戰）：人聲加撥弦低音（一星是轉換編碼，見 tc.py；下面的一星、三星是二星、三星）
+# 一星（前面學過的）：每個音照存頻率、拍數，和每個泛音的大小（7 bits）；低音照 5-6 存樂器和每一下的頻率。
 # 二星：泛音的大小不存，改存五個母音的三個共振峰，decoder 自己算每個泛音落在共振峰的哪裡（要開根號：自己寫牛頓法）；每個音只存頻率、拍數、母音。
 # 三星：音高存成比 D3 高幾個半音，拍數只有 1、2、4 三種，低音也存半音；共振峰用 10 Hz 當單位。
 import sys, os, math
@@ -24,7 +24,7 @@ SING = """def sing(f, L, amp):
         snd[t[0]] = 128 + (v * e // 240 + 32768 >> 16)
         t[0] += 1
 """
-# 低音：5-5 的撥弦，三個泛音，加到 snd 上
+# 低音：5-6 的撥弦，三個泛音，加到 snd 上
 BASS = """def pluck(f, L):
     g = a + []
     ph = 0
@@ -97,7 +97,7 @@ def pack_bass_inst(B):
 VOW = 'aeiou'
 
 
-def sols(L):
+def _sols(L):
     S = gen.S_AMP
     # 一星
     B1 = Bits(); pack_bass_inst(B1); B1.w(len(gen.LULLABY), 5)
@@ -161,3 +161,7 @@ for j in range(read(5)):
     return [(d1, [B1.b], 'every harmonic of every note stored, like the earlier levels'),
             (D2, [B2.b], 'five vowels as three formants each; the decoder works out every harmonic'),
             (D3, [B3.b], 'notes as semitones above D3 (bass above D2), three lengths, formants in 10 Hz steps')]
+
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import tc
+sols = tc.with_tc(_sols, 24,6,.03)   # 一星：一般的轉換編碼（fft），原本的一星變二星

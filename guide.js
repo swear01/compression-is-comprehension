@@ -543,6 +543,7 @@ def sin(a):
 re = f[0]
 im = f[1]
 # 只留最大聲的幾個頻率，其他改成 0，再 ifft 回來</pre>
+<p>聲音會變，整段一起 fft 不好用。一般的做法（MP3 也是）是切成一段一段：每段 512 個取樣、每次往後 256 個，每段先乘上 sin(π(i + ½) ÷ 512) 再 fft；還原時 ifft 完再乘一次、疊起來。兩次窗相乘、隔半段疊起來剛好是 1，接縫就不見了。</p>
 <p>價錢 fft <b>1720 bits</b>、ifft 再加 <b>419 bits</b>，都要加 sin。這是 1965 年 Cooley 和 Tukey 發表的做法（Gauss 1805 年就用過），把 n² 次乘法變成 n log n 次。實作：</p>
 <pre>def fftcore(re, im, sg):
     n = len(re)
@@ -603,6 +604,7 @@ def ifft(re, im):
 re = f[0]
 im = f[1]
 # keep the loudest few frequencies, set the rest to 0, ifft back</pre>
+<p>Sound changes, so one fft over the whole thing works poorly. The usual way (MP3 does it too) is to cut it into pieces: 512 samples each, a new piece every 256, multiply each by sin(π(i + ½) ÷ 512) before fft; to rebuild, ifft, multiply again, and add the pieces up. The two windows, overlapped by half a piece, add up to exactly 1, so the seams disappear.</p>
 <p>Costs <b>1720 bits</b> for fft and <b>419 bits</b> more for ifft, plus sin for both. This is the method Cooley and Tukey published in 1965 (Gauss used it in 1805): n log n multiplications instead of n². Implementation:</p>
 <pre>def fftcore(re, im, sg):
     n = len(re)

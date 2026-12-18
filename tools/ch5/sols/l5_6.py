@@ -1,66 +1,98 @@
-# 5-6 兩段雜訊：一星發現第二個頻道是第一個晚了一段的樣子：第一個照存（8 bits），第二個只存前面那段檔頭和晚了多少，其餘往回抄；
-# 二星再發現每個值都在 97–159（6 bits）；三星照每個值出現的次數用 Huffman（中間的值比較常見）。
-import sys, os; sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'ch3'))
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# 5-6 琵琶（一星是轉換編碼，見 tc.py；下面的一星、三星是二星、三星）：撥弦。每個泛音一開始的大小不同，而且各自照固定的比例一直變小（越高的泛音變小得越快）。
+# 一星樂器（每個泛音的大小 6 bits、每個取樣乘上的比例 16 bits）和每一下撥弦的頻率（Hz）、長度（幾個 800 取樣，3 bits）都照存，輪指的每一下也各存一次；
+# 二星比例只存 1 減掉它的部分（8 bits），大小 5 bits；三星音高存成比低音 5（G3）高幾個半音（每個半音頻率乘 2^(1/12)，31 是停），
+# 長度 2 bits：八分、四分、附點四分、全音符輪指（16 下）。
+import sys, os, math; sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'ch3'))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from common import Bits
-import gen, huff
+import gen
 
-N = gen.HISS_N
+SYN = """snd = []
+for j in range(read(7)):
+    f = read(10) * 4096 * 8192 // 8000
+    d = LEN
+    g = a + []
+    ph = 0
+    for i in range(d):
+        ph += f
+        v = 0
+        for k in range(6):
+            v += g[k] * sin((k + 1) * (ph >> 13))
+            g[k] = g[k] * r[k] >> 16
+        snd.append(128 + (v + (1 << 24) >> 25))
+"""
 D1 = """a = []
-for i in range(12000):
-    a.append(read(8))
-d = read(11)
-b = []
-for i in range(d):
-    b.append(read(8))
-snd = a + b
-copy(snd, 12000 + d, 12000 - d)
-"""
+r = []
+for k in range(6):
+    a.append(read(6) << 10)
+    r.append(read(16))
+""" + SYN.replace('LEN', 'read(3) * 800')
 D2 = """a = []
-for i in range(12000):
-    a.append(97 + read(6))
-d = read(11)
-b = []
-for i in range(d):
-    b.append(97 + read(6))
-snd = a + b
-copy(snd, 12000 + d, 12000 - d)
-"""
-D3 = """c = [0]
-for L in range(read(4)):
-    c.append(read(6))
-s = []
-for i in range(63):
-    s.append(read(6))
-a = []
-for i in range(12000):
-    a.append(97 + huffman(c, s))
-d = read(11)
-b = []
-for i in range(d):
-    b.append(97 + huffman(c, s))
-snd = a + b
-copy(snd, 12000 + d, 12000 - d)
-"""
+r = []
+for k in range(6):
+    a.append(read(5) << 11)
+    r.append(65535 - read(8))
+""" + SYN.replace('LEN', 'read(3) * 800')
 
-def sols(L):
-    d = L['data']; a, b = d[:N], d[N:]
-    dl = next(k for k in range(1, N) if b[k:] == a[:N - k])
-    B1 = Bits()
-    for v in a: B1.w(v, 8)
-    B1.w(dl, 11)
-    for v in b[:dl]: B1.w(v, 8)
-    B2 = Bits()
-    for v in a: B2.w(v - 97, 6)
-    B2.w(dl, 11)
-    for v in b[:dl]: B2.w(v - 97, 6)
-    vals = [v - 97 for v in a + b[:dl]]; c, s, code = huff.build(vals); assert len(s) == 63, len(s)
-    B3 = Bits(); B3.w(len(c) - 1, 4)
-    for n in c[1:]: B3.w(n, 6)
-    for v in s: B3.w(v, 6)
-    for v in vals[:N]: B3.b += [int(x) for x in code[v]]
-    B3.w(dl, 11)
-    for v in vals[N:]: B3.b += [int(x) for x in code[v]]
-    return [(D1, [B1.b], 'channel 1 is channel 0 sent again later: store its header and the delay, copy the rest'),
-            (D2, [B2.b], 'the same, and every value is 97–159: 6 bits'),
-            (D3, [B3.b], 'and Huffman: values near the middle are more common')]
+def inst(B, ab, rb):
+    for k, A in enumerate(gen.PLUCK_AMP):
+        r = round(65536 * math.exp(-1 / (gen.RATE * gen.pluck_tau(k))))
+        if ab == 6: B.w(A, 6); B.w(r, 16)
+        else: B.w(round(A / 2), 5); B.w(65535 - r, 8)
+def notes(B):
+    P = gen.pipa_plucks(); B.w(len(P), 7)
+    for m, L in P:
+        B.w(0 if m is None else round(440 * 2 ** ((m - 69) / 12)), 10); B.w(L // 800, 3)
+
+D3 = """a = []
+r = []
+for k in range(6):
+    a.append(read(5) << 11)
+    r.append(65535 - read(8))
+snd = []
+C = []
+for j in range(128):
+    C.append([])
+for j in range(read(6)):
+    m = read(5)
+    f = 822074
+    for i in range(m):
+        f = f * 69433 >> 16
+    if m == 31:
+        f = 0
+    c = read(2)
+    n = 1
+    d = (c + 1) * 1600
+    if c == 2:
+        d = 4800
+    if c == 3:
+        n = 16
+        d = 800
+    w = C[m * 4 + c]
+    if len(w) == 0:
+        g = a + []
+        ph = 0
+        for i in range(d):
+            ph += f
+            v = 0
+            for k in range(6):
+                v += g[k] * sin((k + 1) * (ph >> 13))
+                g[k] = g[k] * r[k] >> 16
+            w.append(128 + (v + (1 << 24) >> 25))
+    for q in range(n):
+        snd += w
+"""
+DUR = {1: 0, 2: 1, 3: 2, 8: 3}
+
+def _sols(L):
+    B1 = Bits(); inst(B1, 6, 16); notes(B1)
+    B2 = Bits(); inst(B2, 5, 8); notes(B2)
+    B3 = Bits(); inst(B3, 5, 8); B3.w(len(gen.PIPA), 6)
+    for m, d in gen.PIPA: B3.w(31 if m is None else m - 55, 5); B3.w(DUR[d], 2)
+    return [(D1, [B1.b], 'instrument: each harmonic\'s strength and how fast it fades; then every pluck'),
+            (D2, [B2.b], 'fewer bits for the instrument: the ear does not need them'),
+            (D3, [B3.b], 'notes as semitones above low G (each one 2^(1/12) higher), four lengths; a whole note is 16 quick plucks; each note is computed once and reused')]
+
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import tc
+sols = tc.with_tc(_sols, 63,7,.03)   # 一星：一般的轉換編碼（fft），原本的一星變二星

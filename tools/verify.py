@@ -38,5 +38,5 @@ G = open(os.path.join(ROOT, 'guide.js'), encoding='utf-8').read()
 for sec in re.split(r"\bid:'", G)[1:]:
     k = sec.split("'")[0].removeprefix('lib-')
     for n in re.findall(r'<b>(\d+) bits</b>', sec):
-        if k in LIBCOST and int(n) != LIBCOST[k]: bad += 1; print(f'guide.js {k}: {n} bits, engine {LIBCOST[k]}')
+        if k in LIBCOST and int(n) not in (LIBCOST[k], LIBCOST.get('i' + k)): bad += 1   # fft 那頁也寫了 ifft 的價錢; print(f'guide.js {k}: {n} bits, engine {LIBCOST[k]}')
 print('all ok' if not bad else f'{bad} problem(s)'); sys.exit(bool(bad))

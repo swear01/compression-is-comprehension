@@ -602,6 +602,7 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
         g['infer'] = infer
     try:
         if libs: exec(_LIBLEAN if lean else _LIBCODE, g)   # 先放進函式庫；玩家自己 def 的同名函式會蓋掉它
+        if libs and _FASTFFT[0]: _fast_fft(g, _tl)
         code = compile(tree, '<program>', 'exec'); check_bytecode(code, FAST_OK)
         exec(code, g)
         if watch is not None and 'at' in watch and not watch.get('on') and _safe_at(g.get(watch['var']), watch['at']) in watch['val']:
@@ -785,6 +786,66 @@ check_bytecode(_LIBGUARD)
 _LIBCODE = compile(ast.fix_missing_locations(_LibLines().visit(_Instrument().visit(ast.parse(_LIBSRC)))), '<library>', 'exec')
 _lins = _Instrument(lean=True, bname='_BL')
 _LIBLEAN = compile(ast.fix_missing_locations(_lins.visit(ast.parse(_LIBSRC))), '<library>', 'exec'); _LIBB = _lins.blocks; _LIBBLOCKS = len(_LIBB)
+
+
+# 函式庫的 fftcore、fft、ifft 直接用 Python 算（瀏覽器裡快好幾倍）：結果和遊戲語言版一模一樣（同一張 sin 表、同樣的整數運算），
+# 步數照收：每種長度第一次用時，用遊戲語言版實際跑一次量出來（只和長度有關）。參數不是一般的整數 list、
+# 或玩家自己寫了 fftcore 時，照舊跑遊戲語言版。
+_FASTFFT = [True]; _FFTCOST = {}
+def _fft_cost(name, n):
+    if (name, n) not in _FFTCOST:
+        _FASTFFT[0] = False
+        try:
+            pre = f're = [0] * {n}\nim = [0] * {n}\nsin(0)\n'
+            call = {'fftcore': 'fftcore(re, im, 1)', 'fft': 'fft(re)', 'ifft': 'ifft(re, im)'}[name]
+            base = _exec(pre, {}, 1 << 40, libs=True)[1]
+            _FFTCOST[name, n] = _exec(pre + call + '\n', {}, 1 << 40, libs=True)[1] - base - 1   # 減掉呼叫那一行自己的 1 步
+            if 'sin' not in _FFTCOST: _FFTCOST['sin'] = _exec(pre + 'sin(0)\n', {}, 1 << 40, libs=True)[1] - base - 1   # 表已經算好時一次 sin 的錢
+        finally: _FASTFFT[0] = True
+    return _FFTCOST[name, n]
+def _ints(a, n): return type(a) is list and len(a) == n and all(type(v) is int and -(1 << 40) < v < (1 << 40) for v in a)
+def _fftc(S, re, im, sg):
+    n = len(re); j = 0
+    for i in range(1, n):
+        b = n >> 1
+        while j & b:
+            j ^= b; b >>= 1
+        j ^= b
+        if i < j: re[i], re[j] = re[j], re[i]; im[i], im[j] = im[j], im[i]
+    m = 2
+    while m <= n:
+        h = m >> 1
+        for k in range(h):
+            wr = S[(k * 4096 // m + 1024) % 4096]; wi = sg * S[(k * 4096 // m) % 4096]
+            for s in range(k, n, m):
+                t = s + h; rt = re[t]; it = im[t]
+                xr = rt * wr - it * wi + 16384 >> 15; xi = rt * wi + it * wr + 16384 >> 15
+                re[t] = re[s] - xr; im[t] = im[s] - xi; re[s] += xr; im[s] += xi
+        m <<= 1
+def _fast_fft(g, pay):
+    slow = {k: g[k] for k in ('fftcore', 'fft', 'ifft')}; lib_sin = g['sin']
+    def go(name, n):   # 收錢；第一次用 sin 時照遊戲語言版先算表
+        c = _fft_cost(name, n)
+        if not g['SIN']: g['sin'](0); c -= _FFTCOST['sin']   # 算表的錢照收，多叫的那一次退掉
+        pay(None, c); return g['SIN']
+    def ok(n): return n > 1 and n & (n - 1) == 0 and n <= 4096 and g.get('sin') is lib_sin   # 長度 1 不會叫 sin；玩家自己寫了 sin 也照舊跑遊戲語言版
+    def fftcore(re, im, sg):
+        n = len(re) if type(re) is list else 0
+        if not (ok(n) and _ints(re, n) and _ints(im, n) and type(sg) is int and sg in (1, -1)): return slow['fftcore'](re, im, sg)
+        _fftc(go('fftcore', n), re, im, sg)
+    def fft(x):
+        n = len(x) if type(x) is list else 0
+        if g.get('fftcore') is not fftcore or not (ok(n) and _ints(x, n) and all(-(1 << 30) < v < (1 << 30) for v in x)): return slow['fft'](x)
+        S = go('fft', n); re = [v << 8 for v in x]; im = [0] * n
+        _fftc(S, re, im, -1)
+        return [[v + 128 >> 8 for v in re], [v + 128 >> 8 for v in im]]
+    def ifft(re, im):
+        n = len(re) if type(re) is list else 0
+        if g.get('fftcore') is not fftcore or not (ok(n) and _ints(re, n) and _ints(im, n) and all(-(1 << 30) < v < (1 << 30) for v in re + im)): return slow['ifft'](re, im)
+        S = go('ifft', n); a = [v << 8 for v in re]; b = [v << 8 for v in im]
+        _fftc(S, a, b, 1); d = n << 8
+        return [(v + d // 2) // d for v in a]
+    g['fftcore'] = fftcore; g['fft'] = fft; g['ifft'] = ifft
 
 
 LIBALIAS = {'fftcore': 'fft'}
