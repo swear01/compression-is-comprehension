@@ -137,18 +137,19 @@ def copy_location(new_node, old_node):
 
 
 def fix_missing_locations(node):
-    def _fix(node, lineno, col, end_lineno, end_col):
-        if 'lineno' in node._attributes:
-            if getattr(node, 'lineno', None) is None: node.lineno = lineno
-            else: lineno = node.lineno
-            if getattr(node, 'end_lineno', None) is None: node.end_lineno = end_lineno
-            else: end_lineno = node.end_lineno
-            if getattr(node, 'col_offset', None) is None: node.col_offset = col
-            else: col = node.col_offset
-            if getattr(node, 'end_col_offset', None) is None: node.end_col_offset = end_col
-            else: end_col = node.end_col_offset
-        for child in iter_child_nodes(node): _fix(child, lineno, col, end_lineno, end_col)
-    _fix(node, 1, 0, 1, 0)
+    stack = [(node, 1, 0, 1, 0)]   # 不用遞迴（MicroPython 的深層遞迴很慢）
+    while stack:
+        n, lineno, col, end_lineno, end_col = stack.pop()
+        if 'lineno' in n._attributes:
+            if getattr(n, 'lineno', None) is None: n.lineno = lineno
+            else: lineno = n.lineno
+            if getattr(n, 'end_lineno', None) is None: n.end_lineno = end_lineno
+            else: end_lineno = n.end_lineno
+            if getattr(n, 'col_offset', None) is None: n.col_offset = col
+            else: col = n.col_offset
+            if getattr(n, 'end_col_offset', None) is None: n.end_col_offset = end_col
+            else: end_col = n.end_col_offset
+        for child in iter_child_nodes(n): stack.append((child, lineno, col, end_lineno, end_col))
     return node
 
 
@@ -231,8 +232,9 @@ def _unescape(body, raw, isbytes, line):
 
 
 class _Toks(list):   # 斷詞是邊剖析邊做的（和 CPython 一樣，前面的語法錯誤先報）
+    done = 0
     def flush(self):
-        out = self[self.done:] if hasattr(self, 'done') else list(self)
+        out = self[self.done:]
         self.done = len(self)
         return out
 
@@ -245,7 +247,7 @@ def tokenize(src):
     S = list(src)   # MicroPython 的 str 用索引是 O(n)（UTF-8），先拆成一個字一個元素
     toks = _Toks(); indents = [0]; depth = 0; brackets = []; line = 1; i = 0; n = len(src); bol = True
     while i < n:
-        yield from toks.flush()
+        if len(toks) > toks.done: yield from toks.flush()
         if bol:   # 行首：算縮排
             col = 0; j = i
             while j < n and S[j] in ' \t\f':
@@ -831,6 +833,9 @@ class _Parser:
                     while self.op(','):
                         self.next()
                         if self.op(']'): break
+                        t = self.peek(); u = self.peek(1)
+                        if t[0] == 'NUMBER' and u[0] == 'OP' and (u[1] == ',' or u[1] == ']'):   # 很長的數字 list：直接收常數，不用走完整個運算式
+                            self.i += 1; elts.append(_loc(Constant(_number(t[1], t[2]), None), t[2])); continue
                         elts.append(self.star_or(self.namedexpr))
                 self.close(']', elts)
                 return _loc(List(elts, Load()), L)

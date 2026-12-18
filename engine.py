@@ -175,6 +175,8 @@ def check_bytecode(code):
 
 
 import operator as O
+try: from _cicmeter import make as _FAST   # 只有桌面版的 MicroPython 有
+except ImportError: _FAST = None
 BIG = 1 << 22   # 單一個值最多約 4M bits／4M 個元素，免得一行就把瀏覽器記憶體吃光
 OPS = {'Add': O.add, 'Sub': O.sub, 'Mult': O.mul, 'FloorDiv': O.floordiv, 'Mod': O.mod, 'Pow': O.pow,
        'LShift': O.lshift, 'RShift': O.rshift, 'BitAnd': O.and_, 'BitOr': O.or_, 'BitXor': O.xor}
@@ -282,6 +284,13 @@ def _exec(src, env, limit, start=0, libs=False, card=None):
     def _tl(L, cost=1):
         steps[0] += cost
         if steps[0] > limit: raise StepLimit(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), line[0])
+
+    if _FAST:   # 桌面版（MicroPython）：同樣的規則寫成 C（desktop/micropython/cicmeter），快很多
+        def err(kind, L):
+            if kind == 'limit': raise StepLimit(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), L)
+            raise GameError(tr(*{'pow': ('次方太大', 'Exponent too large'), 'shift': ('左移太多', 'Shift too large'), 'big': ('數字太大', 'Number too large'),
+                                 'repeat': ('重複太多次', 'Repeated too many times'), 'long': ('接得太長', 'Too long')}[kind]), L)
+        _t, _tl, _op, _cmp, _un, _aug, _many, _one, _charge = _FAST(steps, line, limit, err)
 
     env = {k: _one(v) if v is str else v for k, v in env.items()}
     g = {'__builtins__': {}, 'range': range, 'len': len, 'abs': _one(abs), 'int': _one(int), 'min': _many(min), 'max': _many(max)}
