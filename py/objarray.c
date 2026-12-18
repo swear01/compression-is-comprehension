@@ -468,7 +468,22 @@ static mp_obj_t array_subscr(mp_obj_t self_in, mp_obj_t index_in, mp_obj_t value
         if (mp_obj_is_type(index_in, &mp_type_slice)) {
             mp_bound_slice_t slice;
             if (!mp_seq_get_fast_slice_indexes(o->len, index_in, &slice)) {
-                mp_raise_NotImplementedError(MP_ERROR_TEXT("only slices with step=1 (aka None) are supported"));
+                // CIC: extended slice read for bytearray/array (not memoryview, not assignment)
+                if (value != MP_OBJ_SENTINEL
+                    #if MICROPY_PY_BUILTINS_MEMORYVIEW
+                    || o->base.type == &mp_type_memoryview
+                    #endif
+                    ) {
+                    mp_raise_NotImplementedError(MP_ERROR_TEXT("only slices with step=1 (aka None) are supported"));
+                }
+                size_t isz = mp_binary_get_size('@', o->typecode & TYPECODE_MASK, NULL);
+                size_t n = cic_slice_count(&slice);
+                mp_obj_array_t *r = array_new(o->typecode, n);
+                for (size_t i = 0; i < n; i++) {
+                    memcpy((byte *)r->items + i * isz, (byte *)o->items + (slice.start + (mp_int_t)i * slice.step) * isz, isz);
+                }
+                r->base.type = o->base.type;
+                return MP_OBJ_FROM_PTR(r);
             }
             if (value != MP_OBJ_SENTINEL) {
                 #if MICROPY_PY_ARRAY_SLICE_ASSIGN

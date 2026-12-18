@@ -193,7 +193,12 @@ mp_obj_t mp_obj_tuple_subscr(mp_obj_t self_in, mp_obj_t index, mp_obj_t value) {
         if (mp_obj_is_type(index, &mp_type_slice)) {
             mp_bound_slice_t slice;
             if (!mp_seq_get_fast_slice_indexes(self->len, index, &slice)) {
-                mp_raise_NotImplementedError(MP_ERROR_TEXT("only slices with step=1 (aka None) are supported"));
+                size_t n = cic_slice_count(&slice);
+                mp_obj_tuple_t *res = MP_OBJ_TO_PTR(mp_obj_new_tuple(n, NULL));
+                for (size_t i = 0; i < n; i++) {
+                    res->items[i] = self->items[slice.start + (mp_int_t)i * slice.step];
+                }
+                return MP_OBJ_FROM_PTR(res);
             }
             mp_obj_tuple_t *res = MP_OBJ_TO_PTR(mp_obj_new_tuple(slice.stop - slice.start, NULL));
             mp_seq_copy(res->items, self->items + slice.start, res->len, mp_obj_t);

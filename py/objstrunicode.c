@@ -29,6 +29,8 @@
 #include <assert.h>
 
 #include "py/objstr.h"
+#include "py/gc.h"
+#include "py/unicode.h"
 #include "py/objlist.h"
 #include "py/runtime.h"
 
@@ -114,10 +116,85 @@ static mp_obj_t uni_unary_op(mp_unary_op_t op, mp_obj_t self_in) {
         case MP_UNARY_OP_BOOL:
             return mp_obj_new_bool(str_len != 0);
         case MP_UNARY_OP_LEN:
-            return MP_OBJ_NEW_SMALL_INT(utf8_charlen(str_data, str_len));
+            return MP_OBJ_NEW_SMALL_INT(cic_str_charlen(str_data, str_len));
         default:
             return MP_OBJ_NULL; // op not supported
     }
+}
+
+
+// CIC: per-string char index so that s[i], len(s) and find() on long str are not O(n).
+// A small cache keyed by the data pointer; the data and the marks are held as GC roots.
+#define CIC_SI_N (8)
+#define CIC_SI_MIN (128)
+#define CIC_SI_SHIFT (6)
+MP_REGISTER_ROOT_POINTER(const byte *cic_si_data[8]);
+MP_REGISTER_ROOT_POINTER(uint32_t *cic_si_marks[8]);
+static size_t cic_si_blen[CIC_SI_N];
+static size_t cic_si_clen[CIC_SI_N];
+static unsigned cic_si_next;
+
+// returns slot, or -1 when the string is short or cannot be cached
+static int cic_si_get(const byte *data, size_t blen) {
+    if (blen < CIC_SI_MIN || blen > 0xffffffffu) {
+        return -1;
+    }
+    for (int k = 0; k < CIC_SI_N; k++) {
+        if (MP_STATE_VM(cic_si_data)[k] == data && cic_si_blen[k] == blen) {
+            return k;
+        }
+    }
+    if (!cic_gc_ptr_stable(data)) {
+        return -1;
+    }
+    size_t clen = utf8_charlen(data, blen);
+    uint32_t *marks = NULL;
+    if (clen != blen) {
+        size_t nm = (clen >> CIC_SI_SHIFT) + 1;
+        marks = m_new(uint32_t, nm);
+        size_t c = 0;
+        for (size_t b = 0; b < blen; b++) {
+            if (!UTF8_IS_CONT(data[b])) {
+                if ((c & ((1 << CIC_SI_SHIFT) - 1)) == 0) {
+                    marks[c >> CIC_SI_SHIFT] = (uint32_t)b;
+                }
+                c++;
+            }
+        }
+    }
+    int k = cic_si_next++ % CIC_SI_N;
+    MP_STATE_VM(cic_si_data)[k] = data;
+    MP_STATE_VM(cic_si_marks)[k] = marks;
+    cic_si_blen[k] = blen;
+    cic_si_clen[k] = clen;
+    return k;
+}
+
+size_t cic_str_charlen(const byte *data, size_t blen) {
+    int k = cic_si_get(data, blen);
+    return k < 0 ? utf8_charlen(data, blen) : cic_si_clen[k];
+}
+
+mp_uint_t cic_str_ptr_to_index(const byte *data, size_t blen, const byte *p) {
+    int k = cic_si_get(data, blen);
+    if (k < 0) {
+        return utf8_ptr_to_index(data, p);
+    }
+    uint32_t *marks = MP_STATE_VM(cic_si_marks)[k];
+    if (marks == NULL) {
+        return p - data;
+    }
+    size_t off = p - data;
+    size_t lo = 0, hi = (cic_si_clen[k] - 1) >> CIC_SI_SHIFT;
+    while (lo < hi) {
+        size_t mid = (lo + hi + 1) / 2;
+        if (marks[mid] <= off) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    return (lo << CIC_SI_SHIFT) + utf8_ptr_to_index(data + marks[lo], p);
 }
 
 // Convert an index into a pointer to its lead byte. Out of bounds indexing will raise IndexError or
@@ -146,6 +223,37 @@ const byte *str_index_to_ptr(const mp_obj_type_t *type, const byte *self_data, s
         mp_raise_msg_varg(&mp_type_TypeError, MP_ERROR_TEXT("string indices must be integers, not %s"), mp_obj_get_type_str(index));
     }
     const byte *s, *top = self_data + self_len;
+    int k = cic_si_get(self_data, self_len);
+    if (k >= 0) {
+        mp_int_t clen = cic_si_clen[k];
+        if (i < 0) {
+            i += clen;
+            if (i < 0) {
+                if (is_slice) {
+                    return self_data;
+                }
+                mp_raise_msg(&mp_type_IndexError, MP_ERROR_TEXT("string index out of range"));
+            }
+        }
+        if (i >= clen) {
+            if (is_slice) {
+                return top;
+            }
+            mp_raise_msg(&mp_type_IndexError, MP_ERROR_TEXT("string index out of range"));
+        }
+        uint32_t *marks = MP_STATE_VM(cic_si_marks)[k];
+        if (marks == NULL) {
+            return self_data + i;
+        }
+        s = self_data + marks[i >> CIC_SI_SHIFT];
+        for (mp_int_t r = i & ((1 << CIC_SI_SHIFT) - 1); r; r--) {
+            ++s;
+            while (UTF8_IS_CONT(*s)) {
+                ++s;
+            }
+        }
+        return s;
+    }
     if (i < 0) {
         // Negative indexing is performed by counting from the end of the string.
         for (s = top - 1; i; --s) {
@@ -203,7 +311,36 @@ static mp_obj_t str_subscr(mp_obj_t self_in, mp_obj_t index, mp_obj_t value) {
             ostep = slice->step;
 
             if (ostep != mp_const_none && ostep != MP_OBJ_NEW_SMALL_INT(1)) {
-                mp_raise_NotImplementedError(MP_ERROR_TEXT("only slices with step=1 (aka None) are supported"));
+                // CIC: general step, on code points
+                size_t clen = utf8_charlen(self_data, self_len);
+                size_t *off = NULL;
+                if (clen != self_len) {
+                    off = m_new(size_t, clen + 1);
+                    size_t k = 0;
+                    for (size_t b = 0; b < self_len; b++) {
+                        if (!UTF8_IS_CONT(self_data[b])) {
+                            off[k++] = b;
+                        }
+                    }
+                    off[clen] = self_len;
+                }
+                mp_bound_slice_t sl;
+                mp_seq_get_fast_slice_indexes(clen, index, &sl);
+                size_t n = cic_slice_count(&sl);
+                vstr_t vstr;
+                vstr_init(&vstr, off ? n * 4 + 1 : n + 1);
+                for (size_t i = 0; i < n; i++) {
+                    size_t c = sl.start + (mp_int_t)i * sl.step;
+                    if (off) {
+                        vstr_add_strn(&vstr, (const char *)self_data + off[c], off[c + 1] - off[c]);
+                    } else {
+                        vstr_add_byte(&vstr, self_data[c]);
+                    }
+                }
+                if (off) {
+                    m_del(size_t, off, clen + 1);
+                }
+                return mp_obj_new_str_from_utf8_vstr(&vstr);
             }
 
             const byte *pstart, *pstop;

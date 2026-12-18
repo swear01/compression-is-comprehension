@@ -63,6 +63,14 @@ bool mp_seq_get_fast_slice_indexes(mp_uint_t len, mp_obj_t slice, mp_bound_slice
     return indexes->step == 1;
 }
 
+// CIC: number of items selected by a slice normalised by mp_seq_get_fast_slice_indexes
+size_t cic_slice_count(const mp_bound_slice_t *s) {
+    if (s->step > 0) {
+        return s->start < s->stop ? (size_t)((s->stop - s->start + s->step - 1) / s->step) : 0;
+    }
+    return s->start >= s->stop ? (size_t)((s->start - s->stop) / -s->step + 1) : 0;
+}
+
 mp_obj_t mp_seq_extract_slice(const mp_obj_t *seq, mp_bound_slice_t *indexes) {
     mp_int_t start = indexes->start, stop = indexes->stop;
     mp_int_t step = indexes->step;

@@ -602,7 +602,13 @@ static mp_obj_t bytes_subscr(mp_obj_t self_in, mp_obj_t index, mp_obj_t value) {
         if (mp_obj_is_type(index, &mp_type_slice)) {
             mp_bound_slice_t slice;
             if (!mp_seq_get_fast_slice_indexes(self_len, index, &slice)) {
-                mp_raise_NotImplementedError(MP_ERROR_TEXT("only slices with step=1 (aka None) are supported"));
+                size_t n = cic_slice_count(&slice);
+                vstr_t vstr;
+                vstr_init_len(&vstr, n);
+                for (size_t i = 0; i < n; i++) {
+                    vstr.buf[i] = self_data[slice.start + (mp_int_t)i * slice.step];
+                }
+                return mp_obj_new_str_type_from_vstr(type, &vstr);
             }
             return mp_obj_new_str_of_type(type, self_data + slice.start, slice.stop - slice.start);
         }
@@ -928,7 +934,7 @@ static mp_obj_t str_finder(size_t n_args, const mp_obj_t *args, int direction, b
         // found
         #if MICROPY_PY_BUILTINS_STR_UNICODE
         if (self_type == &mp_type_str) {
-            return MP_OBJ_NEW_SMALL_INT(utf8_ptr_to_index(haystack, p));
+            return MP_OBJ_NEW_SMALL_INT(cic_str_ptr_to_index(haystack, haystack_len, p));
         }
         #endif
         return MP_OBJ_NEW_SMALL_INT(p - haystack);

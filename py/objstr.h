@@ -96,6 +96,8 @@ mp_int_t mp_obj_str_get_buffer(mp_obj_t self_in, mp_buffer_info_t *bufinfo, mp_u
 
 void mp_obj_str_set_data(mp_obj_str_t *str, const byte *data, size_t len);
 
+size_t cic_str_charlen(const byte *data, size_t blen);
+mp_uint_t cic_str_ptr_to_index(const byte *data, size_t blen, const byte *p);
 const byte *str_index_to_ptr(const mp_obj_type_t *type, const byte *self_data, size_t self_len,
     mp_obj_t index, bool is_slice);
 const byte *find_subbytes(const byte *haystack, size_t hlen, const byte *needle, size_t nlen, int direction);
