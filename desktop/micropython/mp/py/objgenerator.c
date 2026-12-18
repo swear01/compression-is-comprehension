@@ -188,6 +188,9 @@ mp_vm_return_kind_t mp_obj_gen_resume(mp_obj_t self_in, mp_obj_t send_value, mp_
         *self->code_state.sp = send_value;
     }
 
+    // CIC: recursion check before marking it running or switching globals (a RecursionError leaves it resumable)
+    cic_frame_check();
+
     // Mark as running
     self->pend_exc = MP_OBJ_NULL;
 

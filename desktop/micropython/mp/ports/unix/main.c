@@ -440,10 +440,17 @@ MP_NOINLINE int main_(int argc, char **argv);
 // usual 40 KB C stack limit cannot hold, and the main thread's stack is 8 MB on Linux/macOS but only
 // 1 MB on Windows. So main_() runs on its own thread with a CIC_BIG_STACK byte stack instead.
 #include <pthread.h>
+#include <signal.h>
 static int cic_argc, cic_ret;
 static char **cic_argv;
 static void *cic_main_thread(void *arg) {
     (void)arg;
+    // Ctrl-C (SIGINT) must reach this thread: its handler raises KeyboardInterrupt with nlr on this stack.
+    // main() blocked it before creating us (we inherited that), so unblock it here only.
+    sigset_t s;
+    sigemptyset(&s);
+    sigaddset(&s, SIGINT);
+    pthread_sigmask(SIG_UNBLOCK, &s, NULL);
     mp_cstack_init_with_sp_here(CIC_BIG_STACK - 1024 * 1024);
     cic_ret = main_(cic_argc, cic_argv);
     return NULL;
@@ -461,11 +468,16 @@ int main(int argc, char **argv) {
         pthread_t th;
         cic_argc = argc;
         cic_argv = argv;
+        sigset_t s, old;
+        sigemptyset(&s);
+        sigaddset(&s, SIGINT);
+        pthread_sigmask(SIG_BLOCK, &s, &old);   // this thread only waits: SIGINT goes to the interpreter thread
         if (pthread_attr_init(&attr) == 0 && pthread_attr_setstacksize(&attr, CIC_BIG_STACK) == 0
             && pthread_create(&th, &attr, cic_main_thread, NULL) == 0) {
             pthread_join(th, NULL);
             return cic_ret;
         }
+        pthread_sigmask(SIG_SETMASK, &old, NULL);
     }
     #endif
 
