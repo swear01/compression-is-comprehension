@@ -194,7 +194,8 @@ textarea[readonly] { color:var(--dim); }
 #game.sound .sq canvas { image-rendering:auto; cursor:ew-resize; }
 #game.sound .sq .mark { top:0 !important; height:100% !important; width:1px !important; min-width:1px; border:none; background:var(--gold); outline:none; }
 #game.sound .sq .head { position:absolute; top:0; bottom:0; width:1px; background:var(--fg); pointer-events:none; }
-#frameNav .play { min-width:calc(64 * var(--u)); text-align:left; }
+#frameNav .play { min-width:calc(64 * var(--u)); text-align:left; white-space:nowrap; }
+#frameNav .sndPick { gap:calc(4 * var(--u)); margin-left:auto; white-space:nowrap; }
 #sndView { margin-left:auto; }
 #sndView button { color:var(--dim); }
 #toc { overflow:auto; border-right:1px solid var(--line); padding:calc(8 * var(--u)) 0; display:flex; flex-direction:column; }
@@ -330,7 +331,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
     <div id="caseNav" hidden></div>
     <pre id="target" class="dim"></pre>
     <div id="imgView" hidden>
-      <div id="frameNav" hidden><button id="framePlay" aria-label="play">▶</button><button id="framePrev" aria-label="previous">‹</button><span id="frameLabel"></span><button id="frameNext" aria-label="next">›</button><button id="sndT" class="play" hidden>▶ target</button><button id="sndO" class="play" hidden>▶ output</button><span id="sndView" class="imgPick sndPick" hidden><button data-v="wave" aria-pressed="true">wave</button><button data-v="spec" aria-pressed="false">spectrum</button></span></div>
+      <div id="frameNav" hidden><button id="framePlay" aria-label="play">▶</button><button id="framePrev" aria-label="previous">‹</button><span id="frameLabel"></span><button id="frameNext" aria-label="next">›</button><button id="sndT" class="play" hidden>▶ target</button><button id="sndO" class="play" hidden>▶ output</button><span id="sndView" class="imgPick sndPick" hidden><button data-v="wave" aria-pressed="true">wave</button><button data-v="spec" aria-pressed="false">spectrum</button><button data-v="slice" aria-pressed="false">Hz</button></span></div>
       <div class="imgcell"><span class="label">target</span><div class="imgbox"><div class="sq"><canvas id="imgT"></canvas><i class="mark" hidden></i><i class="head" hidden></i></div></div></div>
       <div class="imgcell"><span class="label imgPick"><button data-img="O" aria-pressed="true">output</button><button data-img="D" aria-pressed="false">difference</button></span><div class="imgbox"><div class="sq"><canvas id="imgO"></canvas><canvas id="imgD" hidden></canvas><i class="mark" hidden></i><i class="head" hidden></i></div></div></div>
       <div id="imgInfo"></div>
@@ -1387,8 +1388,63 @@ function drawSpec(id, frames, ref, diff) {   // ref：目標的頻譜，用它�
   }
   g.putImageData(im, 0, 0);
 }
+// 切面：畫面上這段時間（wave = [a, b)）裡每一段頻譜的平均（先換回能量再平均），橫軸 0–4,000 Hz、縱軸 dB；放大到一個音就看到那個音的頻譜
+const NOTE = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+function noteOf(f) { if (f < 20) return ''; const m = Math.round(69 + 12 * Math.log2(f / 440)); return NOTE[(m % 12 + 12) % 12] + (Math.floor(m / 12) - 1); }
+function sliceOf(buf, off, n) {   // 一個 Float64Array（257 格，dB）
+  const F = specOf(buf, off, n), [a, b] = waveView(), at = t => Math.max(0, Math.min(F.length - 1, Math.floor((t - SPEC_N / 2) / SPEC_HOP + .5)));
+  const f0 = at(a), f1 = Math.max(f0, at(b - 1)), K = SPEC_N / 2 + 1, out = new Float64Array(K);
+  for (let k = 0; k < K; k++) { let p = 0; for (let f = f0; f <= f1; f++) p += 10 ** (F[f][k] / 10); out[k] = 10 * Math.log10(p / (f1 - f0 + 1)); }
+  return out;
+}
+function slicePeaks(S, top) {   // 比旁邊都大、離最大聲 40 dB 以內的頻率，最大聲的幾個；位置用拋物線內插（比一格 15.6 Hz 準）
+  const pk = [];
+  for (let k = 2; k < S.length - 1; k++) if (S[k] > S[k - 1] && S[k] >= S[k + 1] && S[k] > top - 40) {
+    const d = S[k - 1] - 2 * S[k] + S[k + 1], o = d ? .5 * (S[k - 1] - S[k + 1]) / d : 0; pk.push({ f:(k + o) * SND_RATE / SPEC_N, db:S[k] });
+  }
+  pk.sort((p, q) => q.db - p.db); const keep = [];
+  for (const p of pk) { if (keep.length >= 8) break; if (keep.every(q => Math.abs(q.f - p.f) > 45)) keep.push(p); }
+  return keep;
+}
+const SL_LO = 40, SL_HI = 4000, slX = f => Math.log(Math.max(f, 1) / SL_LO) / Math.log(SL_HI / SL_LO);   // 橫軸用對數：每高八度一樣寬，低音不會擠在一起
+function drawSlice(id, S, ref, R, diff) {   // S：這一格的切面（每個聲道一個）；ref：在輸出那格淡淡畫上目標；R：目標（決定 0 dB）
+  const spec = lv.image, C = spec.h, cv = $(id), W = WAVE_W, H = WAVE_H, CH = Math.floor(H / C), K = SPEC_N / 2 + 1, BIN = SND_RATE / SPEC_N, k0 = Math.ceil(SL_LO / BIN);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  cv.parentNode.style.setProperty('--ar', `${W} / ${H}`);
+  const g = cv.getContext('2d'), fg = css('--fg') || '#e8dcc0', gold = css('--gold') || '#d4a84b', line = css('--line') || '#333', dim = css('--dim') || '#888', fs = Math.round(H / 22);
+  g.fillStyle = '#14130f'; g.fillRect(0, 0, W, H); g.font = `${fs}px ui-monospace, monospace`; g.textBaseline = 'bottom';
+  const X = k => W * slX(k * BIN);
+  for (let c = 0; c < C; c++) {
+    const y0 = c * CH, top = Math.max(...R[c]), Y = db => y0 + 8 + (CH - 16) * Math.min(1, Math.max(0, (top - db) / 60));
+    g.fillStyle = line; if (c) g.fillRect(0, y0, W, 1);
+    for (const hz of [100, 1000]) g.fillRect(Math.round(W * slX(hz)), y0, 1, CH);   // 100 Hz、1,000 Hz 各一條
+    g.fillRect(0, Math.round(Y(top - 40)), W, 1);   // 判定只看這條線以上
+    if (c === C - 1) { g.fillStyle = dim; g.fillText('100', W * slX(100) + 4, y0 + CH - 2); g.fillText('1k', W * slX(1000) + 4, y0 + CH - 2); }
+    if (diff) {
+      if (S) for (let k = k0; k < K; k++) { const fl = top - 40, e = Math.abs(Math.max(S[c][k], fl) - Math.max(R[c][k], fl)); if (e > .5) { const col = HEAT(Math.min(255, e * 8)); g.fillStyle = `rgb(${col})`; const h = Math.min(CH - 16, (CH - 16) * e / 40), x0 = X(k - .5); g.fillRect(Math.floor(x0), y0 + CH - 8 - h, Math.max(1, Math.ceil(X(k + .5) - x0)), h); } }
+      continue;
+    }
+    const curve = (A, color, width) => { g.beginPath(); g.lineWidth = width; g.strokeStyle = color; for (let k = k0; k < K; k++) k === k0 ? g.moveTo(X(k), Y(A[k])) : g.lineTo(X(k), Y(A[k])); g.stroke(); };
+    if (ref) { g.globalAlpha = .35; curve(ref[c], fg, 1); g.globalAlpha = 1; }
+    if (!S) continue;
+    curve(S[c], ref ? gold : fg, 1.5);
+    if (!ref) {   // 目標那格：標出最大聲的幾個頻率，字不疊在一起
+      g.fillStyle = fg; const used = [];
+      for (const p of slicePeaks(S[c], top)) {
+        if (p.f < SL_LO || used.length >= 6) continue;
+        const x = W * slX(p.f), t = `${Math.round(p.f)} ${noteOf(p.f)}`, w = g.measureText(t).width, lx = Math.min(W - w - 2, Math.max(2, x - w / 2)), ly = Math.max(y0 + fs + 2, Y(p.db) - 4);
+        if (used.some(u => lx < u[0] + u[2] + 6 && u[0] < lx + w + 6 && Math.abs(u[1] - ly) < fs)) continue;
+        used.push([lx, ly, w]); g.fillText(t, lx, ly);
+      }
+    }
+  }
+}
 function drawWaves() {
   const spec = lv.image, n = spec.w, tgt = lv.px[caseIx], out = outBytes(caseIx), fg = css('--fg') || '#e8dcc0', gold = css('--gold') || '#d4a84b';
+  if (waveMode === 'slice') {
+    const st = [...Array(spec.h).keys()].map(c => sliceOf(tgt, c * n, n)), so = out ? [...Array(spec.h).keys()].map(c => sliceOf(out, c * n, n)) : null;
+    drawSlice('imgT', st, null, st); drawSlice('imgO', so, st, st); drawSlice('imgD', so, st, st, true); showSample(null); return;
+  }
   if (waveMode === 'spec') {
     const st = [...Array(spec.h).keys()].map(c => specOf(tgt, c * n, n)), so = out ? [...Array(spec.h).keys()].map(c => specOf(out, c * n, n)) : null;
     drawSpec('imgT', st, st); drawSpec('imgO', so, st); drawSpec('imgD', so, st, true); showSample(null); return;
@@ -1405,11 +1461,11 @@ function showSample(i, fy) {   // 一行：第幾個取樣、幾秒、target →
     const fi = Math.max(0, Math.floor((i - SPEC_N / 2) / SPEC_HOP + .5)), T = specOf(tgt, c * spec.w, spec.w), O = out ? specOf(out, c * spec.w, spec.w) : null, top = Math.max(...T.map(f => Math.max(...f)));
     const v = F => F ? String(Math.round(F[Math.min(fi, F.length - 1)][k] - top)).padStart(4) : '   —';
     document.querySelectorAll('#imgView .mark').forEach(m => { m.hidden = false; m.style.left = `${100 * (i + .5 - a) / (b - a)}%`; });
-    info.innerHTML = `${(i / SND_RATE).toFixed(3)} s  ${String(Math.round(k * SND_RATE / SPEC_N)).padStart(4)} Hz  <b>${v(T)}</b> → <b>${v(O)}</b> dB`;
+    info.innerHTML = `${(i / SND_RATE).toFixed(3)} s  ${String(Math.round(k * SND_RATE / SPEC_N)).padStart(4)} Hz ${noteOf(k * SND_RATE / SPEC_N).padEnd(3)}  <b>${v(T)}</b> → <b>${v(O)}</b> dB`;
     return;
   }
   document.querySelectorAll('#imgView .mark').forEach(m => { m.hidden = i == null; if (i != null) m.style.left = `${100 * (i + .5 - a) / (b - a)}%`; });
-  if (i == null || !tgt) { info.textContent = b - a < spec.w ? `${fmt(Math.floor(a))} – ${fmt(Math.ceil(b))}` : ''; return; }
+  if (i == null || !tgt) { info.textContent = waveMode === 'slice' ? `${(a / SND_RATE).toFixed(3)} – ${(b / SND_RATE).toFixed(3)} s` : b - a < spec.w ? `${fmt(Math.floor(a))} – ${fmt(Math.ceil(b))}` : ''; return; }
   const vals = buf => buf ? [...Array(spec.h).keys()].map(c => String(buf[c * spec.w + i]).padStart(3)).join(' ') : '—';
   const tv = vals(tgt), ov = vals(out);
   info.innerHTML = `t ${String(i).padStart(String(spec.w).length)}  ${(i / SND_RATE).toFixed(4)} s  <b>${tv}</b> → <b${out && ov !== tv ? ' class="off"' : ''}>${ov}</b>`;
@@ -1417,7 +1473,15 @@ function showSample(i, fy) {   // 一行：第幾個取樣、幾秒、target →
 function waveMove(e, r) {
   const [a, b] = waveView(), x = (e.clientX - r.left) / r.width;
   if (drag) { const d = (drag.x - x) * (drag.b - drag.a); wave = [drag.a + d, drag.b + d]; if (wave[0] < 0) wave = [0, drag.b - drag.a]; if (wave[1] > lv.image.w) wave = [lv.image.w - (drag.b - drag.a), lv.image.w]; drawWaves(); return; }
+  if (waveMode === 'slice') { showSlice(x, (e.clientY - r.top) / r.height); return; }
   showSample(Math.max(0, Math.min(lv.image.w - 1, Math.floor(a + x * (b - a)))), (e.clientY - r.top) / r.height);
+}
+function showSlice(x, fy) {   // 切面：滑鼠所在的頻率、音名、target → output 幾 dB（以目標最大聲為 0）
+  const spec = lv.image, info = $('imgInfo'), tgt = lv.px?.[caseIx], out = outBytes(caseIx), n = spec.w, K = SPEC_N / 2 + 1; if (!tgt) return;
+  document.querySelectorAll('#imgView .mark').forEach(m => m.hidden = true);
+  const c = Math.min(spec.h - 1, Math.floor(fy * spec.h)), k = Math.max(1, Math.min(K - 1, Math.round(SL_LO * (SL_HI / SL_LO) ** Math.max(0, x) / (SND_RATE / SPEC_N)))), T = sliceOf(tgt, c * n, n), O = out ? sliceOf(out, c * n, n) : null, top = Math.max(...T), f = k * SND_RATE / SPEC_N;
+  const v = A => A ? String(Math.round(A[k] - top)).padStart(4) : '   —';
+  info.innerHTML = `${String(Math.round(f)).padStart(4)} Hz ${noteOf(f).padEnd(3)}  <b>${v(T)}</b> → <b>${v(O)}</b> dB`;
 }
 document.querySelectorAll('#sndView button').forEach(bt => bt.onclick = () => {
   waveMode = bt.dataset.v; document.querySelectorAll('#sndView button').forEach(x => x.setAttribute('aria-pressed', x === bt)); if (lv?.image?.sound && Array.isArray(lv.px)) drawWaves();
@@ -1449,7 +1513,7 @@ function sndStart(which) {   // 播 target 或 output；多聲道混成一聲道
   const p = sndPlay = { which, src, h, raf:0 }; $(which === 'T' ? 'sndT' : 'sndO').textContent = which === 'T' ? '■ target' : '■ output';
   src.onended = () => { if (sndPlay === p) sndStop(); };
   const tick = () => { if (sndPlay !== p) return; const i = i0 + (h.ac.currentTime - t0) * SND_RATE, [a2, b2] = waveView();
-    document.querySelectorAll('#imgView .head').forEach(m => { m.hidden = i < a2 || i > b2; m.style.left = `${100 * (i - a2) / (b2 - a2)}%`; }); p.raf = requestAnimationFrame(tick); };
+    document.querySelectorAll('#imgView .head').forEach(m => { m.hidden = waveMode === 'slice' || i < a2 || i > b2; m.style.left = `${100 * (i - a2) / (b2 - a2)}%`; }); p.raf = requestAnimationFrame(tick); };
   tick();
 }
 $('sndT').onclick = () => { Sound.unlock(); sndStart('T'); };
