@@ -362,7 +362,7 @@ const Score = (() => {
     if (C) return C.resume();
     C = new AudioContext();
     const lim = C.createDynamicsCompressor(); lim.threshold.value = -10; lim.ratio.value = 10; lim.attack.value = .003; lim.release.value = .2;
-    out = C.createGain(); out.gain.value = .9; out.connect(lim); lim.connect(C.destination);
+    out = C.createGain(); out.gain.value = .9; out.connect(lim); const trim = C.createGain(); trim.gain.value = .5; lim.connect(trim); trim.connect(C.destination);   // 壓縮器會自動補增益；加上遊戲的聲音一起錄進分頁音訊會爆，最後整體壓低約 6 dB
     const len = C.sampleRate * 4, ir = C.createBuffer(2, len, C.sampleRate);
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2.5; }
     rev = C.createConvolver(); rev.buffer = ir; const rg = C.createGain(); rg.gain.value = .5; rev.connect(rg); rg.connect(out);
@@ -887,7 +887,7 @@ async function loadGame(status) {
   G.addEventListener('keydown', e => { if (e.key === 'Escape' && stage.classList.contains('play')) { e.preventDefault(); e.stopImmediatePropagation(); } onKey(e); seekKeys(e); }, true);
   G.addEventListener('mousemove', wake);   // 播放中 Esc 只停片，不讓遊戲叫出暫停選單
   // 片裡的設定固定下來，不看玩家自己的偏好（動畫開、中文、音量照預設）；只改記憶體裡的影子存檔，玩家的設定不動
-  GE(`Object.assign(save.opts, { anim: true, lang: 'zh', music: .7, sfx: .7 }); applyLang(); Sound.setVolume()`);   // 遊戲的編輯器拿著焦點時，Esc 也要停得下來
+  GE(`Object.assign(save.opts, { anim: true, lang: 'zh', music: .5, sfx: .45 }); applyLang(); Sound.setVolume()`);   // 遊戲的編輯器拿著焦點時，Esc 也要停得下來
   GE('D.mute(); Sound.unlock()');   // 遊戲的背景音樂從一開始就讓給宣傳片的配樂
   const used = ['1-1', '1-7', '1-12', '2-5', '2-13', '2-23', '2-24', '3-7', '3-4', '3-9', '3-14', '3-19', '4-3', '4-8', '4-10', '5-6', '6-5'];
   for (const [i, id] of used.entries()) { status(`準備關卡資料 ${i + 1} / ${used.length}…`); GE(`D.open('${id}')`); await G.D.waitReady(); }
