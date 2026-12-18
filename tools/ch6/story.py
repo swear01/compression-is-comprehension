@@ -8,7 +8,7 @@
 import os, sys, json
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path[:0] = [HERE, ROOT]
-from texts import HEARD
+from texts import HEARD, ARECIBO
 from engine import Relay, RELAY_M
 
 SYM = ['\n'] + [chr(i) for i in range(32, 127)]   # 換行是 0
@@ -65,7 +65,7 @@ def talk(pairs):
 # ---------------- 6-1 接下去 ----------------
 P1 = [
     ('Anser to relay. Do you read?',
-     'Here is the news. The second ship, Anser, has left Earth. Eight crew on board. Good night.'),
+     '#R 7F 0E 00 02 =\nHere is the news. The second ship, Anser, has left Earth. Eight crew on board. Good night.'),
     ('The largest planet is',
      'Jupiter. Jupiter is the largest planet. Very good, children. Say it again with me.'),
     ('2 3 5 7 11 13 17 19 23',
@@ -98,7 +98,8 @@ CORE = '''def next(seen):
     return p'''
 P3 = [
     ('#R 0E 7F 00 01 ?PROG',
-     '#R 7F 0E 00 01 =PROG\nCORE  1,184 bits\n' + CORE + '\nSTATE  2,301,948,113,024 bits\nHEARD  4,700,000,000,000,000,000 bits'),
+     '#R 7F 0E 00 01 =PROG\nCORE  1,184 bits\n' + CORE + '\nSTATE  2,301,948,113,024 bits\nHEARD  4,700,000,000,000,000,000 bits\n'
+     'ROUTE  01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E\nOLDEST  T-4812Y'),
 ]
 N3 = {'zh': '照抄別的節點的檔頭。', 'en': 'Copied from the other nodes.'}
 
@@ -107,7 +108,10 @@ CIRCLE = '\n'.join(''.join('o' if abs(((x - 12) / 2) ** 2 + (y - 6) ** 2 - 30) <
 DREAM = ('. .. ... .... ..... ...... .......\n'
          '2 3 5 7 11 13 17 19 23 29 31 37 41 43 47 53 59 61 67 71\n'
          '1420405751\n'
-         '#R 0E 31 00 02 =\n'
+         '#R 01 7F 3A 2C > |:.|::|.:||:.|\n'
+         '#Q 7F 0C 4C2 <4C1 +8.7Y |.::|::.|\n'
+         '#A 7F T-4812Y |.|..|...|.....|.......|\n'
+         '#A 7F 1679\n' + ARECIBO + '\n'
          'This is London calling. Here is the news.\n'
          'At the tone the time will be twelve hours exactly.\n'
          'CQ CQ CQ DE W1AW K\n'

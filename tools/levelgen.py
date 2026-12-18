@@ -92,9 +92,11 @@ def make(id, dec=None, blob=None):   # 給瀏覽器：回傳 JSON {packed: [...]
 
 # 快速體驗第三章：題目給的 pack 不存在 easy.js，由 encoder 分頁顯示的那份 encoder（encView）跑這一題的圖片產生（不計步，和 run_plain 一樣），
 # 和 easy.js 記下的指紋（packSha）比對。回傳 JSON {given: pack 的 JSON 文字（多筆時是 [共用, 每筆…]）, sha}。
-def easy_pack(enc, packed, multi):   # packed：這一題每一筆的 base64(zlib)（JSON 字串）；multi：多筆
+def easy_pack(enc, packed, multi, spec=''):   # packed：這一題每一筆的 base64(zlib)（JSON 字串）；multi：多筆；spec：影片題的 image（JSON），encoder 的 img 照正式題一樣分成每一幀
     import engine
     cs = [list(engine.load_target(x)) for x in json.loads(packed)]
+    sp = json.loads(spec) if spec else {}
+    if sp.get('frames', 1) > 1: cs = [engine.split_frames(c, sp) for c in cs]
     g = {'__builtins__': {}, 'range': range, 'len': len, 'abs': abs, 'int': int, 'min': min, 'max': max, 'str': str, 'program': '', 'img': cs if multi else cs[0]}
     exec(''.join(engine.LIBSRC.values()).replace('p = [0]', '_p = [0]').replace('p[0]', '_p[0]'), g)
     exec(enc, g)

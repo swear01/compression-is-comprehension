@@ -80,7 +80,7 @@ def lv_5_4():
 # 全音符用輪指：每 800 個取樣（半個八分音符）重撥一次。
 PLUCK_AMP = (36, 28, 20, 14, 9, 6)
 def pluck_tau(k): return .32 / (k + 1) ** .6   # 第 k 個泛音（0 是基頻）幾秒小到 1/e
-EIGHTH = 1600; TREM = 800
+P_EIGHTH = 1600; TREM = 800
 _DEG = {'5,': 55, '6,': 57, '7,': 59, '1': 60, '2': 62, '3': 64, '4': 65, '5': 67, '6': 69, "1'": 72}
 def _ph(s): return [(_DEG[n], int(d)) for n, d in (x.split('/') for x in s.split())]   # 音/幾個八分音符；8 = 全音符（輪指）
 CAIYUN = _ph("5,/3 6,/1 1/1 2/1 3/1 5/1  6/8  6/1 1'/2 6/1 5/1 3/1 5/2  6/1 1'/2 6/1 5/1 3/1 5/2  6/1 1'/2 6/1 5/1 3/1 5/1 6/1  3/8")
@@ -88,8 +88,8 @@ PIPA = CAIYUN[:5] + [(65, 1), (None, 2)] + CAIYUN   # 按錯（4），停一個�
 def pipa_plucks():   # 每一下撥弦：(MIDI 音高或 None, 取樣數)
     out = []
     for m, d in PIPA:
-        if d == 8: out += [(m, TREM)] * (8 * EIGHTH // TREM)
-        else: out.append((m, d * EIGHTH))
+        if d == 8: out += [(m, TREM)] * (8 * P_EIGHTH // TREM)
+        else: out.append((m, d * P_EIGHTH))
     return out
 def lv_5_5():
     P = pipa_plucks(); n = sum(L for _, L in P); out = [128] * n; t0 = 0
