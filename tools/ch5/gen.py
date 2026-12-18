@@ -168,6 +168,20 @@ def lv_5_9():
     return dict(id='5-9', name='歌聲', en='The Singing Voice', image=snd(n), tol='lsd:3', data=[clip(128 + x) for x in out], limit=40_000_000, challenge=True)
 
 
+# ---------------- 錄音標籤（format 分頁顯示，像錄音檔附帶的資訊）：只放碎片，不解釋 ----------------
+INFO = {
+    '5-1': [('SRC', 'REACTOR COOLANT PUMP B'), ('NOTE', 'ROUTINE. SAME AS LAST WEEK.')],
+    '5-2': [('SRC', 'LIFE SUPPORT FANS 1-3'), ('NOTE', 'FAN 2 BEARING. LISTEN TO IT.')],
+    '5-3': [('SRC', 'TRACKING CARRIER, EARTH LINK'), ('NOTE', 'RESIDUAL AT 2.35 S. CAUSE UNKNOWN.')],
+    '5-4': [('SRC', 'UPLINK, EARTH. NO. 1 THIS WEEK'), ('NOTE', 'REQUESTED BY ENGINEERING.')],
+    '5-5': [('SRC', 'UPLINK, EARTH. HOME RECORDING'), ('BY', 'JERRY'), ('NOTE', 'FOR DAD. TAKE 2.')],
+    '5-6': [('SRC', 'CH 7, CH 9. UNIDENTIFIED'), ('NOTE', 'CH 9 = CH 7, 0.217 S LATER.'), ('', 'NOT AN ECHO.')],
+    '5-7': [('SRC', 'CH 3, 7, 9, 12. UNIDENTIFIED'), ('NOTE', 'NONE POINTED AT EARTH.')],
+    '5-9': [('SRC', "CAPTAIN'S CABIN"), ('BY', 'HENRY'), ('NOTE', "FOR EARTH. WHEN THERE'S ROOM.")],
+}
+def info(id): return '\n'.join(f'{k:<5}{v}' for k, v in INFO.get(id, []))
+
+
 LEVELS = [lv_5_1, lv_5_2, lv_5_3, lv_5_4, lv_5_5, lv_5_6, lv_5_7, lv_5_9]
 def build(ids=None):
     return [f() for f in LEVELS if ids is None or f.__name__[3:].replace('_', '-') in ids]
