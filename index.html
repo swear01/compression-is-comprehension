@@ -1925,16 +1925,18 @@ const talk = (() => {
   }
   function frame(now) {
     t0 ??= now; shown = (now - t0) / 1000;
-    if (shown >= (beatEnd ?? end)) { shown = Infinity; black = beatEnd != null; paint(); $('msg').style.visibility = ''; return; }   // 6-5：N 跳完切黑
+    if (shown >= (beatEnd ?? end)) { shown = Infinity; black = beatEnd != null; if (black) Sound.music(null); paint(); $('msg').style.visibility = ''; return; }   // 6-5：N 跳完切黑，音樂也停
     const nb = cells.filter(q => q.beat && q.at <= shown).length;
-    if (nb > heard) { heard = nb; Sound.sfx('beat'); }   // 6-5：N 每跳一下（audio.js 有這個聲音才響）
+    if (nb > heard) { heard = nb; Sound.sfx('beat'); }   // 6-5：N 每跳一下
+    const nr = cells.filter(q => !q.beat && q.bits && q.at <= shown).length;
+    if (nr >= ticked + 2) { ticked = nr; Sound.sfx('rx'); }   // 節點接的字：每兩個字很輕的一下
     paint(); raf = requestAnimationFrame(frame);
   }
-  let heard = 0;
+  let heard = 0, ticked = 0;
   return {
     paint,
     start(L, out) {
-      cancelAnimationFrame(raf); t0 = undefined; black = false; heard = 0;
+      cancelAnimationFrame(raf); t0 = undefined; black = false; heard = 0; ticked = 0;
       const css = getComputedStyle(document.documentElement);   // 顏色每次開始時讀一次，不在每一幀讀
       colors = Object.fromEntries(['dim', 'gold', 'fg'].map(k => [k, css.getPropertyValue('--' + k)]));
       beat = L.draw.beat; layout(String(out), last?.cost?.[0]);
