@@ -73,24 +73,34 @@ def lv_5_4():
     return dict(id='5-4', name='新歌', en='The New Song', image=snd(n), tol='lsd:3', data=[clip(128 + a + b) for a, b in zip(mel, bass)], limit=20_000_000)
 
 
-# ---------------- 5-5 吉他（撥弦：泛音一起變小） ----------------
-# 子睿學吉他，彈的是星璃在 2-23 練過的那首（小星星，公共領域）。彈到第五個音按錯，停一下，從頭再彈一次，這次彈完第一段。
-# 一個音 3,200 個取樣（0.4 秒），句尾的音兩倍長；每個音是基頻加五個泛音，越高的泛音越小、也消失得越快（撥弦的樣子），下一個音一撥就停掉上一個。
-PLUCK_AMP = (40, 22, 14, 9, 6, 4)
-def pluck_tau(k): return .6 / (k + 1) ** .7   # 第 k 個泛音（0 是基頻）幾秒小到 1/e
-TWINKLE = [60, 60, 67, 67, 69, 69, 67, 65, 65, 64, 64, 62, 62, 60]
-GUITAR = [(60, 1), (60, 1), (67, 1), (67, 1), (71, 1), (None, 1)] + [(m, 2 if i in (6, 13) else 1) for i, m in enumerate(TWINKLE)]   # 按錯（71），停一下，從頭
+# ---------------- 5-5 琵琶（撥弦：泛音一起變小；長音用輪指一直重撥） ----------------
+# 子睿學琵琶，彈〈彩雲追月〉（任光 1935，1941 年過世，曲子已是公共領域；只用旋律，不用後來的改編）。
+# 第一句彈到第六個音按錯（該是 5 按成 4），停一下，從頭再彈，這次彈完前六小節。
+# 1 = C，八分音符 1,600 個取樣（0.2 秒）；每個音是基頻加五個泛音，越高的泛音越小、也消失得越快（撥弦），下一個音一撥就停掉上一個。
+# 全音符用輪指：每 800 個取樣（半個八分音符）重撥一次。
+PLUCK_AMP = (36, 28, 20, 14, 9, 6)
+def pluck_tau(k): return .32 / (k + 1) ** .6   # 第 k 個泛音（0 是基頻）幾秒小到 1/e
+EIGHTH = 1600; TREM = 800
+_DEG = {'5,': 55, '6,': 57, '7,': 59, '1': 60, '2': 62, '3': 64, '4': 65, '5': 67, '6': 69, "1'": 72}
+def _ph(s): return [(_DEG[n], int(d)) for n, d in (x.split('/') for x in s.split())]   # 音/幾個八分音符；8 = 全音符（輪指）
+CAIYUN = _ph("5,/3 6,/1 1/1 2/1 3/1 5/1  6/8  6/1 1'/2 6/1 5/1 3/1 5/2  6/1 1'/2 6/1 5/1 3/1 5/2  6/1 1'/2 6/1 5/1 3/1 5/1 6/1  3/8")
+PIPA = CAIYUN[:5] + [(65, 1), (None, 2)] + CAIYUN   # 按錯（4），停一個四分音符，從頭
+def pipa_plucks():   # 每一下撥弦：(MIDI 音高或 None, 取樣數)
+    out = []
+    for m, d in PIPA:
+        if d == 8: out += [(m, TREM)] * (8 * EIGHTH // TREM)
+        else: out.append((m, d * EIGHTH))
+    return out
 def lv_5_5():
-    n = sum(d for _, d in GUITAR) * 3200; out = [128] * n; t0 = 0
-    for m, d in GUITAR:
-        L = d * 3200
+    P = pipa_plucks(); n = sum(L for _, L in P); out = [128] * n; t0 = 0
+    for m, L in P:
         if m is not None:
             f = 440 * 2 ** ((m - 69) / 12)
+            env = [(a, math.exp(-1 / (RATE * pluck_tau(k))), 2 * math.pi * f * (k + 1) / RATE) for k, a in enumerate(PLUCK_AMP)]
             for i in range(L):
-                t = i / RATE
-                out[t0 + i] = clip(128 + sum(a * math.exp(-t / pluck_tau(k)) * math.sin(2 * math.pi * f * (k + 1) * t) for k, a in enumerate(PLUCK_AMP)))
+                out[t0 + i] = clip(128 + sum(a * e ** i * math.sin(w * i) for a, e, w in env))
         t0 += L
-    return dict(id='5-5', name='吉他', en='The Guitar', image=snd(n), tol='lsd:2', data=out, limit=40_000_000)
+    return dict(id='5-5', name='琵琶', en='The Pipa', image=snd(n), tol='lsd:2', data=out, limit=20_000_000)
 
 
 # ---------------- 5-6 兩段雜訊（各自壓不動，合起來壓掉一半） ----------------

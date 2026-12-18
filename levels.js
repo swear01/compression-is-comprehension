@@ -86,8 +86,8 @@ const LEVELS = {
     {"id":"5-1","name":"泵浦","en":"The Pump","image":{"w":16000,"h":1,"fmt":"gray","sound":true},"tol":0,"stars":[1651,1300,1268],"challenge":false,"ver":"5a2828d6","gen":{"sha":["a10c51e4181cca71"]}},
     {"id":"5-2","name":"風扇","en":"The Fans","image":{"w":24000,"h":1,"fmt":"gray","sound":true},"tol":"lsd:2.5","stars":[1595,1521,1502],"challenge":false,"limit":12000000,"ver":"b2eae5ce","gen":{"sha":["341e30cc828833dd"]}},
     {"id":"5-3","name":"追蹤音","en":"The Tracking Tone","image":{"w":32000,"h":1,"fmt":"gray","sound":true},"tol":"lsd:1","stars":[2526,1583,1566],"challenge":false,"limit":12000000,"ver":"a0a03b92","gen":{"sha":["549ab5b56475d74a"]}},
-    {"id":"5-4","name":"新歌","en":"The New Song","image":{"w":96000,"h":1,"fmt":"gray","sound":true},"tol":"lsd:3","stars":[2457,2193,2166],"challenge":false,"limit":20000000,"ver":"83a085b5","gen":{"sha":["dc84cbb4f042a50b"]}},
-    {"id":"5-5","name":"吉他","en":"The Guitar","image":{"w":70400,"h":1,"fmt":"gray","sound":true},"tol":"lsd:2","stars":[1848,1832,1824],"challenge":false,"limit":40000000,"ver":"acbfc89b","gen":{"sha":["aa10340b6f849891"]}},
+    {"id":"5-4","name":"新歌","en":"The New Song","image":{"w":76800,"h":1,"fmt":"gray","sound":true},"tol":"lsd:3","stars":[2457,2193,2166],"challenge":false,"limit":20000000,"ver":"ff9c8fe7","gen":{"sha":["83e69856f276c7ad"]}},
+    {"id":"5-5","name":"琵琶","en":"The Pipa","image":{"w":92800,"h":1,"fmt":"gray","sound":true},"tol":"lsd:2","stars":[2442,2426,2284],"challenge":false,"limit":20000000,"ver":"cb03f288","gen":{"sha":["995179b32cc54cfe"]}},
     {"id":"5-6","name":"兩段雜訊","en":"Two Hisses","image":{"w":12000,"h":2,"fmt":"gray","sound":true},"tol":0,"stars":[110493,83061,81789],"challenge":false,"limit":20000000,"ver":"b8d1668d","gen":{"sha":["411eeb407bc29ed9"]}},
     {"id":"5-7","name":"好幾座站","en":"Many Stations","image":{"w":6000,"h":4,"fmt":"gray","sound":true},"tol":0,"stars":[48088,45838,45394],"challenge":false,"limit":20000000,"ver":"261e4f77","gen":{"sha":["ced990f8bcc1627e"]}}
   ],
