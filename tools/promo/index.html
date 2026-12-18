@@ -75,10 +75,10 @@ const Score = (() => {
     if (smooth) { let m = 0; for (const v of d) m = Math.max(m, Math.abs(v)); for (let i = 0; i < d.length; i++) d[i] /= m; }
     return b;
   }
-  function voice(f, t, { type = 'sine', a = .01, d = .3, v = .2, wet = .3, to = out, detune = 0 } = {}) {
+  function voice(f, t, { type = 'sine', a = .01, d = .3, v = .2, wet = .3, to = out, rv = rev, detune = 0 } = {}) {
     const o = C.createOscillator(), gn = C.createGain(); o.type = type; o.frequency.value = f; o.detune.value = detune;
     gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(v, t + a); gn.gain.exponentialRampToValueAtTime(1e-4, t + a + d);
-    o.connect(gn); gn.connect(to); if (wet) { const w = C.createGain(); w.gain.value = wet; gn.connect(w); w.connect(rev); }
+    o.connect(gn); gn.connect(to); if (wet) { const w = C.createGain(); w.gain.value = wet; gn.connect(w); w.connect(rv); }
     o.start(t); o.stop(t + a + d + .05);
   }
   const S = {
@@ -134,24 +134,25 @@ const Score = (() => {
     // 墊底的音樂：'play' 有輕輕的節拍（遊戲段），'story' 只有和弦（劇情段）
     bed(kind) {
       S.stop(); const bus = C.createGain(); bus.gain.value = 0; bus.connect(out); bus.gain.linearRampToValueAtTime(1, now() + 1);
+      const wet = C.createGain(); wet.gain.value = 0; wet.connect(rev); wet.gain.linearRampToValueAtTime(1, now() + 1);   // 殘響也走自己的音量，停的時候一起收
       const chords = kind === 'story' ? [[50, 57, 62, 66], [47, 54, 59, 62], [43, 50, 55, 59], [45, 52, 57, 61]] : [[50, 57, 64, 69], [47, 54, 61, 66], [43, 50, 57, 66], [45, 52, 57, 64]];
-      const beat = kind === 'story' ? .75 : 60 / 112, bar = beat * 4, state = { bus, kind, t: now() + .05, i: 0, timer: 0 };
+      const beat = kind === 'story' ? .75 : 60 / 112, bar = beat * 4, state = { bus, wet, kind, t: now() + .05, i: 0, timer: 0 };
       const P = [62, 64, 66, 69, 71, 74, 76, 78];
       const tick = () => {
         while (state.t < now() + .3) {
           const t = state.t, b = state.i % 16, ch = chords[Math.floor(state.i / 16) % 4];
-          if (b === 0) for (const n of ch) { voice(NOTE(n), t, { type: 'triangle', a: .6, d: bar * 4 - .4, v: kind === 'story' ? .045 : .03, wet: .8, to: bus }); }
+          if (b === 0) for (const n of ch) { voice(NOTE(n), t, { type: 'triangle', a: .6, d: bar * 4 - .4, v: kind === 'story' ? .045 : .03, wet: .8, to: bus, rv: wet }); }
           if (kind === 'play') {
             if (b % 4 === 0) { const o = C.createOscillator(), gn = C.createGain(); o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(42, t + .18); gn.gain.setValueAtTime(.35, t); gn.gain.exponentialRampToValueAtTime(1e-3, t + .3); o.connect(gn); gn.connect(bus); o.start(t); o.stop(t + .32); }
             if (b % 4 === 2) { const n = C.createBufferSource(); n.buffer = noiseBuf(.05); const f = C.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7000; const gn = C.createGain(); gn.gain.setValueAtTime(.08, t); gn.gain.exponentialRampToValueAtTime(1e-3, t + .05); n.connect(f); f.connect(gn); gn.connect(bus); n.start(t); }
-            if (b % 2 === 1 && rnd() < .5) voice(NOTE(P[Math.floor(rnd() * P.length)]), t, { type: 'sine', a: .005, d: .35, v: .04, wet: .5, to: bus });
-          } else if (b % 4 === 0 && rnd() < .6) voice(NOTE(P[Math.floor(rnd() * P.length)] + 12), t, { type: 'sine', a: .01, d: 1.8, v: .035, wet: .8, to: bus });
+            if (b % 2 === 1 && rnd() < .5) voice(NOTE(P[Math.floor(rnd() * P.length)]), t, { type: 'sine', a: .005, d: .35, v: .04, wet: .5, to: bus, rv: wet });
+          } else if (b % 4 === 0 && rnd() < .6) voice(NOTE(P[Math.floor(rnd() * P.length)] + 12), t, { type: 'sine', a: .01, d: 1.8, v: .035, wet: .8, to: bus, rv: wet });
           state.t += beat / (kind === 'play' ? 2 : 1); state.i += kind === 'play' ? 1 : 4;
         }
       };
       state.timer = setInterval(tick, 50); tick(); beds.push(state);
     },
-    stop(fade = 1) { for (const s of beds) { clearInterval(s.timer); s.bus.gain.cancelScheduledValues(now()); s.bus.gain.setValueAtTime(s.bus.gain.value, now()); s.bus.gain.linearRampToValueAtTime(0, now() + fade); setTimeout(() => s.bus.disconnect(), fade * 1000 + 3000); } beds = []; },
+    stop(fade = 1) { for (const s of beds) { clearInterval(s.timer); for (const g of [s.bus, s.wet]) { g.gain.cancelScheduledValues(now()); g.gain.setValueAtTime(g.gain.value, now()); g.gain.linearRampToValueAtTime(0, now() + fade); setTimeout(() => g.disconnect(), fade * 1000 + 3000); } } beds = []; },
   };
   return S;
 })();
@@ -403,7 +404,7 @@ function driver() {   // 這個函式整個搬進遊戲的 window 裡跑
     find(id) { for (const c of CHAPTERS) { const L = levelsOf(c).find(L => L.id === id); if (L) return [c, L]; } },
     open(id) { const [c, L] = D.find(id); godMode = true; quickMode = false; if (chap !== c || current !== 'chapter') openChapter(c); openLevel(L); },
     chapters() { godMode = true; quickMode = false; go('chapters'); const h = $('chapters').querySelector('h2'); h.textContent = t('chapters'); },
-    ready() { return !$('run').disabled && !openLevel.wait && !busy(); },
+    ready() { return !$('run').disabled && !openLevel.wait && !job; },
     async waitReady(ms = 120000) { const t0 = Date.now(); while (!D.ready() && Date.now() - t0 < ms) await D.sleep(50); },
     setCode(which, text) { slot()[which] = text; tab = 'decoder'; renderEditor(); persist(); },
     async type(text, cps = 40, onKey) {
@@ -418,7 +419,7 @@ function driver() {   // 這個函式整個搬進遊戲的 window 裡跑
       }
     },
     run() { loud = 2; Sound.sfx('run'); run(); },
-    async runWait() { await D.waitReady(); D.run(); await D.sleep(300); while (busy()) await D.sleep(50); },
+    async runWait() { await D.waitReady(); D.run(); await D.sleep(50); while (job || pending) await D.sleep(50); },   // 等真的跑完，不看延遲出現的停止鍵
     raw() {   // 圖片、影片題：直接存原圖（輸出和目標一樣）
       const v = lv.image.frames > 1, N = lv.image.w * lv.image.h * (lv.image.fmt === 'rgb24' ? 3 : 1);
       slot().encoder = v ? 'pack = []\nfor f in img:\n    pack += f\n' : 'pack = img';
@@ -434,7 +435,7 @@ async function loadGame(status) {
     await sleep(100);
   }
   GE('(' + driver.toString() + ')()');
-  G.addEventListener('keydown', onKey);
+  G.addEventListener('keydown', e => { if (e.key === 'Escape' && stage.classList.contains('play')) { e.preventDefault(); e.stopImmediatePropagation(); } onKey(e); }, true);   // 播放中 Esc 只停片，不讓遊戲叫出暫停選單
   // 片裡的設定固定下來，不看玩家自己的偏好（動畫開、中文、音量照預設）；只改記憶體裡的影子存檔，玩家的設定不動
   GE(`Object.assign(save.opts, { anim: true, lang: 'zh', music: .7, sfx: .7 }); applyLang(); Sound.setVolume()`);   // 遊戲的編輯器拿著焦點時，Esc 也要停得下來
   GE('D.mute(); Sound.unlock()');   // 遊戲的背景音樂從一開始就讓給宣傳片的配樂
@@ -491,7 +492,7 @@ async function chapters() {
   GE('D.chapters()'); await black(false, 300); await sleep(1500);
   for (const [id, ms] of [['3-4', 1300], ['3-9', 1300], ['3-14', 1500], ['4-3', 2200], ['4-8', 2600]]) {
     GE(`D.open('${id}'); D.raw()`); await G.D.waitReady(); GE('D.run()');
-    if (id[0] === '4') { while (G.eval('busy() || !last')) await sleep(30); GE(`if (!playTimer) $('framePlay').click()`); }
+    if (id[0] === '4') { while (G.eval('job || !last')) await sleep(30); GE(`if (!playTimer) $('framePlay').click()`); }
     await sleep(ms);
   }
   Score.stop(1.5); await black(true, 400);
@@ -526,9 +527,9 @@ async function film() {
   } catch (e) { if (!(e instanceof Stop)) throw e; }
   finally {
     Score.stop(.2); cap(''); document.querySelectorAll('.note').forEach(n => n.remove());
-    try { GE('D.warp(1); playFrames(false); go("title")'); } catch {}
+    try { GE('D.warp(1); playFrames(false); document.querySelectorAll("dialog[open]").forEach(d => d.close()); go("title")'); } catch {}
     $('black').style.transition = ''; $('black').style.opacity = 1; show(null);
-    stage.classList.remove('play'); $('ui').hidden = false;
+    stage.classList.remove('play'); if (!recording) $('ui').hidden = false;
   }
 }
 // 錄影：把這個分頁錄下來，裁成舞台的範圍、縮成 1920×1080、60 幀，連聲音存成檔
@@ -536,7 +537,7 @@ async function recordFilm() {
   const ds = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 60 }, audio: { suppressLocalAudioPlayback: false }, preferCurrentTab: true, selfBrowserSurface: 'include', systemAudio: 'include' });
   const v = document.createElement('video'); v.srcObject = ds; v.muted = true; await v.play();
   const out = document.createElement('canvas'); out.width = W; out.height = H; const o = out.getContext('2d');
-  let on = true;
+  let on = true; recording = true;
   const draw = () => { if (!on) return; const r = stage.getBoundingClientRect(), sx = v.videoWidth / innerWidth, sy = v.videoHeight / innerHeight; o.drawImage(v, r.left * sx, r.top * sy, r.width * sx, r.height * sy, 0, 0, W, H); requestAnimationFrame(draw); };
   draw();
   const st = out.captureStream(60); ds.getAudioTracks().forEach(t => st.addTrack(t));
@@ -551,9 +552,11 @@ async function recordFilm() {
   } finally {   // 不管播完、按 Esc 或出錯，都要把分享停掉（瀏覽器的分享列才會關）
     on = false; if (mr.state !== 'inactive') try { mr.stop(); } catch {}
     ds.getTracks().forEach(t => t.stop());
+    recording = false; $('ui').hidden = false;   // 錄完才把按鈕叫回來，片尾才是乾淨的黑
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(chunks, { type: mime })); a.download = '小即是曉_宣傳片.' + (mime.includes('mp4') ? 'mp4' : 'webm'); a.click();
 }
+let recording = false;
 const onKey = e => { if (e.key === 'Escape') stopped = true; };
 addEventListener('keydown', onKey);
 window.film = film;
