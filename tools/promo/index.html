@@ -388,6 +388,8 @@ let G = null, GE = null;   // 遊戲的 window；GE(code) 在遊戲的全域裡�
 function driver() {   // 這個函式整個搬進遊戲的 window 裡跑
   // 宣傳片不動玩家的存檔：遊戲照常讀存檔，但寫回去的一律丟掉（打進去的作者解、過關紀錄都只留在這一頁）
   // 讀和寫都改走記憶體裡的一份影子（從真的存檔複製），遊戲自己的跨分頁合併才不會把剛寫的東西當成過期丟掉
+  const mm = matchMedia.bind(window);   // 系統設了減少動態也照樣播動畫：片裡的動畫就是要看的
+  window.matchMedia = q => /prefers-reduced-motion/.test(q) ? { matches: false, media: q, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : mm(q);
   const get = Storage.prototype.getItem, set = Storage.prototype.setItem;
   let shadow = get.call(localStorage, 'cii');
   Storage.prototype.getItem = function (k) { return this === localStorage && k === 'cii' ? shadow : get.call(this, k); };
