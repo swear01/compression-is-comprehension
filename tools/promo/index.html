@@ -7,6 +7,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden}
 #game{position:absolute;inset:0;width:1920px;height:1080px;border:0;opacity:0}
 #cv{position:absolute;inset:0;width:1920px;height:1080px}
 #view{position:absolute;inset:0;transform-origin:50% 50%}
+#cam{position:absolute;inset:0;transform-origin:0 0}
 #seam{position:absolute;left:0;right:0;top:539px;height:2px;background:#fff6dc;box-shadow:0 0 12px 2px rgba(228,207,160,.8);opacity:0;pointer-events:none;transform-origin:50% 50%}
 #black{position:absolute;inset:0;background:#0b0b0a;opacity:1;pointer-events:none}
 #cap{position:absolute;left:0;right:0;bottom:118px;text-align:center;color:#f0eee6;font:44px/1.5 ui-monospace,"SF Mono",Menlo,"PingFang TC","Noto Sans Mono CJK TC",monospace;letter-spacing:.1em;opacity:0;transition:opacity .5s;pointer-events:none;text-shadow:0 0 10px #0b0b0a,0 0 22px #0b0b0a,0 0 4px #0b0b0a}
@@ -30,10 +31,10 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden}
 #seek .head{position:absolute;bottom:-4px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#e4cfa0;pointer-events:none}
 </style></head><body>
 <div id="stage">
-  <div id="view">
+  <div id="view"><div id="cam">
     <iframe id="game" src="../../index.html" allow="autoplay"></iframe>
     <canvas id="cv" width="1920" height="1080"></canvas>
-  </div>
+  </div></div>
   <div id="seam"></div>
   <div id="cap"></div>
   <div id="black"></div>
@@ -77,14 +78,25 @@ async function cut(setup) {
     sm.style.transition = 'transform 110ms ease-in'; sm.style.transform = 'scaleX(0)'; await tr(v, 'scale(0,.002)', 110, 'ease-in');
     squashed = true;
   }
+  camTo(null, 0);
   await setup();
   Score.zip(true); sm.style.transition = 'transform 110ms ease-out'; sm.style.transform = 'scaleX(1)'; sm.style.opacity = 1;
   await tr(v, 'scale(1,.002)', 110, 'ease-out');
   sm.style.transition = 'opacity 160ms'; sm.style.opacity = 0; await tr(v, 'scale(1,1)', 200, 'cubic-bezier(0,.5,.4,1)');
   squashed = false;
 }
-const squash = () => { squashed = true; for (const el of [$('view'), $('seam')]) { el.style.transition = ''; } $('view').style.transform = 'scale(0,.002)'; $('seam').style.opacity = 0; };
-const unsquash = () => { squashed = false; $('view').style.transition = ''; $('view').style.transform = ''; $('seam').style.transition = ''; $('seam').style.opacity = 0; };
+// 鏡頭：劇情題跑起來後推進到中間的動畫，把編輯器、側欄裁掉
+function camTo(sel, ms = 700) {
+  const c = $('cam');
+  if (!sel) { c.style.transition = ms ? `transform ${ms}ms cubic-bezier(.4,0,.2,1)` : ''; c.style.transform = ''; return sleep(ms); }
+  const el = G.document.querySelector(sel); if (!el) return sleep(0);
+  const b = el.getBoundingClientRect(), k = Math.min(Math.max(W / b.width, H / b.height), Math.min(W / b.width, H / b.height) * 1.25);   // 盡量填滿畫面（外框裁乾淨），但不為了填滿把動畫本身裁掉太多
+  c.style.transition = `transform ${ms}ms cubic-bezier(.4,0,.2,1)`;
+  c.style.transform = `translate(${W / 2 - (b.left + b.width / 2) * k}px,${H / 2 - (b.top + b.height / 2) * k}px) scale(${k})`;
+  return sleep(ms);
+}
+const squash = () => { camTo(null, 0); squashed = true; for (const el of [$('view'), $('seam')]) { el.style.transition = ''; } $('view').style.transform = 'scale(0,.002)'; $('seam').style.opacity = 0; };
+const unsquash = () => { camTo(null, 0); squashed = false; $('view').style.transition = ''; $('view').style.transform = ''; $('seam').style.transition = ''; $('seam').style.opacity = 0; };
 const show = which => { frame.style.opacity = which === 'game' ? 1 : 0; cv.style.opacity = which === 'canvas' ? 1 : 0; };
 
 // ---------------------------------------------------------------- 配樂：音效為主，音樂墊底 ----------
@@ -473,6 +485,7 @@ function driver() {   // 這個函式整個搬進遊戲的 window 裡跑
   // 讀和寫都改走記憶體裡的一份影子（從真的存檔複製），遊戲自己的跨分頁合併才不會把剛寫的東西當成過期丟掉
   const mm = matchMedia.bind(window);   // 系統設了減少動態也照樣播動畫：片裡的動畫就是要看的
   window.matchMedia = q => /prefers-reduced-motion/.test(q) ? { matches: false, media: q, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : mm(q);
+  Object.defineProperty(window, 'devicePixelRatio', { get: () => 3, configurable: true });   // 鏡頭會推近到兩倍左右，畫布先畫細一點
   const get = Storage.prototype.getItem, set = Storage.prototype.setItem;
   let shadow = get.call(localStorage, 'cii');
   Storage.prototype.getItem = function (k) { return this === localStorage && k === 'cii' ? shadow : get.call(this, k); };
@@ -593,6 +606,10 @@ async function storyLevel([id, speed, ms, line]) {
   if (id === '2-23') Score.stop(1);   // 星璃的琴聲自己就是音樂
   await cut(async () => { GE(`D.open('${id}')`); await G.D.waitReady(); });
   GE(`D.warp(${speed}); D.run()`);
+  // 判定完、動畫出來了（劇情題畫在 #draw，4-10 的掩星畫在 #occ），鏡頭推進去；不等推完，動畫照跑
+  const vis = () => ['#draw', '#occ'].find(q => { const e = G.document.querySelector(q); return e && !e.hidden && e.offsetWidth > 0; });
+  { const t0 = Date.now(); while (!vis() && Date.now() - t0 < 4000) await sleep(30); }
+  if (vis()) camTo(vis(), 600);
   if (line) { const g0 = gen; setTimeout(() => g0 === gen && cap(line), ms - 3200); }
   await sleep(ms);
   cap(''); GE('D.warp(1)');
@@ -622,7 +639,7 @@ async function enter(i, cold) {   // 進到第 i 段之前：換畫面；直接�
   if (cold && x.bed && x.f !== mechanic && x.n !== '1-12') Score.bed(x.bed);
 }
 function reset() {   // 中途跳段：把上一段留下的東西收乾淨
-  gen++; Score.stop(.2); cap(''); document.querySelectorAll('.note').forEach(n => n.remove());
+  gen++; camTo(null, 0); Score.stop(.2); cap(''); document.querySelectorAll('.note').forEach(n => n.remove());
   try { GE('D.warp(1); playFrames(false); document.querySelectorAll("dialog[open]").forEach(d => d.close())'); } catch {}
 }
 async function film(from = 0) {
