@@ -846,7 +846,7 @@ function driver() {   // 這個函式整個搬進遊戲的 window 裡跑
     },
     fade(ms = 350) {   // 換段：遊戲的聲音在 ms 內淡掉，然後真的停掉，推子回到 1
       for (const f of faders.values()) { const t = f.context.currentTime; f.gain.cancelScheduledValues(t); f.gain.setValueAtTime(f.gain.value, t); f.gain.linearRampToValueAtTime(0, t + ms / 1000); }
-      setTimeout(() => { try { onLeaveGame.forEach(f => f()); Sound.fourier.stop(0); Sound.beacon.stop(); } catch {} for (const f of faders.values()) { const t = f.context.currentTime; f.gain.cancelScheduledValues(t); f.gain.setValueAtTime(1, t + .05); } }, ms + 20);
+      setTimeout(() => { try { onLeaveGame.forEach(f => f()); Sound.beacon.stop(); } catch {} for (const f of faders.values()) { const t = f.context.currentTime; f.gain.cancelScheduledValues(t); f.gain.setValueAtTime(1, t + .05); } }, ms + 20);
     },
     now: () => (D.held ? D.pat : Date.now()) - D.pacc,
     sleep: ms => new Promise(r => { const end = D.now() + ms; const f = () => { const w = end - D.now(); if (w <= 0 && !D.held) return r(); setTimeout(f, D.held ? 50 : Math.min(w, 50)); }; f(); }),
