@@ -291,37 +291,53 @@ static mp_obj_t list_pop(size_t n_args, const mp_obj_t *args) {
 // These unusual choices allows structuring the partitioning
 // process as a do/while loop, which generates smaller code than the equivalent
 // code with usual C bounds & a while or for loop.
-static void mp_quicksort(mp_obj_t *head, mp_obj_t *tail, mp_obj_t key_fn, mp_obj_t binop_less_result) {
-    mp_cstack_check();
-    while (tail - head > 1) { // So long as at least 2 elements remain
-        mp_obj_t *h = head;
-        mp_obj_t *t = tail;
-        mp_obj_t v = key_fn == MP_OBJ_NULL ? tail[0] : mp_call_function_1(key_fn, tail[0]); // get pivot using key_fn
-        for (;;) {
-            do {++h;
-            } while (h < t && mp_binary_op(MP_BINARY_OP_LESS, key_fn == MP_OBJ_NULL ? h[0] : mp_call_function_1(key_fn, h[0]), v) == binop_less_result);
-            do {--t;
-            } while (h < t && mp_binary_op(MP_BINARY_OP_LESS, v, key_fn == MP_OBJ_NULL ? t[0] : mp_call_function_1(key_fn, t[0])) == binop_less_result);
-            if (h >= t) {
-                break;
+// CIC: stable merge sort that calls key() once per item, like CPython (upstream uses an unstable quicksort
+// and calls key() on every comparison). k/v are the keys/items, tk/tv scratch space of the same size.
+// desc sorts descending while keeping equal items in their original order (what CPython's reverse=True gives).
+static inline bool cic_sort_before(mp_obj_t a, mp_obj_t b, bool desc) {
+    // true if a must come before b (strictly)
+    return desc ? mp_obj_is_true(mp_binary_op(MP_BINARY_OP_LESS, b, a)) : mp_obj_is_true(mp_binary_op(MP_BINARY_OP_LESS, a, b));
+}
+static void cic_merge_sort(mp_obj_t *k, mp_obj_t *v, mp_obj_t *tk, mp_obj_t *tv, size_t n, bool desc) {
+    if (n < 2) {
+        return;
+    }
+    if (n <= 8) { // insertion sort for short runs (stable)
+        for (size_t i = 1; i < n; i++) {
+            mp_obj_t kk = k[i], vv = v[i];
+            size_t j = i;
+            while (j > 0 && cic_sort_before(kk, k[j - 1], desc)) {
+                k[j] = k[j - 1];
+                v[j] = v[j - 1];
+                j--;
             }
-            // A pair of objects must be swapped to the other side of the partition
-            mp_obj_t x = h[0];
-            h[0] = t[0];
-            t[0] = x;
+            k[j] = kk;
+            v[j] = vv;
         }
-        // Place the pivot element in the proper position
-        mp_obj_t x = h[0];
-        h[0] = tail[0];
-        tail[0] = x;
-        // do the smaller recursive call first, to keep stack within O(log(N))
-        if (t - head < tail - h) {
-            mp_quicksort(head, t, key_fn, binop_less_result);
-            head = h;
+        return;
+    }
+    mp_cstack_check();
+    size_t h = n / 2;
+    cic_merge_sort(k, v, tk, tv, h, desc);
+    cic_merge_sort(k + h, v + h, tk + h, tv + h, n - h, desc);
+    if (!cic_sort_before(k[h], k[h - 1], desc)) {
+        return; // already in order
+    }
+    memcpy(tk, k, h * sizeof(mp_obj_t));
+    memcpy(tv, v, h * sizeof(mp_obj_t));
+    size_t i = 0, j = h, o = 0;
+    while (i < h && j < n) {
+        if (cic_sort_before(k[j], tk[i], desc)) {
+            k[o] = k[j];
+            v[o++] = v[j++];
         } else {
-            mp_quicksort(h, tail, key_fn, binop_less_result);
-            tail = t;
+            k[o] = tk[i];
+            v[o++] = tv[i++];
         }
+    }
+    while (i < h) {
+        k[o] = tk[i];
+        v[o++] = tv[i++];
     }
 }
 
@@ -343,9 +359,24 @@ mp_obj_t mp_obj_list_sort(size_t n_args, const mp_obj_t *pos_args, mp_map_t *kw_
     mp_obj_list_t *self = MP_OBJ_TO_PTR(pos_args[0]);
 
     if (self->len > 1) {
-        mp_quicksort(self->items - 1, self->items + self->len - 1,
-            args.key.u_obj == mp_const_none ? MP_OBJ_NULL : args.key.u_obj,
-            args.reverse.u_bool ? mp_const_false : mp_const_true);
+        // sort a copy so a key() or comparison that raises (or looks at the list) never sees it half-sorted
+        size_t n = self->len;
+        mp_obj_t *buf = m_new(mp_obj_t, 4 * n);
+        mp_obj_t *k = buf, *v = buf + n;
+        memcpy(v, self->items, n * sizeof(mp_obj_t));
+        if (args.key.u_obj == mp_const_none) {
+            memcpy(k, v, n * sizeof(mp_obj_t));
+        } else {
+            for (size_t i = 0; i < n; i++) {
+                k[i] = mp_call_function_1(args.key.u_obj, v[i]);
+            }
+        }
+        cic_merge_sort(k, v, buf + 2 * n, buf + 3 * n, n, args.reverse.u_bool);
+        if (self->len != n) {
+            mp_raise_ValueError(MP_ERROR_TEXT("list modified during sort"));
+        }
+        memcpy(self->items, v, n * sizeof(mp_obj_t));
+        m_del(mp_obj_t, buf, 4 * n);
     }
 
     return mp_const_none;
