@@ -383,13 +383,14 @@ async function ending() {
 }
 
 // ---------------------------------------------------------------- 操作遊戲 ----------
-const SAVE0 = localStorage.getItem('cii');   // 保險：播完、關頁時把玩家的存檔放回原樣
-const restoreSave = () => { if (SAVE0 != null) localStorage.setItem('cii', SAVE0); };
-addEventListener('pagehide', restoreSave);
 let G = null, GE = null;   // 遊戲的 window；GE(code) 在遊戲的全域裡執行（拿得到 const 宣告的東西）
 function driver() {   // 這個函式整個搬進遊戲的 window 裡跑
   // 宣傳片不動玩家的存檔：遊戲照常讀存檔，但寫回去的一律丟掉（打進去的作者解、過關紀錄都只留在這一頁）
-  const set = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'cii') return; return set.call(this, k, v); };
+  // 讀和寫都改走記憶體裡的一份影子（從真的存檔複製），遊戲自己的跨分頁合併才不會把剛寫的東西當成過期丟掉
+  const get = Storage.prototype.getItem, set = Storage.prototype.setItem;
+  let shadow = get.call(localStorage, 'cii');
+  Storage.prototype.getItem = function (k) { return this === localStorage && k === 'cii' ? shadow : get.call(this, k); };
+  Storage.prototype.setItem = function (k, v) { if (this === localStorage && k === 'cii') { shadow = String(v); return; } return set.call(this, k, v); };
   // 遊戲的時鐘：可以調快（劇情動畫加速）
   const pn = performance.now.bind(performance), raf = requestAnimationFrame.bind(window);
   let r0 = pn(), v0 = r0, k = 1;
@@ -524,7 +525,7 @@ async function film() {
   finally {
     Score.stop(.2); cap(''); document.querySelectorAll('.note').forEach(n => n.remove());
     try { GE('D.warp(1); playFrames(false); go("title")'); } catch {}
-    $('black').style.transition = ''; $('black').style.opacity = 1; show(null); restoreSave();
+    $('black').style.transition = ''; $('black').style.opacity = 1; show(null);
     stage.classList.remove('play'); $('ui').hidden = false;
   }
 }
