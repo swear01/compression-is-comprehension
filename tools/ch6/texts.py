@@ -676,6 +676,96 @@ What is kept from the past to guess the future. A program with more memory can g
 KNOWLEDGE
 What is learned from many messages, kept so that the next message is less of a surprise.
 
+CLOCK
+A machine that counts equal steps of time. Early clocks used falling water or a swinging weight; the best clocks today count the vibrations of atoms and lose less than a second in millions of years. Every message the ship sends carries the time it was written.
+
+CALENDAR
+A way of naming days. Because a year is not a whole number of days, most calendars add a leap day almost every fourth year, so that the seasons stay in place.
+
+MAP
+A small drawing of a large place. A map leaves out almost everything and keeps only what the reader needs, which is why it is useful. Every good map is a kind of compression.
+
+NAVIGATION
+Finding where you are and how to get where you are going. Sailors used the Sun, the stars and a clock; the ship uses the stars, radio timing from Earth and the known pull of every planet.
+
+STAR TRACKER
+A small camera on the ship that photographs the stars and compares them with a stored chart. From the pattern alone it can tell which way the ship is pointing.
+
+ANTENNA
+A shaped piece of metal that sends or catches radio waves. The main dish of the ship must point at the Earth to within a small fraction of a degree, or the signal is lost.
+
+SIGNAL TO NOISE
+How strong a message is compared with the noise around it. Far from the Earth the signal grows weak, so the ship must send more slowly to be understood.
+
+BANDWIDTH
+How many bits a link can carry each second. Near the Earth the ship could send pictures and video; at the edge of the solar system, a short letter can take a whole day.
+
+DATA RATE
+The number of bits sent each second. Doubling the distance cuts the strength of a radio signal to one quarter, so the data rate must fall as the ship goes farther.
+
+CODEBOOK
+A list that both sides of a link agree on before the message is sent. A long phrase in the book can be sent as one short number, but only if the reader has the same book.
+
+DICTIONARY
+A list of words and what they mean. A compression program can build its own dictionary as it reads, so that each common word costs less the second time it appears.
+
+SHORT MESSAGE
+On a slow link, every word is weighed. The crew learned to write letters without greetings and without the words that the reader could guess.
+
+TRANSLATION
+Moving a message from one language to another. A translator must understand the message, not just the words; a word for word copy often makes no sense.
+
+PATTERN
+Something that repeats or follows a rule. Finding a pattern is the first step in both understanding and compression: what follows a rule does not need to be sent.
+
+RANDOMNESS
+Having no pattern at all. A truly random message cannot be guessed and cannot be made shorter. Most messages that look random are not.
+
+SCIENTIFIC METHOD
+Making a guess, testing it against what happens, and keeping the guess only while it keeps working. A good theory is short and explains many things.
+
+OCCAM'S RAZOR
+When two explanations fit what is seen, prefer the simpler one. In the language of compression: prefer the shorter program.
+
+LIBRARY OF ALEXANDRIA
+A great library of the ancient world in Egypt. Much of what it held was lost, and no one knows exactly how much. Knowledge that is kept in only one place can be lost at once.
+
+MEMORY CORE
+The part of the ship's computer that keeps the encyclopedia, the logs and the letters. It is copied three times, in three different parts of the ship.
+
+LOG
+A record of what happened and when. The ship keeps a log of every course change, every fault and every message, in case someone later needs to understand what went wrong.
+
+FAULT
+Something on the ship that does not work as it should. Most faults are small and are fixed the same day. Each one is written in the log and reported to the Earth.
+
+SPARE PARTS
+The ship carries spare parts for the machines it cannot live without. When a spare is used, the crew writes it down, because there is no store to buy another.
+
+THREE DIMENSIONAL PRINTER
+A machine that builds a part layer by layer from a drawing. On the ship it is used to make tools, clips and small parts that were never packed.
+
+HYDROPONICS
+Growing plants in water with food for the roots, without soil. Most of the plants in the greenhouse are grown this way.
+
+SOIL
+On the Earth, plants grow in soil: broken rock, dead plants, water, air and many small living things. A handful of good soil holds billions of bacteria.
+
+FOREST
+A large area covered with trees. Forests make much of the oxygen of the Earth and are home to most of the land animals.
+
+BIRD
+An animal with feathers. Some birds fly across whole oceans each year and find the same place again, using the Sun, the stars and the magnetic field of the Earth.
+
+ALBATROSS BIRD
+A large sea bird that can glide for hours without beating its wings. Some fly around the whole Earth. The first crewed ship to the outer planets was named after it.
+
+GOOSE
+A bird that flies far in long lines. In old Chinese poems, a wild goose carries letters from people far away to the people they love. Anser is the Latin name for goose.
+
+HOME
+The place you come from and the people there. On the ship, home is a blue point that is harder to find each year.
+
 ALBATROSS
 The first crewed ship to the outer solar system. It left Earth two years before Anser. Contact lost. Communication failure, under investigation.
 
