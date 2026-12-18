@@ -96,8 +96,9 @@ def easy_pack(enc, packed, multi, spec=''):   # packed：這一題每一筆的 b
     import engine
     cs = [list(engine.load_target(x)) for x in json.loads(packed)]
     sp = json.loads(spec) if spec else {}
-    if sp.get('frames', 1) > 1: cs = [engine.split_frames(c, sp) for c in cs]
-    g = {'__builtins__': {}, 'range': range, 'len': len, 'abs': abs, 'int': int, 'min': min, 'max': max, 'str': str, 'program': '', 'img': cs if multi else cs[0]}
+    snd = bool(sp.get('sound'))   # 聲音題：encoder 的變數叫 snd，多聲道時是每個聲道一個 list
+    if sp.get('frames', 1) > 1 or snd and sp.get('h', 1) > 1: cs = [engine.split_frames(c, sp) for c in cs]
+    g = {'__builtins__': {}, 'range': range, 'len': len, 'abs': abs, 'int': int, 'min': min, 'max': max, 'str': str, 'program': '', 'snd' if snd else 'img': cs if multi else cs[0]}
     exec(''.join(engine.LIBSRC.values()).replace('p = [0]', '_p = [0]').replace('p[0]', '_p[0]'), g)
     exec(enc, g)
     b = g['pack']
