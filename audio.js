@@ -147,7 +147,7 @@ const Sound = (() => {
     }
     if (p.floor) {   // 太陽風：一層一直在的嘶聲，很慢地起伏
       const b = C.createBiquadFilter(), g = C.createGain(), l = C.createOscillator(), lg = C.createGain();
-      b.type = 'bandpass'; b.frequency.value = 2600; b.Q.value = .5; g.gain.value = .0042 * p.floor;
+      b.type = 'bandpass'; b.frequency.value = 2600; b.Q.value = .5; g.gain.value = .006 * p.floor;
       l.frequency.value = .06 + Math.random() * .04; lg.gain.value = .003 * p.floor; l.connect(lg); lg.connect(g.gain); l.start(); s.nodes.push(l);
       toFloor(noise(), b, g);
     }
@@ -155,7 +155,7 @@ const Sound = (() => {
       const b = C.createBiquadFilter(), g = C.createGain(); b.type = 'lowpass'; b.frequency.value = 500; g.gain.value = .005; toFloor(noise(), b, g);
       const o = C.createOscillator(), og = C.createGain(), d = C.createOscillator(), dg = C.createGain(), a = C.createOscillator(), ag = C.createGain();
       o.frequency.value = 2600; d.frequency.value = .013; dg.gain.value = 45; d.connect(dg); dg.connect(o.frequency);
-      og.gain.value = .00015; a.frequency.value = .021; ag.gain.value = .00012;   // 很細、很小聲：高頻聽久會刺耳
+      og.gain.value = .0003; a.frequency.value = .021; ag.gain.value = .00025;   // 很細、很小聲：高頻聽久會刺耳
       a.connect(ag); ag.connect(og.gain);
       d.start(); a.start(); s.nodes.push(d, a); toFloor(o, og);
     }
@@ -295,11 +295,11 @@ const Sound = (() => {
       const t = s.callT, near = Math.min(1, s.learn / 6), beat = ph.b;
       ph.q.forEach((n, i) => pluck(NOTE(n), t + i * beat, .02, s.out, 2.2));
       // 一開始接成牠的音、節拍也不穩；接越多次越像我們的，也接得越快、越穩
-      const back = t + ph.q.length * beat + 2 + 2.5 * (1 - near), bb = beat * (1.35 - .35 * near);
+      const back = t + ph.q.length * beat + .5 + 2.5 * (1 - near), bb = beat * (1.35 - .35 * near);
       ph.a.forEach((n, i) => {
         const al = ALIEN[(n + i) % ALIEN.length], theirs = al > 900 ? al / 2 : al;
         const f = Math.random() < .15 + .85 * near ? NOTE(n) : theirs, jit = (1 - near) * (Math.random() - .5) * bb * .6;
-        fm(f, back + i * bb + jit, { ratio: near > .7 ? 2 : 1.414, index: .7 - .4 * near, a: .03, d: 1.4, v: .009 + .005 * near, to: rOut });   // 早期的怪音調得柔、小聲，不刺耳
+        fm(f, back + i * bb + jit, { ratio: near > .7 ? 2 : 1.414, index: 1.1 - .8 * near, a: .015, d: 1.4, v: .014, to: rOut });
       });
       s.learn++; s.callT = back + ph.a.length * bb + 14 + Math.random() * 14;   // 一問一答之後，很長的空
     }
@@ -322,21 +322,21 @@ const Sound = (() => {
     }
   }
   // 太空裡的輻射雜訊：安靜了很久，突然一陣。三種輪流：劈啪的靜電、往下滑的哨聲（電漿波的 whistler）、一陣湧上來又退掉的嘶聲
-  function radiation(t, to) {   // 音量比原本小一半（-6 dB）：寫程式時不要被嚇到
+  function radiation(t, to) {
     const kind = Math.floor(Math.random() * 3);
     if (kind === 0) {   // 靜電：一串密密麻麻、大小不一的劈啪
       const n = 20 + Math.floor(Math.random() * 40), len = .4 + Math.random() * 1.2;
-      for (let i = 0; i < n; i++) burst(t + Math.random() * len, { f: 1500 + Math.random() * 5000, q: .8, d: .001 + Math.random() * .004, v: .01 + Math.random() * .04, to });
+      for (let i = 0; i < n; i++) burst(t + Math.random() * len, { f: 1500 + Math.random() * 5000, q: .8, d: .001 + Math.random() * .004, v: .02 + Math.random() * .08, to });
     } else if (kind === 1) {   // 哨聲：從高頻往下滑，帶一點雜訊
       const o = C.createOscillator(), g = C.createGain(), f0 = 4000 + Math.random() * 3000, d = 1.2 + Math.random() * 1.5;
       o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(300 + Math.random() * 300, t + d);
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.006, t + .1); g.gain.exponentialRampToValueAtTime(1e-4, t + d);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.012, t + .1); g.gain.exponentialRampToValueAtTime(1e-4, t + d);
       o.connect(g); g.connect(to); o.start(t); o.stop(t + d + .05);
-      burst(t, { f: f0 * .7, q: 1, d: .3, v: .0075, to });
+      burst(t, { f: f0 * .7, q: 1, d: .3, v: .015, to });
     } else {   // 嘶聲：一陣雜訊湧上來，抖幾下，又退掉
       const n = noise(), b = C.createBiquadFilter(), g = C.createGain(), d = 1.5 + Math.random() * 2.5;
       b.type = 'bandpass'; b.frequency.setValueAtTime(800 + Math.random() * 2000, t); b.frequency.linearRampToValueAtTime(400 + Math.random() * 3000, t + d); b.Q.value = .6;
-      g.gain.setValueAtTime(0, t); for (let k = 1; k <= 8; k++) g.gain.linearRampToValueAtTime(.025 * Math.sin(Math.PI * k / 9) * (.4 + Math.random() * .6), t + d * k / 9); g.gain.linearRampToValueAtTime(0, t + d);
+      g.gain.setValueAtTime(0, t); for (let k = 1; k <= 8; k++) g.gain.linearRampToValueAtTime(.05 * Math.sin(Math.PI * k / 9) * (.4 + Math.random() * .6), t + d * k / 9); g.gain.linearRampToValueAtTime(0, t + d);
       n.connect(b); b.connect(g); g.connect(to); n.start(t, Math.random()); n.stop(t + d + .05);
     }
   }
