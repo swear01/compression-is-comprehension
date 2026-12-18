@@ -30,6 +30,7 @@
 
 #include "py/unicode.h"
 #include "py/objstr.h"
+#include "py/formatfloat.h"
 #include "py/objlist.h"
 #include "py/runtime.h"
 #include "py/cstack.h"
@@ -1539,6 +1540,11 @@ static vstr_t mp_obj_str_format_helper(const char *str, const char *top, int *ar
                 //   and str(x) if no precision is given, else like 'g', but with
                 //   at least one digit after the decimal point. */
 
+                // CIC: no precision -> exactly repr(x); with a precision -> 'g' plus '.0' when needed
+                flags |= PF_FLAG_ALWAYS_DECIMAL;
+                if (precision < 0) {
+                    precision = MP_FLOAT_REPR_PREC;
+                }
                 type = 'g';
             }
             if (type == 'n') {

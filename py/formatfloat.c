@@ -272,8 +272,103 @@ static int mp_format_mantissa(mp_large_float_uint_t mantissa, mp_large_float_uin
 // minimal value expected for buf_size, to avoid checking everywhere for overflow
 #define MIN_BUF_SIZE (MAX_MANTISSA_DIGITS + 10)
 
+#if MICROPY_FLOAT_IMPL == MICROPY_FLOAT_IMPL_DOUBLE && !MICROPY_USE_INTERNAL_PRINTF
+// CIC: CPython's float formatting. repr is the shortest string that reads back as the same float;
+// 'e', 'f', 'g' use the C library (correctly rounded on glibc, macOS and the Windows UCRT).
+#include <stdio.h>
+#include <stdlib.h>
+static int cic_format_float(double f, char *buf, size_t buf_size, char fmt, int prec, char sign) {
+    char *s = buf;
+    if (signbit(f) && !isnan(f)) {
+        f = -f;
+        sign = '-';
+    }
+    if (sign) {
+        *s++ = sign;
+        buf_size--;
+    }
+    char uc = fmt & 0x20;
+    if (isinf(f) || isnan(f)) {
+        const char *w = isinf(f) ? "INF" : "NAN";
+        for (int i = 0; i < 3; i++) {
+            *s++ = w[i] ^ uc;
+        }
+        *s = '\0';
+        return s - buf;
+    }
+    if (prec != MP_FLOAT_REPR_PREC) {
+        char cfmt[8] = {'%', '.', '*', fmt, '\0'};
+        if (prec < 0) {
+            prec = 6;
+        }
+        int n = snprintf(s, buf_size, cfmt, prec, f);
+        if (n < 0 || (size_t)n >= buf_size) {
+            n = buf_size ? (int)buf_size - 1 : 0;
+        }
+        return (s - buf) + n;
+    }
+    // repr: shortest round-trip digits, then CPython's layout (fixed for -4 < decpt <= 16)
+    char tmp[40];
+    for (int p = 1; p <= 17; p++) {
+        snprintf(tmp, sizeof(tmp), "%.*e", p - 1, f);
+        if (strtod(tmp, NULL) == f) {
+            break;
+        }
+    }
+    char digits[24];
+    int nd = 0;
+    char *q = tmp;
+    for (; *q && *q != 'e'; q++) {
+        if (*q >= '0' && *q <= '9') {
+            digits[nd++] = *q;
+        }
+    }
+    int e = atoi(q + 1);
+    while (nd > 1 && digits[nd - 1] == '0') {
+        nd--;
+    }
+    int decpt = e + 1;
+    if (-4 < decpt && decpt <= 16) {
+        if (decpt <= 0) {
+            *s++ = '0';
+            *s++ = '.';
+            for (int i = 0; i < -decpt; i++) {
+                *s++ = '0';
+            }
+            for (int i = 0; i < nd; i++) {
+                *s++ = digits[i];
+            }
+        } else {
+            for (int i = 0; i < decpt; i++) {
+                *s++ = i < nd ? digits[i] : '0';
+            }
+            if (nd > decpt) {
+                *s++ = '.';
+                for (int i = decpt; i < nd; i++) {
+                    *s++ = digits[i];
+                }
+            }
+        }
+    } else {
+        *s++ = digits[0];
+        if (nd > 1) {
+            *s++ = '.';
+            for (int i = 1; i < nd; i++) {
+                *s++ = digits[i];
+            }
+        }
+        s += sprintf(s, "e%c%02d", e < 0 ? '-' : '+', e < 0 ? -e : e);
+    }
+    *s = '\0';
+    return s - buf;
+}
+#endif
+
 int mp_format_float(mp_float_t f_entry, char *buf_entry, size_t buf_size, char fmt, int prec, char sign) {
     assert(buf_size >= MIN_BUF_SIZE);
+    #if MICROPY_FLOAT_IMPL == MICROPY_FLOAT_IMPL_DOUBLE && !MICROPY_USE_INTERNAL_PRINTF
+    return cic_format_float(f_entry, buf_entry, buf_size, fmt, prec, sign);
+    #endif
 
     // Handle sign
     mp_float_t f = f_entry;

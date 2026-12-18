@@ -430,10 +430,33 @@ parse_start:;
         dec_val = MICROPY_FLOAT_C_FUN(nan)("");
     } else {
         // string should be a decimal number
+        const char *num_start = str;
         str = mp_parse_float_internal(str, top - str, &dec_val);
         if (!str) {
             goto value_error;
         }
+        #if MICROPY_FLOAT_IMPL == MICROPY_FLOAT_IMPL_DOUBLE
+        // CIC: correctly rounded result (as CPython): reparse the digits with the C library's strtod
+        {
+            char tmp[64];
+            char *big = NULL, *b = tmp;
+            size_t n = str - num_start;
+            if (n >= sizeof(tmp)) {
+                b = big = m_new(char, n + 1);
+            }
+            size_t k = 0;
+            for (const char *q = num_start; q < str; q++) {
+                if (*q != '_') {
+                    b[k++] = *q;
+                }
+            }
+            b[k] = '\0';
+            dec_val = strtod(b, NULL);
+            if (big) {
+                m_del(char, big, n + 1);
+            }
+        }
+        #endif
     }
 
     if (allow_imag && str < top && (*str | 0x20) == 'j') {

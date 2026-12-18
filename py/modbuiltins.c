@@ -28,6 +28,8 @@
 #include <assert.h>
 
 #include "py/smallint.h"
+#include <stdio.h>
+#include <stdlib.h>
 #include "py/objint.h"
 #include "py/objstr.h"
 #include "py/objtype.h"
@@ -504,6 +506,17 @@ static mp_obj_t mp_builtin_round(size_t n_args, const mp_obj_t *args) {
     mp_float_t val = mp_obj_get_float(o_in);
     if (n_args > 1) {
         mp_int_t num_dig = mp_obj_get_int(args[1]);
+        #if MICROPY_FLOAT_IMPL == MICROPY_FLOAT_IMPL_DOUBLE && !MICROPY_USE_INTERNAL_PRINTF
+        // CIC: correctly rounded like CPython: round the exact binary value in decimal (half to even), read it back
+        if (num_dig >= 0 && isfinite(val)) {
+            if (num_dig > 330) {
+                return mp_obj_new_float(val);
+            }
+            char buf[700];
+            snprintf(buf, sizeof(buf), "%.*f", (int)num_dig, (double)val);
+            return mp_obj_new_float(strtod(buf, NULL));
+        }
+        #endif
         mp_float_t mult = MICROPY_FLOAT_C_FUN(pow)(10, (mp_float_t)num_dig);
         // TODO may lead to overflow
         mp_float_t rounded = MICROPY_FLOAT_C_FUN(nearbyint)(val * mult) / mult;

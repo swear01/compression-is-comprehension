@@ -367,7 +367,10 @@ int mp_print_mp_int(const mp_print_t *print, mp_obj_t x, unsigned int base, int 
 
 #if MICROPY_PY_BUILTINS_FLOAT
 int mp_print_float(const mp_print_t *print, mp_float_t f, char fmt, unsigned int flags, char fill, int width, int prec) {
-    char buf[36];
+    // CIC: room for '%f' of large numbers and for big precisions
+    size_t bufsz = 40 + ((fmt | 0x20) == 'f' ? 320 : 0) + (prec > 0 && prec != 99 ? (size_t)prec : 0);
+    char stack_buf[400];
+    char *buf = bufsz <= sizeof(stack_buf) ? stack_buf : m_new(char, bufsz);
     char sign = '\0';
     int chrs = 0;
 
@@ -378,7 +381,7 @@ int mp_print_float(const mp_print_t *print, mp_float_t f, char fmt, unsigned int
         sign = ' ';
     }
 
-    int len = mp_format_float(f, buf, sizeof(buf) - 3, fmt, prec, sign);
+    int len = mp_format_float(f, buf, bufsz - 3, fmt, prec, sign);
 
     char *s = buf;
 
@@ -404,6 +407,9 @@ int mp_print_float(const mp_print_t *print, mp_float_t f, char fmt, unsigned int
 
     chrs += mp_print_strn(print, s, len, flags, fill, width);
 
+    if (buf != stack_buf) {
+        m_del(char, buf, bufsz);
+    }
     return chrs;
 }
 #endif
