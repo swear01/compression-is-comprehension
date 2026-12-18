@@ -9,7 +9,7 @@ import { minify as html } from 'html-minifier-terser';
 const OUT = '_site';
 const SKIP = new Set(['.git', '.github', OUT, 'node_modules', '__pycache__', '.impeccable']);
 fs.rmSync(OUT, { recursive: true, force: true });
-fs.cpSync('.', OUT, { recursive: true, filter: p => !p.split('/').some(s => SKIP.has(s)) });
+fs.cpSync('.', OUT, { recursive: true, filter: p => !p.split(/[\\/]/).some(s => SKIP.has(s)) });
 
 const JS = ['levels.js', 'guide.js', 'easy.js', 'audio.js', 'gen-worker.js', 'judge-worker.js', 'infer.js'];
 const PY = ['engine.py', 'tools/levelgen.py', 'tools/ch3/gen.py', 'tools/ch3/font.py', 'tools/ch4/gen.py'];   // 和 gen-worker.js 的 GEN_FILES 一樣

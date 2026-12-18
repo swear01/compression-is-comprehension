@@ -20,7 +20,8 @@ def strip(src):
     return '\n'.join(out) + '\n'
 
 for f in sys.argv[1:]:
-    src = open(f, encoding='utf-8').read(); new = strip(src)
-    assert ast.dump(ast.parse(src)) == ast.dump(ast.parse(new)), f
-    open(f, 'w', encoding='utf-8').write(new)
+    with open(f, encoding='utf-8') as fh: src = fh.read()
+    new = strip(src)
+    if ast.dump(ast.parse(src)) != ast.dump(ast.parse(new)): raise SystemExit(f'{f}: stripped code differs from the original')
+    with open(f, 'w', encoding='utf-8') as fh: fh.write(new)
     print(f'{f}: {len(src.encode())} -> {len(new.encode())}')
