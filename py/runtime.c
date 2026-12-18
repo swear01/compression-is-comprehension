@@ -384,6 +384,59 @@ mp_obj_t mp_unary_op(mp_unary_op_t op, mp_obj_t arg) {
 mp_obj_t MICROPY_WRAP_MP_BINARY_OP(mp_binary_op)(mp_binary_op_t op, mp_obj_t lhs, mp_obj_t rhs) {
     DEBUG_OP_printf("binary " UINT_FMT " %q %p %p\n", op, mp_binary_op_method_name[op], lhs, rhs);
 
+    #if MICROPY_PY_BUILTINS_FLOAT && MICROPY_OBJ_REPR == MICROPY_OBJ_REPR_A
+    // CIC: fast path for float with float, or float with a small int that converts exactly (|v| <= 2**53)
+    if (mp_obj_is_float(lhs) || mp_obj_is_float(rhs)) {
+        mp_float_t a = 0, b = 0;
+        bool ok = true;
+        if (mp_obj_is_float(lhs)) {
+            a = mp_obj_float_get(lhs);
+        } else if (mp_obj_is_small_int(lhs) && MP_OBJ_SMALL_INT_VALUE(lhs) <= ((mp_int_t)1 << 53) && MP_OBJ_SMALL_INT_VALUE(lhs) >= -((mp_int_t)1 << 53)) {
+            a = (mp_float_t)MP_OBJ_SMALL_INT_VALUE(lhs);
+        } else {
+            ok = false;
+        }
+        if (mp_obj_is_float(rhs)) {
+            b = mp_obj_float_get(rhs);
+        } else if (mp_obj_is_small_int(rhs) && MP_OBJ_SMALL_INT_VALUE(rhs) <= ((mp_int_t)1 << 53) && MP_OBJ_SMALL_INT_VALUE(rhs) >= -((mp_int_t)1 << 53)) {
+            b = (mp_float_t)MP_OBJ_SMALL_INT_VALUE(rhs);
+        } else {
+            ok = false;
+        }
+        if (ok) {
+            switch (op) {
+                case MP_BINARY_OP_ADD:
+                case MP_BINARY_OP_INPLACE_ADD:
+                    return mp_obj_new_float(a + b);
+                case MP_BINARY_OP_SUBTRACT:
+                case MP_BINARY_OP_INPLACE_SUBTRACT:
+                    return mp_obj_new_float(a - b);
+                case MP_BINARY_OP_MULTIPLY:
+                case MP_BINARY_OP_INPLACE_MULTIPLY:
+                    return mp_obj_new_float(a * b);
+                case MP_BINARY_OP_TRUE_DIVIDE:
+                case MP_BINARY_OP_INPLACE_TRUE_DIVIDE:
+                    if (b != 0) {
+                        return mp_obj_new_float(a / b);
+                    }
+                    break;
+                case MP_BINARY_OP_LESS:
+                    return mp_obj_new_bool(a < b);
+                case MP_BINARY_OP_MORE:
+                    return mp_obj_new_bool(a > b);
+                case MP_BINARY_OP_EQUAL:
+                    return mp_obj_new_bool(a == b);
+                case MP_BINARY_OP_LESS_EQUAL:
+                    return mp_obj_new_bool(a <= b);
+                case MP_BINARY_OP_MORE_EQUAL:
+                    return mp_obj_new_bool(a >= b);
+                default:
+                    break;
+            }
+        }
+    }
+    #endif
+
     // TODO correctly distinguish inplace operators for mutable objects
     // lookup logic that CPython uses for +=:
     //   check for implemented +=
