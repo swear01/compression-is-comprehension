@@ -384,7 +384,10 @@ const CHAPTERS = [
     en:{ num:'Chapter 4', name:'Recordings',
       intro:'5.2 billion km from Earth\n20 bits/s\n1/1200 sunlight' } },
   { id:'5', num:'第五章', name:'船上的聲音', soon:true, en:{ num:'Chapter 5', name:'Sounds of the Ship' } },
-  { id:'6', num:'第六章', name:'往外', soon:true, en:{ num:'Chapter 6', name:'Outward' } },   // 通關後的超難章
+  { id:'6', num:'第六章', name:'往外', need:{ cleared:40 },   // 劇情章：6-1 到 6-6 一題接一題開，只有挑戰題「百科」計分
+    intro:'離地球 210 億公里\n每天 48 bits\n陽光 1/20,000',
+    en:{ num:'Chapter 6', name:'Outward',
+      intro:'21 billion km from Earth\n48 bits/day\n1/20,000 sunlight' } },
 ];
 // 快速體驗：從標題畫面進，章節全部開放，每題開的是「核心那幾行自己寫」的版本（easy.js）；星數和正式的分開算
 let quickMode = false, godMode = false;   // 上帝模式：正式題目，章節、題目、說明頁全部開放；解鎖狀態不存，但寫的程式和過關紀錄照常存
@@ -402,6 +405,7 @@ function easyLevels() {   // 快速體驗的題目借正式題目的資料
   return easyReady ? EASY.filter(L => L.found) : [];
 }
 const realLevels = ch => (typeof LEVELS !== 'undefined' && LEVELS[ch.id]) || [];
+const HEARD = Object.values(LEVELS).flat().find(L => L.heard)?.heard ?? '';   // 第六章節點的狀態（存在 6-1）
 const levelsOf = ch => quickMode ? realLevels(ch).map(L => easyLevels().find(E => E.from === L.id)).filter(Boolean) : realLevels(ch);
 const $ = id => document.getElementById(id);
 const plain = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {};
@@ -649,6 +653,8 @@ const STRAYS = {
     '番薯毋驚落塗爛，只求枝葉代代湠。',   // 先走一步的人（信天翁號）和留下來的東西
     '時到時擔當，無米煮番薯湯。',   // 限電、輪流開燈，日子照過
     '好天著存雨來糧。',   // 有陽光的時候存電，過了土星就沒有了
+    '#R 0E 7F 00 01 ?PROG',   // 第六章：跟節點要程式的請求檔頭（照抄別的節點）
+    '往地球：每天 48 bits',   // 第六章：窗口小到只塞得下一把鑰匙
   ],
   en: [
     'LIGHT DELAY 43 MIN. YESTERDAY 42.',
@@ -660,6 +666,8 @@ const STRAYS = {
     'STELLA SAYS THE NINTH ONE IS CALLED APULAS.',
     'RESIDUAL ACCEL 8.7E-10 M/S2, CAUSE UNKNOWN',
     'THE FOCUS LIES BEYOND 550 AU.',
+    '#R 0E 7F 00 01 ?PROG',
+    'EARTH LINK: 48 BITS/DAY',
   ],
 };
 let K = 1;   // 介面倍率：以 16:9 的 1280×720 為準，大螢幕整個介面一起放大（只放大不縮小）
@@ -740,7 +748,8 @@ const anim = (() => {
 // ---------- 章節選單 ----------
 function chapterStars(ch) { const ls = levelsOf(ch); return [ls.reduce((s, L) => s + starCount(L, bestOf(L)), 0), ls.filter(L => !L.free && !L.holes).length * 3]; }
 const done = L => L.free || L.holes ? bestOf(L) !== null : starCount(L, bestOf(L)) > 0;   // 第零章和快速體驗不計分：輸出對過就算過
-const doneText = ch => { const ls = levelsOf(ch).filter(L => !L.challenge && (ch.free || !L.free)); return `<span class="stars">✓</span> ${ls.filter(done).length} / ${ls.length}`; };
+const mainOf = ch => { const ls = levelsOf(ch).filter(L => !L.challenge && (ch.free || !L.free)); return ls.length ? ls : levelsOf(ch).filter(L => !L.challenge); };   // 第六章幾乎全是劇情題：✓ 改數劇情題
+const doneText = ch => { const ls = mainOf(ch); return `<span class="stars">✓</span> ${ls.filter(done).length} / ${ls.length}`; };
 // 計分章節同時列 ✓（過了幾題）和 ★；第零章是練習、快速體驗只看通關，只列 ✓
 const progHTML = (ch, sep = '　　') => { const [s, n] = chapterStars(ch); return ch.free || quickMode ? doneText(ch) : `${doneText(ch)}${sep}<span class="stars">★</span> ${s} / ${n}`; };
 function gateOf(ch) {   // 還沒開放時回傳 [要幾個 ✓, 現在有幾個]；✓ 是所有計分題累積過關的題數
@@ -767,8 +776,8 @@ function renderChapters() {
     else if (gate) b.children[2].innerHTML = gateHTML(gate);
     else if (!ch.free) b.children[2].innerHTML = progHTML(ch, '<br>');
     if (!b.disabled) {
-      const ls = levelsOf(ch).filter(L => !L.challenge && (ch.free || !L.free));
-      if (n && s === n && !quickMode) b.classList.add('perfect');
+      const ls = mainOf(ch);
+      if (n && s === n && !quickMode && ls.every(done)) b.classList.add('perfect');
       else if (ls.length && ls.every(done)) b.classList.add('clear');
     }
     b.onclick = () => openChapter(ch);
@@ -789,7 +798,7 @@ function openChapter(ch) {
   // 題目照順序開：一開始開 OPEN 題，每過一題多開 2 題（挑戰題排在最後）；快速體驗全開
   const order = groups.flatMap(g => g[1]), main = order.filter(L => !L.challenge && (ch.free || !L.free));
   const seq = order.filter(L => ch.free || !L.free);   // 開題的順序不算劇情題，章節中間插一題劇情題（2-23）也不會少開一題
-  const open = quickMode || godMode ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12、2-24）是整章的獎勵：主線全過才開；有 after 的（2-23）主線過 after 題就開
+  const open = quickMode || godMode ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12、2-24）是整章的獎勵：主線全過才開；有 after 的（2-23）主線過 after 題就開；有 prev 的（第六章）前一題過了就開
   for (const [label, ls] of groups) {
     if (!ls.length) continue;
     if (label) { const h = document.createElement('h3'); h.className = 'label'; h.textContent = label; list.append(h); }
@@ -803,7 +812,7 @@ function openChapter(ch) {
       if (!L.free && !L.holes) b.children[2].innerHTML = starHTML(starCount(L, best));
       else if (best !== null) b.children[2].textContent = '✓';
       b.children[3].textContent = best == null || L.free || L.holes ? '' : fmt(best);
-      if (!quickMode && !godMode && !done(L) && (L.free && !ch.free ? (L.after ? main.filter(done).length < L.after : !reward) : seq.indexOf(L) >= open)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
+      if (!quickMode && !godMode && !done(L) && (L.free && !ch.free ? (L.prev ? !done(order.find(P => P.id === L.prev) ?? L) : L.after ? main.filter(done).length < L.after : !reward) : seq.indexOf(L) >= open)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
       else b.onclick = () => openLevel(L);
       b.dataset.id = L.id;
       li.append(b); ol.append(li);
@@ -1876,13 +1885,69 @@ vec3 l=vec3(11,11,10)*(.5+.5*(1.-.65*r)*lift)+n;o=vec4((l+248.*(1.-exp(-v*1.107*
     stop() { cancelAnimationFrame(raf); cv.hidden = true; $('msg').style.visibility = ''; },
   };
 })();
+// 第六章的劇情題：解出來的字一個一個打出來。鴻雁號送的（寫在程式裡的）暗；節點接的照它花了幾 bits 上色：猜得中（不到 1 bit）是金色。
+// 6-5 從 draw.beat 起，N 照固定節拍跳，跳完切黑。
+const talk = (() => {
+  const cv = $('draw'), g = cv.getContext('2d'), RATE = 45, SENT = 6, BEAT = .6, BEATS = 18, COLS = 64;
+  let cells, rows, shown, t0, raf, beat, end, black, beatEnd, colors;
+  function layout(text, cost) {   // 每個字的行、欄、顏色、出現的時間
+    cells = []; rows = 0; let col = 0, at = .4, run = false, beats = 0; beatEnd = null;
+    [...text].forEach((c, i) => {
+      const k = cost?.[i], mine = k == null && !!cost;
+      if (beat != null && i >= beat) { if (c !== '\n') { at += BEAT; if (++beats === BEATS) beatEnd = at + BEAT; } }
+      else if (mine) { at += run ? 1 / (RATE * SENT) : .5; run = true; } else { at += 1 / RATE; run = false; }
+      if (c === '\n') { rows++; col = 0; return; }
+      if (c === ' ' && col) { const m = text.slice(i + 1).search(/[ \n]|$/); if (col + 1 + m > COLS) { rows++; col = 0; return; } }   // 照字詞換行
+      if (col >= COLS) { rows++; col = 0; }
+      cells.push({ c, r:rows, x:col++, at, kind:mine ? 'dim' : k != null && k < 1 ? 'gold' : 'fg', bits:k ?? 0 });
+    });
+    rows++; end = at + (beat != null ? BEAT : .6);
+  }
+  function paint() {
+    const w = cv.clientWidth, h = cv.clientHeight, d = devicePixelRatio;
+    if (!cells || !w) return;
+    if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+    if (black) return;
+    const fs = Math.max(9, Math.min(15, (w - 32) / (COLS * .62))), lh = fs * 1.45, fit = Math.max(1, Math.floor((h - 56) / lh));
+    const vis = cells.filter(q => q.at <= shown), last = vis.length ? vis[vis.length - 1].r : 0, top = Math.max(0, last - fit + 1);
+    g.font = `${fs}px ui-monospace, monospace`; g.textBaseline = 'top';
+    for (const q of vis) {
+      if (q.r < top) continue;
+      g.fillStyle = colors[q.kind]; g.fillText(q.c, 16 + q.x * fs * .62, 16 + (q.r - top) * lh);
+    }
+    const bits = vis.reduce((a, q) => a + q.bits, 0), got = vis.filter(q => q.kind !== 'dim').length;
+    if (cells.some(q => q.kind !== 'dim' && q.bits)) {   // 左下角：節點接的字一共花了幾 bits
+      g.font = '13px ui-monospace, monospace'; g.fillStyle = colors.dim; g.textBaseline = 'alphabetic';
+      g.fillText(`${got} ${save.opts.lang === 'en' ? 'chars' : '字'}  ${Math.round(bits)} bits`, 16, h - 14);
+    }
+  }
+  function frame(now) {
+    t0 ??= now; shown = (now - t0) / 1000;
+    if (shown >= (beatEnd ?? end)) { shown = Infinity; black = beatEnd != null; paint(); $('msg').style.visibility = ''; return; }   // 6-5：N 跳完切黑
+    paint(); raf = requestAnimationFrame(frame);
+  }
+  return {
+    paint,
+    start(L, out) {
+      cancelAnimationFrame(raf); t0 = undefined; black = false;
+      const css = getComputedStyle(document.documentElement);   // 顏色每次開始時讀一次，不在每一幀讀
+      colors = Object.fromEntries(['dim', 'gold', 'fg'].map(k => [k, css.getPropertyValue('--' + k)]));
+      beat = L.draw.beat; layout(String(out), last?.cost?.[0]);
+      cv.setAttribute('aria-label', L.draw[save.opts.lang]);
+      if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { shown = 0; $('msg').style.visibility = 'hidden'; raf = requestAnimationFrame(frame); }
+      else { shown = Infinity; paint(); }
+    },
+    stop() { cancelAnimationFrame(raf); $('msg').style.visibility = ''; },
+  };
+})();
 let drawer = null;   // 正在用中間畫布的那個動畫（1-12 畫圖、2-23 小星星、2-24 任務清單、3-19 照片、4-10 光柱）
 new ResizeObserver(() => drawer?.paint()).observe($('draw'));
 function showDraw(on) {
   $('draw').hidden = !on; document.querySelector('.mid .editor').hidden = on;
   if (!on) { drawer?.stop(); drawer = null; return; }
   document.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', false));
-  drawer = lv.draw.kind === 'song' ? song : lv.draw.kind === 'targets' ? targets : lv.draw.kind === 'reveal' ? reveal : lv.draw.kind === 'occult' ? occult : drawing;
+  drawer = lv.draw.kind === 'song' ? song : lv.draw.kind === 'targets' ? targets : lv.draw.kind === 'reveal' ? reveal : lv.draw.kind === 'occult' ? occult : lv.draw.kind === 'talk' ? talk : drawing;
   drawer.start(lv, last.outputs[0]);
 }
 // 判定在 Web Worker 裡跑（judge-worker.js 載自己的 Pyodide），跑久了畫面不會凍住，也停得下來：停止 = 把 worker 收掉、重開一個。
@@ -1935,7 +2000,7 @@ function run() {
     if (performance.now() - job.t0 < 1000) { pending = lv; pendingLoud = Math.max(pendingLoud, noisy); return; }
     clearInterval(job.tick); job = null; worker?.terminate(); startWorker();
   }
-  const s = slot(), L = lv, level = { id:lv.id, sym:lv.sym, limit:lv.limit ?? STEP_LIMIT, elimit:lv.elimit, image:lv.image, tol:lv.tol, ...(isMulti() ? { cases:lv.cases } : { data:lv.data }) };
+  const s = slot(), L = lv, level = { id:lv.id, sym:lv.sym, limit:lv.limit ?? STEP_LIMIT, elimit:lv.elimit, image:lv.image, tol:lv.tol, ...(isMulti() ? { cases:lv.cases } : { data:lv.data }), ...(lv.relay ? { relay:HEARD } : {}) };   // 第六章：relay 題帶上節點聽過的東西
   const given = lv.packSha ? lv.given : '';   // 快速體驗第三章：題目給的 pack（easyGiven 產生的）
   const args = [JSON.stringify(level), s.encoder, s.decoder, s.pack, save.opts.lang, given], code = { encoder:s.encoder, decoder:s.decoder, pack:s.pack };   // code：跑的那一份，破紀錄時存成最佳解
   if (!worker) {   // 沒有 worker：在畫面上判定（會凍住）
