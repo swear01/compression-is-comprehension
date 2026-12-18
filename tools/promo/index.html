@@ -6,6 +6,8 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden}
 #stage.play{cursor:none}
 #game{position:absolute;inset:0;width:1920px;height:1080px;border:0;opacity:0}
 #cv{position:absolute;inset:0;width:1920px;height:1080px}
+#view{position:absolute;inset:0;transform-origin:50% 50%}
+#seam{position:absolute;left:0;right:0;top:539px;height:2px;background:#fff6dc;box-shadow:0 0 12px 2px rgba(228,207,160,.8);opacity:0;pointer-events:none;transform-origin:50% 50%}
 #black{position:absolute;inset:0;background:#0b0b0a;opacity:1;pointer-events:none}
 #cap{position:absolute;left:0;right:0;bottom:118px;text-align:center;color:#f0eee6;font:44px/1.5 ui-monospace,"SF Mono",Menlo,"PingFang TC","Noto Sans Mono CJK TC",monospace;letter-spacing:.1em;opacity:0;transition:opacity .5s;pointer-events:none;text-shadow:0 0 10px #0b0b0a,0 0 22px #0b0b0a,0 0 4px #0b0b0a}
 #ui{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;color:#a4a096;font:22px/1.6 ui-monospace,Menlo,"PingFang TC",monospace}
@@ -18,19 +20,31 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden}
 #ui button:disabled{color:#39372e}
 #ui button:not(:disabled):hover{border-color:#e4cfa0;color:#e4cfa0}
 #ui small{font-size:16px;max-width:900px;text-align:center}
+#seek{position:fixed;left:0;right:0;bottom:0;height:64px;padding:0 24px;display:flex;align-items:flex-end;opacity:0;transition:opacity .3s;pointer-events:none;background:linear-gradient(transparent,rgba(0,0,0,.7));font:13px/1 ui-monospace,Menlo,"PingFang TC",monospace;color:#a4a096;user-select:none}
+#seek.on{opacity:1;pointer-events:auto;cursor:pointer}
+#seek .bar{position:relative;flex:1;height:30px;margin-bottom:12px}
+#seek .seg{position:absolute;bottom:0;height:6px;background:#39372e;border-left:2px solid #0b0b0a;box-sizing:border-box}
+#seek .seg span{position:absolute;left:4px;bottom:12px;white-space:nowrap;overflow:hidden;max-width:calc(100% - 6px)}
+#seek .seg.hot span{color:#e4cfa0;overflow:visible}
+#seek .fill{position:absolute;left:0;bottom:0;height:6px;background:#e4cfa0;pointer-events:none}
+#seek .head{position:absolute;bottom:-4px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#e4cfa0;pointer-events:none}
 </style></head><body>
 <div id="stage">
-  <iframe id="game" src="../../index.html" allow="autoplay"></iframe>
-  <canvas id="cv" width="1920" height="1080"></canvas>
+  <div id="view">
+    <iframe id="game" src="../../index.html" allow="autoplay"></iframe>
+    <canvas id="cv" width="1920" height="1080"></canvas>
+  </div>
+  <div id="seam"></div>
   <div id="cap"></div>
   <div id="black"></div>
   <div id="ui">
     <div id="status">載入遊戲中…</div>
     <button id="play" disabled>播放</button>
     <button id="rec" disabled>錄影（1080p 60 幀＋聲音）</button>
-    <small>錄影：按下後 Chrome 會問要分享哪裡，選「這個分頁」並勾選「分享分頁音訊」。播完會自動存成影片檔。<br>播放中按 Esc 可以停止。</small>
+    <small>錄影：按下後 Chrome 會問要分享哪裡，選「這個分頁」並勾選「分享分頁音訊」。播完會自動存成影片檔。<br>播放中：滑鼠移到下方有進度條，點一段就跳到那段開頭；← → 跳上一段、下一段；Esc 停止。</small>
   </div>
 </div>
+<div id="seek"><div class="bar"><div class="fill"></div><div class="head"></div></div></div>
 <script>
 // 小即是曉的宣傳片：整支片都在這一頁即時產生。
 // 開場、片尾是這頁自己畫的（canvas）；中間的遊戲畫面是嵌進來的真的遊戲，由這頁操作；配樂也是這頁即時合成。
@@ -52,6 +66,25 @@ function fit() { const k = Math.min(innerWidth / W, innerHeight / H); stage.styl
 fit(); addEventListener('resize', fit);
 const black = (on, ms = 500) => { $('black').style.transition = `opacity ${ms}ms`; $('black').style.opacity = on ? 1 : 0; return sleep(ms); };
 const cap = (txt, ms = 500) => { const c = $('cap'); c.style.transition = `opacity ${ms}ms`; if (txt) c.textContent = txt; c.style.opacity = txt ? 1 : 0; };
+// 轉場：整個畫面壓成一條發光的線、縮成一點（壓縮），換內容，再展開（解壓縮）。很快
+let squashed = false;
+const tr = (el, tf, ms, ez) => { el.style.transition = `transform ${ms}ms ${ez}`; el.style.transform = tf; return sleep(ms); };
+async function cut(setup) {
+  const v = $('view'), sm = $('seam');
+  if (!squashed) {
+    Score.zip(false); sm.style.transition = 'opacity 120ms'; sm.style.opacity = 1; sm.style.transform = 'scaleX(1)';
+    await tr(v, 'scale(1,.002)', 170, 'cubic-bezier(.6,0,1,.5)');
+    sm.style.transition = 'transform 110ms ease-in'; sm.style.transform = 'scaleX(0)'; await tr(v, 'scale(0,.002)', 110, 'ease-in');
+    squashed = true;
+  }
+  await setup();
+  Score.zip(true); sm.style.transition = 'transform 110ms ease-out'; sm.style.transform = 'scaleX(1)'; sm.style.opacity = 1;
+  await tr(v, 'scale(1,.002)', 110, 'ease-out');
+  sm.style.transition = 'opacity 160ms'; sm.style.opacity = 0; await tr(v, 'scale(1,1)', 200, 'cubic-bezier(0,.5,.4,1)');
+  squashed = false;
+}
+const squash = () => { squashed = true; for (const el of [$('view'), $('seam')]) { el.style.transition = ''; } $('view').style.transform = 'scale(0,.002)'; $('seam').style.opacity = 0; };
+const unsquash = () => { squashed = false; $('view').style.transition = ''; $('view').style.transform = ''; $('seam').style.transition = ''; $('seam').style.opacity = 0; };
 const show = which => { frame.style.opacity = which === 'game' ? 1 : 0; cv.style.opacity = which === 'canvas' ? 1 : 0; };
 
 // ---------------------------------------------------------------- 配樂：音效為主，音樂墊底 ----------
@@ -121,6 +154,7 @@ const Score = (() => {
       }
     },
     swell(notes, dur, v = .06) { const t = now(); for (const n of notes) { voice(NOTE(n), t, { type: 'sawtooth', a: dur * .5, d: dur * .5, v: v * .5, wet: .7, detune: -5 }); voice(NOTE(n), t, { type: 'sine', a: dur * .5, d: dur * .5, v, wet: .7, detune: 5 }); } },
+    zip(up) { const t = now(), o = C.createOscillator(), gn = C.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(up ? 300 : 1400, t); o.frequency.exponentialRampToValueAtTime(up ? 1400 : 220, t + .2); gn.gain.setValueAtTime(.0001, t); gn.gain.exponentialRampToValueAtTime(.05, t + .02); gn.gain.exponentialRampToValueAtTime(.0001, t + .22); o.connect(gn); gn.connect(out); o.start(t); o.stop(t + .25); },   // 轉場：壓成一條線、再展開
     beep() { voice(2525, now(), { a: .004, d: .22, v: .05, wet: .1 }); },
     rumble(dur) {
       const t = now(), n = C.createBufferSource(); n.buffer = noiseBuf(3, .985); n.loop = true;
@@ -205,13 +239,24 @@ function anim(dur, draw) {   // 一段 canvas 動畫：draw(t)，t 是秒；回�
 // ---------------------------------------------------------------- 1. 宇宙：4 個 bit 解壓縮成宇宙 ----------
 async function universe() {
   show('canvas'); seed = 11;
-  const N = 4200, P = [];
+  const N = 5600, P = [];   // 最後 30 顆在太陽旁邊
+  // 太陽：在外圍、兩條旋臂中間（不在旋臂上），大約 0.6 個半徑的地方
+  const armTh = r => Math.log(r / 30) * 2.1, sR = 360, sTh = armTh(sR) + Math.PI / 2;
+  const sgx = Math.cos(sTh) * sR, sgy = Math.sin(sTh) * sR * .52;
   for (let i = 0; i < N; i++) {
     const a = rnd() * Math.PI * 2, sp = .03 + rnd() ** 1.3 * 1.75;
-    // 星系上的位置：兩條旋臂（對數螺線）加一點散布，中心比較密
-    const arm = i % 2, r = 30 + 520 * rnd() ** 1.4, th = arm * Math.PI + Math.log(r / 30) * 2.1 + (rnd() - .5) * .5;
-    const gx = Math.cos(th) * r + (rnd() - .5) * 26, gy = Math.sin(th) * r * .52 + (rnd() - .5) * 18;
-    P.push({ a, sp, gx, gy, b: .6 + rnd() * .4, z: rnd() });
+    let gx, gy, b;
+    if (i < 2600) {   // 兩條旋臂（對數螺線）
+      const arm = i % 2, r = 30 + 560 * rnd() ** 1.3, th = arm * Math.PI + armTh(r) + (rnd() - .5) * .45;
+      gx = Math.cos(th) * r + (rnd() - .5) * 26; gy = Math.sin(th) * r * .52 + (rnd() - .5) * 18; b = .6 + rnd() * .4;
+    } else if (i < 5570) {   // 盤面：旋臂之間、外圍也有星，越外面越稀
+      const r = Math.min(680, -170 * Math.log(1 - rnd() * .985)), th = rnd() * Math.PI * 2;
+      gx = Math.cos(th) * r; gy = Math.sin(th) * r * .52; b = .4 + rnd() * .4;
+    } else {   // 太陽附近的星：衝進去的時候從旁邊飛過
+      const r = 8 + 60 * rnd(), th = rnd() * Math.PI * 2;
+      gx = sgx + Math.cos(th) * r; gy = sgy + Math.sin(th) * r * .52; b = .4 + rnd() * .3;
+    }
+    P.push({ a, sp, gx, gy, b, z: rnd() });
   }
   const bits = ['1', '0', '1', '1'];
   Score.drone(3.1);
@@ -237,13 +282,14 @@ async function universe() {
     // 2.0 秒後慢慢聚成星系；4.3 秒後往其中一點衝進去（太陽系）
     const ex = 1 - Math.exp(-u * 2.6), toG = ease(clamp((u - 1.0) / 2.0));
     const ZT = 3.9, zoom = u < ZT ? 1 + u * .04 : (1 + ZT * .04) * Math.exp((u - ZT) * 3.4), rot = u * .18;
-    const fx = 260 * .6, fy = 70 * .6;   // 衝進去的那一點（一條旋臂上）
+    const c = Math.cos(rot), s = Math.sin(rot), tf = (gx, gy) => [gx * c - gy * s * 1.9, gx * s / 1.9 + gy * c];
+    const [fx, fy] = tf(sgx, sgy), fk = ease(clamp((u - ZT) / .35));   // 衝進去的那一點：太陽，跟著星系一起轉
     g.lineCap = 'round';
     for (const p of P) {
       const r = ex * p.sp * 760 * (1 + u * .2), x0 = Math.cos(p.a) * r, y0 = Math.sin(p.a) * r * .75;
-      const c = Math.cos(rot), s = Math.sin(rot), gx = p.gx * c - p.gy * s * 1.9, gy = (p.gx * s / 1.9 + p.gy * c);
+      const [gx, gy] = tf(p.gx, p.gy);
       let x = lerp(x0, gx, toG), y = lerp(y0, gy, toG);
-      x = (x - fx * clamp((u - ZT) * 4)) * zoom + W / 2; y = (y - fy * clamp((u - ZT) * 4)) * zoom + H / 2;
+      x = (x - fx * fk) * zoom + W / 2; y = (y - fy * fk) * zoom + H / 2;
       if (x < -50 || x > W + 50 || y < -50 || y > H + 50) continue;
       const hot = clamp(1 - u / 2.5), col = `rgba(${255},${Math.round(lerp(238, 250, hot))},${Math.round(lerp(200, 240, hot))},${p.b * clamp(1.6 - (u - ZT) * 1.3)})`;
       // 光痕：剛爆開時速度快，拉成線
@@ -256,7 +302,17 @@ async function universe() {
     // 右下的數字：pack 不動，output 一路往上飆
     const out = 4 * 10 ** (clamp(u / 2.6) ** 1.6 * 79.4);
     panel(t, '4 bits', big(out), clamp(1 - (u - ZT) / .5));
-    if (toG > .3) { const gl = g.createRadialGradient(W / 2 - fx * clamp((u - ZT) * 4) * zoom, H / 2 - fy * clamp((u - ZT) * 4) * zoom, 0, W / 2 - fx * clamp((u - ZT) * 4) * zoom, H / 2 - fy * clamp((u - ZT) * 4) * zoom, 120 * zoom); gl.addColorStop(0, `rgba(255,240,210,${.35 * toG * clamp(1.6 - (u - ZT) * 1.3)})`); gl.addColorStop(1, 'rgba(255,240,210,0)'); g.fillStyle = gl; g.fillRect(0, 0, W, H); }
+    if (toG > .3) {   // 星系中心的光
+      const gx = (-fx * fk) * zoom + W / 2, gy = (-fy * fk) * zoom + H / 2, gl = g.createRadialGradient(gx, gy, 0, gx, gy, 120 * zoom);
+      gl.addColorStop(0, `rgba(255,240,210,${.35 * toG * clamp(1 - (u - ZT) * 3)})`); gl.addColorStop(1, 'rgba(255,240,210,0)'); g.fillStyle = gl; g.fillRect(0, 0, W, H);
+    }
+    // 太陽：星系成形後亮起一顆金色的小點，衝進去之後變成下一段太陽系中間的那顆
+    const sa = clamp((u - 2.9) / .5);
+    if (sa > 0) {
+      const x = (fx - fx * fk) * zoom + W / 2, y = (fy - fy * fk) * zoom + H / 2, rr = lerp(2.2, 16, ease(clamp((u - ZT - .5) / .8)));
+      const gl = g.createRadialGradient(x, y, 0, x, y, rr * 5); gl.addColorStop(0, `rgba(228,207,160,${.45 * sa})`); gl.addColorStop(1, 'rgba(228,207,160,0)'); g.fillStyle = gl; g.fillRect(x - rr * 5, y - rr * 5, rr * 10, rr * 10);
+      g.globalAlpha = sa; g.fillStyle = GOLD; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+    }
   });
 }
 
@@ -281,10 +337,11 @@ async function home() {
     // 地球：經緯線的球，慢慢轉；旁邊一顆小月亮
     const a2 = clamp((t - 1.1) / .6);
     if (a2 > 0) {
-      const R = lerp(40, 330, ease(clamp((t - 1.1) / 1.6))) * (1 + Math.max(0, t - 2.7) * 3), X = W / 2, Y = H / 2 + Math.max(0, t - 2.7) * 900;
+      // 2.6 秒後往地球頂上（發射台）衝：球越來越大，頂端停到 y=900，變成下一段的地平線
+      const d = ease(clamp((t - 2.6) / .8)), R = lerp(40, 330, ease(clamp((t - 1.1) / 1.5))) * Math.exp(d * Math.log(EARTH_R / 330)), X = W / 2, Y = lerp(H / 2 - 330, GROUND, d) + R;
       g.globalAlpha = a2; g.lineWidth = 2; g.strokeStyle = FG;
       g.fillStyle = BG; g.beginPath(); g.arc(X, Y, R, 0, Math.PI * 2); g.fill(); g.stroke();
-      g.strokeStyle = '#6d6758'; g.lineWidth = 1.4;
+      g.strokeStyle = '#6d6758'; g.lineWidth = 1.4; g.globalAlpha = a2 * clamp(1 - d * 2.5);
       for (let la = -60; la <= 60; la += 30) { const y = Y - R * Math.sin(la * Math.PI / 180), rx = R * Math.cos(la * Math.PI / 180); g.beginPath(); g.ellipse(X, y, rx, rx * .12, 0, 0, Math.PI * 2); g.stroke(); }
       for (let lo = 0; lo < 180; lo += 30) { const a = (lo + t * 40) * Math.PI / 180, rx = Math.abs(R * Math.cos(a)); g.beginPath(); g.ellipse(X, Y, rx, R, 0, 0, Math.PI * 2); g.stroke(); }
       g.fillStyle = FG; g.beginPath(); g.arc(X + R * 1.6, Y - R * .9, R * .12, 0, Math.PI * 2); g.globalAlpha = a2 * clamp(1 - (t - 2.6) * 3); g.fill();
@@ -293,71 +350,96 @@ async function home() {
   });
 }
 
-// 火箭升空：倒數 3、2、1，升空，接著變成一個小點離地球越來越遠
+// 火箭升空：一鏡到底。發射台畫出來 → 倒數 3、2、1 → 點火、升空，鏡頭跟著 → 往後拉，地平線彎回地球 → 一個小點離地球越來越遠
+const GROUND = 900, EARTH_R = 24000;   // 地球在「世界座標」裡的大小：上一段結尾的地平線就是它的頂
 async function launch() {
   seed = 7;
-  const ground = 900, cx = 1180, s = .9, pad = 70, top0 = ground - pad - 465 * s;
-  const gan = gantry(cx - 230, top0 + 40, ground - pad);
-  const padL = [[cx - 150, ground], [cx - 150, ground - pad], [cx - 40, ground - pad]], padR = [[cx + 40, ground - pad], [cx + 150, ground - pad], [cx + 150, ground]];
-  const smoke = []; let lastT = 0, beeped = -1, lit = false;
-  const ign = 1.9, lift = 2.6;
-  await anim(5.6, t => {
+  const cx = W / 2 + 120, s = .9, pad = 70, top0 = GROUND - pad - 465 * s;
+  const gan = gantry(cx - 230, top0 + 40, GROUND - pad);
+  const padL = [[cx - 150, GROUND], [cx - 150, GROUND - pad], [cx - 40, GROUND - pad]], padR = [[cx + 40, GROUND - pad], [cx + 150, GROUND - pad], [cx + 150, GROUND]];
+  const smoke = []; let lastT = 0, beeped = -1, lit = false, swelled = false;
+  const ign = 1.9, lift = 2.5, back = 3.7, far = 5.0, end = 8.4;
+  const ECx = cx, ECy = GROUND + EARTH_R;   // 地心
+  const rocketY = t => { const r = t - lift; return r > 0 ? 260 * r * r + 80 * r : 0; };   // 往上飛了多高（世界座標）
+  await anim(end, t => {
     const dt = Math.min(.05, t - lastT); lastT = t;
     clear();
-    const rise = t - lift, shake = t > ign ? 5 * clamp(1 - (t - ign) / 3.2) : 0;
-    g.translate((rnd() - .5) * shake, (rnd() - .5) * shake);
-    // 一切一開始就畫好了（剛從地球拉近下來），從上方滑進來
-    const drop = (1 - ease(clamp(t / .5))) * -300; g.translate(0, drop);
-    strokePart([[140, ground], [1780, ground]], 1, LINE, 2); strokePart(padL, 1, '#5c584c', 2); strokePart(padR, 1, '#5c584c', 2);
-    gan.forEach(p => strokePart(p, 1, '#5c584c', 2));
-    const y = rise > 0 ? 160 * rise * rise + 60 * rise : 0, top = top0 - y, rk = rocketPaths(cx, top, s), nz = top + 465 * s;
-    if (t > ign) {
-      if (!lit) { lit = true; Score.rumble(4.5); }
-      for (let k = 0; k < 3; k++) {
-        const h = (90 + 70 * clamp((t - ign) / .4) + 30 * Math.sin(t * 40 + k * 2) + 30 * rnd()) * (1 - k * .28), w = (30 - k * 7) * s;
-        g.beginPath(); g.ellipse(cx, nz + h / 2, w, h / 2, 0, 0, Math.PI * 2); g.strokeStyle = k ? '#fff6dc' : GOLD; g.lineWidth = 3 - k * .7; g.stroke();
-      }
-      const rate = rise < 0 ? 40 : Math.max(6, 40 - rise * 12);
+    const ry = rocketY(t), top = top0 - ry, nz = top + 465 * s;
+    // 鏡頭：先不動；火箭飛上去後跟著它；back 之後往後拉到看見整顆地球（縮放用指數內插，看起來是等速拉遠）
+    const follow = Math.max(0, ry - 260), k = ease(clamp((t - back) / (far - back)));
+    const sc = Math.exp(Math.log(120 / EARTH_R) * k);
+    const k3 = k ** 2.5, fwx = cx, fwy = lerp(H / 2 - follow, ECy, k3), fsx = lerp(cx, 300, k3), fsy = lerp(H / 2, 640, k3);   // 先把火箭留在畫面中間拉遠，最後才把地球帶到左下
+    const X = x => (x - fwx) * sc + fsx, Y = y => (y - fwy) * sc + fsy;
+    const shake = t > ign && t < back ? 6 * clamp(1 - (t - ign) / 1.6) : 0;
+    g.save(); g.translate((rnd() - .5) * shake, (rnd() - .5) * shake);
+    g.setTransform(sc, 0, 0, sc, fsx - fwx * sc + (rnd() - .5) * shake, fsy - fwy * sc + (rnd() - .5) * shake);
+    // 地球：拉遠之後變回一顆有經緯線的球
+    const lw = 2 / sc;
+    g.fillStyle = BG; g.strokeStyle = FG; g.lineWidth = lw; g.beginPath(); g.arc(ECx, ECy, EARTH_R, 0, Math.PI * 2); g.fill(); g.stroke();
+    const la = clamp((k - .6) / .3);
+    if (la > 0) {
+      g.globalAlpha = la; g.strokeStyle = '#6d6758'; g.lineWidth = 1.2 / sc;
+      for (let lo = 0; lo < 180; lo += 30) { const a = (lo + t * 40) * Math.PI / 180; g.beginPath(); g.ellipse(ECx, ECy, Math.abs(EARTH_R * Math.cos(a)), EARTH_R, 0, 0, Math.PI * 2); g.stroke(); }
+      g.globalAlpha = 1;
+    }
+    // 發射台和塔架：一開始 0.4 秒內畫出來
+    const dr = ease(clamp(t / .45));
+    strokePart(padL, dr, '#5c584c', 2 / Math.max(sc, .02)); strokePart(padR, dr, '#5c584c', 2 / Math.max(sc, .02));
+    if (sc > .05) gan.forEach(p => strokePart(p, dr, '#5c584c', 2));
+    // 煙：實心、沒有外框的雲，靠顏色深淺分出層次
+    if (t > ign && t < far) {
+      if (!lit) { lit = true; Score.rumble(4); }
+      const r = t - lift, rate = r < 0 ? 70 : Math.max(10, 70 - r * 40);
       for (let i = 0; i < rate * dt * 4; i++) {
-        const side = rise < .8 ? (rnd() < .5 ? -1 : 1) : (rnd() - .5) * .4;
-        smoke.push({ x: cx + (rnd() - .5) * 30, y: Math.min(nz + 40, ground - pad + 20), vx: side * (220 + 360 * rnd()), vy: rise > .8 ? 90 + 80 * rnd() : -30 * rnd(), r: 18 + 16 * rnd(), g: 40 + 50 * rnd(), born: t });
+        const onPad = r < .5;
+        const side = onPad ? (rnd() < .5 ? -1 : 1) : (rnd() - .5) * .3;
+        smoke.push({ x: cx + (rnd() - .5) * 30, y: onPad ? GROUND - pad + 10 : nz + 30, vx: side * (onPad ? 260 + 380 * rnd() : 60), vy: onPad ? -40 * rnd() : 40 + 60 * rnd(), r: 14 + 14 * rnd(), g: 50 + 60 * rnd(), born: t, sh: rnd() });
       }
     }
-    for (const p of smoke) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - 1.1 * dt; p.vy *= 1 - 1.5 * dt; p.y = Math.min(p.y, ground - p.r * .4); p.r += p.g * dt; }
-    g.fillStyle = BG; g.beginPath(); rk[0].forEach((q, i) => i ? g.lineTo(...q) : g.moveTo(...q)); g.fill();
-    rk.forEach(p => strokePart(p, 1, FG, 3));
-    for (const p of smoke) { g.beginPath(); g.arc(p.x, p.y, p.r, 0, Math.PI * 2); g.fillStyle = BG; g.fill(); g.strokeStyle = 'rgba(164,160,150,.85)'; g.lineWidth = 2; g.stroke(); }
-    g.setTransform(1, 0, 0, 1, 0, 0);
+    for (const p of smoke) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - 1.4 * dt; p.vy *= 1 - 1.5 * dt; p.y = Math.min(p.y, GROUND - p.r * .5); p.r += p.g * dt; }
+    for (const p of smoke) { const age = t - p.born, c = Math.round(lerp(52, 26, clamp(age / 2.5)) + p.sh * 10); g.fillStyle = `rgba(${c + 4},${c + 2},${c - 4},${clamp(1.4 - age / 3)})`; g.beginPath(); g.arc(p.x, p.y, p.r, 0, Math.PI * 2); g.fill(); }
+    // 火焰：金色的水滴，一直抖
+    if (t > ign && sc > .02) {
+      const fl = (110 + 120 * clamp((t - ign) / .5)) * (1 + .12 * Math.sin(t * 47) + .08 * (rnd() - .5));
+      for (let i = 0; i < 3; i++) {
+        const h = fl * (1 - i * .3), w = (34 - i * 9) * s;
+        g.beginPath(); g.moveTo(cx - w, nz); g.quadraticCurveTo(cx - w * .9, nz + h * .55, cx, nz + h); g.quadraticCurveTo(cx + w * .9, nz + h * .55, cx + w, nz); g.closePath();
+        g.fillStyle = ['rgba(228,207,160,.55)', 'rgba(255,240,205,.8)', '#fffaf0'][i]; g.fill();
+      }
+    }
+    // 火箭（遠了就變成一個金點）
+    const rk = rocketPaths(cx, top, s);
+    if (sc > .15) { g.fillStyle = BG; g.beginPath(); rk[0].forEach((q, i) => i ? g.lineTo(...q) : g.moveTo(...q)); g.fill(); rk.forEach(p => strokePart(p, dr, FG, 3)); }
+    g.restore();
+    // 遠景：一個小點拖著虛線往右邊的黑裡去
+    if (t > back) {
+      const u = clamp((t - back) / (end - back)), e0x = X(ECx), e0y = Y(ECy), R = EARTH_R * sc;
+      const sx0 = X(cx), sy0 = Y(top);
+      const kk = ease(clamp((t - far + .6) / (end - far + .6))), sx = lerp(sx0, 1700, kk ** .7), sy = lerp(sy0, 330, kk ** .7);
+      if (sc <= .15) {
+        g.strokeStyle = 'rgba(228,207,160,.5)'; g.lineWidth = 1.5; g.setLineDash([2, 10]); g.beginPath(); g.moveTo(sx0, sy0);
+        g.quadraticCurveTo(lerp(sx0, sx, .3), lerp(sy0, sy, .8), sx, sy); g.stroke(); g.setLineDash([]);
+        g.fillStyle = GOLD; g.beginPath(); g.arc(sx, sy, 4, 0, Math.PI * 2); g.fill();
+      }
+      if (!swelled && t > far - .4) { swelled = true; Score.swell([50, 57, 62, 69], 3.6, .05); }
+      const ca = clamp((t - far - .2) / .5) * clamp((end - t) / .4);
+      g.globalAlpha = ca; g.textAlign = 'center'; g.fillStyle = FG; g.font = `44px ${MONO}`; g.fillText('訊號延遲 43 分鐘。昨天是 42。', W / 2, 950); g.textAlign = 'left'; g.globalAlpha = 1;
+    }
+    // 倒數和字幕
     const ci = Math.floor((t - .2) / .55);
     if (t > .2 && ci < 3) {
       if (ci !== beeped) { beeped = ci; Score.beep(); }
       g.font = `600 150px ${MONO}`; g.fillStyle = GOLD; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.globalAlpha = 1 - ((t - .2) % .55) / .55 * .6;
-      g.fillText(String(3 - ci), 520, 560); g.globalAlpha = 1; g.textAlign = 'left';
+      g.fillText(String(3 - ci), 560, 560); g.globalAlpha = 1; g.textAlign = 'left';
     }
-    const ca = clamp((t - 2.9) / .4);
-    if (ca > 0) { g.globalAlpha = ca; g.textAlign = 'center'; g.fillStyle = FG; g.font = `44px ${MONO}`; g.fillText('點火。你不在看台上。', 520, 545); g.globalAlpha = 1; g.textAlign = 'left'; }
-  });
-  // 越飛越遠：地球在左邊，一個小點拖著線往右邊的黑裡去
-  Score.swell([50, 57, 62, 69], 4.2, .05);
-  await anim(4.2, t => {
-    clear();
-    const ex = 300 - t * 30, ey = 640, R = 120;
-    g.strokeStyle = FG; g.lineWidth = 2; g.beginPath(); g.arc(ex, ey, R, 0, Math.PI * 2); g.stroke();
-    g.strokeStyle = '#6d6758'; g.lineWidth = 1.2;
-    for (let lo = 0; lo < 180; lo += 30) { const a = (lo + t * 40) * Math.PI / 180; g.beginPath(); g.ellipse(ex, ey, Math.abs(R * Math.cos(a)), R, 0, 0, Math.PI * 2); g.stroke(); }
-    const k = ease(clamp(t / 4.2)), sx = lerp(ex + R + 20, 1700, k ** .7), sy = lerp(ey - 60, 330, k ** .7);
-    g.strokeStyle = 'rgba(228,207,160,.5)'; g.lineWidth = 1.5; g.setLineDash([2, 10]); g.beginPath(); g.moveTo(ex + R * .7, ey - R * .7);
-    g.quadraticCurveTo(lerp(ex + R, sx, .4), lerp(ey - 40, sy, .9), sx, sy); g.stroke(); g.setLineDash([]);
-    g.fillStyle = GOLD; g.beginPath(); g.arc(sx, sy, 4, 0, Math.PI * 2); g.fill();
-    const ca = clamp((t - .6) / .5) * clamp((4.2 - t) / .4);
-    g.globalAlpha = ca; g.textAlign = 'center'; g.fillStyle = FG; g.font = `44px ${MONO}`; g.fillText('訊號延遲 43 分鐘。昨天是 42。', W / 2, 950); g.textAlign = 'left'; g.globalAlpha = 1;
-    const fade = clamp(1 - t / .4); if (fade > 0) { g.fillStyle = `rgba(11,11,10,${fade})`; g.fillRect(0, 0, W, H); }
+    const ca = clamp((t - 2.7) / .3) * clamp((back + .3 - t) / .3);
+    if (ca > 0) { g.globalAlpha = ca; g.textAlign = 'center'; g.fillStyle = FG; g.font = `44px ${MONO}`; g.fillText('點火。你不在看台上。', 560, 545); g.globalAlpha = 1; g.textAlign = 'left'; }
   });
 }
 
 // ---------------------------------------------------------------- 片尾：COMPRESSION IS ____ ----------
 async function ending() {
-  show('canvas'); await black(false, 300);
+  await cut(() => { show('canvas'); clear(); });
   const words = ['PREDICTION', 'UNDERSTANDING', 'INTELLIGENCE', 'PREDICTION', 'UNDERSTANDING', 'INTELLIGENCE', 'COMPREHENSION'];
   const hold = [1.1, 1.0, 1.0, .3, .26, .4, 99], roll = .3, size = 92;
   const notes = [69, 71, 74, 76, 78, 81, 86];
@@ -437,7 +519,8 @@ async function loadGame(status) {
     await sleep(100);
   }
   GE('(' + driver.toString() + ')()');
-  G.addEventListener('keydown', e => { if (e.key === 'Escape' && stage.classList.contains('play')) { e.preventDefault(); e.stopImmediatePropagation(); } onKey(e); }, true);   // 播放中 Esc 只停片，不讓遊戲叫出暫停選單
+  G.addEventListener('keydown', e => { if (e.key === 'Escape' && stage.classList.contains('play')) { e.preventDefault(); e.stopImmediatePropagation(); } onKey(e); seekKeys(e); }, true);
+  G.addEventListener('mousemove', wake);   // 播放中 Esc 只停片，不讓遊戲叫出暫停選單
   // 片裡的設定固定下來，不看玩家自己的偏好（動畫開、中文、音量照預設）；只改記憶體裡的影子存檔，玩家的設定不動
   GE(`Object.assign(save.opts, { anim: true, lang: 'zh', music: .7, sfx: .7 }); applyLang(); Sound.setVolume()`);   // 遊戲的編輯器拿著焦點時，Esc 也要停得下來
   GE('D.mute(); Sound.unlock()');   // 遊戲的背景音樂從一開始就讓給宣傳片的配樂
@@ -463,9 +546,11 @@ const encOf = s => 'pack = ' + JSON.stringify(s.blob.split('\n').map(x => [...x.
 // 2. 機制：1-1 打出程式，一星；改短，三星。第一次出現時框出畫面三塊在做什麼
 async function mechanic() {
   const s1 = await sol('1-1', 1), s3 = await sol('1-1', 3);
-  GE(`D.open('1-1')`); await G.D.waitReady();
-  GE(`slot().pack = ''; slot().encoder = ${JSON.stringify(encOf(s1))}; D.setCode('decoder', '')`);
-  show('game'); Score.bed('play'); await black(false, 400);
+  await cut(async () => {
+    GE(`D.open('1-1')`); await G.D.waitReady();
+    GE(`slot().pack = ''; slot().encoder = ${JSON.stringify(encOf(s1))}; D.setCode('decoder', '')`); show('game');
+  });
+  Score.bed('play');
   let off = note(['#game .left'], '要傳回地球的資料', { below: true }); await sleep(1700); off();
   off = note(['#game .mid'], '寫一個程式，把它印出來', { below: true });
   await G.D.type(s1.decoder, 60, key); off(); await sleep(150);
@@ -475,65 +560,125 @@ async function mechanic() {
   await G.D.type(s3.decoder, 40, key); await sleep(250);
   await G.D.runWait();
   off = note(['#total', '#stars'], '更短的程式，三顆星', { pad: 10, below: true }); await sleep(1900); off();
-  await black(true, 350);
+}
+async function mech37() {
+  let off;
   // 3-7 行星的明暗：同一個規則，換成圖片。原圖 131,072 bits → 預測＋Rice → 預測（左、上、左上）＋Huffman
   const r1 = await sol('3-7', 1), r3 = await sol('3-7', 3);
   const enc = s => `pack = [${[...s.blob[0]].join(', ')}]`;
-  GE(`D.open('3-7'); D.raw()`); await G.D.waitReady(); GE('D.run()');
-  await black(false, 300); await sleep(1400);
+  await cut(async () => { GE(`D.open('3-7'); D.raw()`); await G.D.waitReady(); GE('D.run()'); });   // 展開時結果已經在跑
+  await sleep(1400);
   off = note(['#total'], '直接存原圖', { pad: 10, below: true }); await sleep(1300); off();
   GE(`slot().encoder = ${JSON.stringify(enc(r1))}`);
   await G.D.type(r1.decoder, 70, key); await sleep(150); await G.D.runWait(); await sleep(1500);
   GE(`slot().encoder = ${JSON.stringify(enc(r3))}`);
   await G.D.type(r3.decoder, 110, key); await sleep(150); await G.D.runWait();
   off = note(['#total', '#stars'], '預測下一個像素，只存猜錯的部分', { pad: 10, below: true }); await sleep(2300); off();
-  await black(true, 350);
 }
 // 3. 各章：章節選單，接圖片、影片關卡
 async function chapters() {
-  GE('D.chapters()'); await black(false, 300); await sleep(1500);
+  await cut(() => GE('D.chapters()')); await sleep(1500);
   for (const [id, ms] of [['3-4', 1300], ['3-9', 1300], ['3-14', 1500], ['4-3', 2200], ['4-8', 2600]]) {
-    GE(`D.open('${id}'); D.raw()`); await G.D.waitReady(); GE('D.run()');
+    await cut(async () => { GE(`D.open('${id}'); D.raw()`); await G.D.waitReady(); GE('D.run()'); });
     if (id[0] === '4') { while (G.eval('job || !last')) await sleep(30); GE(`if (!playTimer) $('framePlay').click()`); }
     await sleep(ms);
   }
-  Score.stop(1.5); await black(true, 400);
+  Score.stop(1.5);
 }
 // 4. 劇情：每題 7、8 秒，遊戲時鐘調快；情緒往後疊，最後停在 3-19 的全家福
-async function story() {
-  Score.bed('story');
-  const list = [['1-12', 2.6, 8200, '星璃畫的。她在揮手。'], ['2-24', 1.6, 7000], ['4-10', 2.2, 7500], ['2-23', 1, 8500], ['3-19', 1.8, 7800, '他每次都說這樣才擠得下。']];
-  for (const [id, speed, ms, line] of list) {
-    if (id === '2-23') Score.stop(1);   // 星璃的琴聲自己就是音樂
-    GE(`D.open('${id}')`); await G.D.waitReady();
-    await black(false, 250); GE(`D.warp(${speed}); D.run()`);
-    if (line) setTimeout(() => cap(line), ms - 3200);
-    await sleep(ms);
-    cap(''); await black(true, 350); GE('D.warp(1)');
-    if (id === '2-23') Score.bed('story');
-  }
-  Score.stop(2);
+const STORY = [['1-12', 2.6, 8200, '星璃畫的。她在揮手。'], ['2-24', 1.6, 7000], ['4-10', 2.2, 7500], ['2-23', 1, 8500], ['3-19', 1.8, 7800, '他每次都說這樣才擠得下。']];
+async function storyLevel([id, speed, ms, line]) {
+  if (id === '1-12') Score.bed('story');
+  if (id === '2-23') Score.stop(1);   // 星璃的琴聲自己就是音樂
+  await cut(async () => { GE(`D.open('${id}')`); await G.D.waitReady(); });
+  GE(`D.warp(${speed}); D.run()`);
+  if (line) { const g0 = gen; setTimeout(() => g0 === gen && cap(line), ms - 3200); }
+  await sleep(ms);
+  cap(''); GE('D.warp(1)');
+  if (id === '2-23') Score.bed('story');
+  if (id === '3-19') Score.stop(2);
 }
 
 // ---------------------------------------------------------------- 整支片 ----------
-async function film() {
-  stopped = false; stage.classList.add('play'); $('ui').hidden = true;
+// 每一段：名字、畫面（canvas 或遊戲）、從這段直接開始時要先有的配樂、估計長度（秒，播過一次就換成實際量到的）
+const SEGS = [
+  { n: '宇宙', kind: 'canvas', f: universe, d: 8.5 },
+  { n: '回家', kind: 'canvas', f: home, d: 3.5 },
+  { n: '升空', kind: 'canvas', f: launch, d: 8.5 },
+  { n: '規則 1-1', kind: 'game', bed: 'play', f: mechanic, d: 17 },
+  { n: '圖片 3-7', kind: 'game', bed: 'play', f: mech37, d: 16 },
+  { n: '各章', kind: 'game', bed: 'play', f: chapters, d: 13 },
+  ...STORY.map(x => ({ n: x[0], kind: 'game', bed: x[0] === '2-23' ? null : 'story', f: () => storyLevel(x), d: x[2] / 1000 + .9 })),
+  { n: '片尾', kind: 'canvas', f: ending, d: 12 },
+];
+try { const m = JSON.parse(localStorage.getItem('promo-durs') || '{}'); for (const x of SEGS) if (m[x.n]) x.d = m[x.n]; } catch {}
+let cur = -1, segT0 = 0, seekTo = null, gen = 0;
+async function enter(i, cold) {   // 進到第 i 段之前：換畫面；直接跳進來的話把配樂補上
+  const x = SEGS[i];
+  if (cold) { $('black').style.transition = ''; $('black').style.opacity = 0; }
+  if (x.kind === 'canvas' && x.f !== ending) { unsquash(); show('canvas'); clear(); }   // 開場三段本來就接在一起（一鏡到底）
+  else if (cold) { if (x.kind === 'game') show('game'); squash(); }   // 其他段一開始就是「展開」，直接跳進來時先壓成一點
+  if (cold && x.bed && x.f !== mechanic && x.n !== '1-12') Score.bed(x.bed);
+}
+function reset() {   // 中途跳段：把上一段留下的東西收乾淨
+  gen++; Score.stop(.2); cap(''); document.querySelectorAll('.note').forEach(n => n.remove());
+  try { GE('D.warp(1); playFrames(false); document.querySelectorAll("dialog[open]").forEach(d => d.close())'); } catch {}
+}
+async function film(from = 0) {
+  stopped = false; seekTo = null; stage.classList.add('play'); $('ui').hidden = true;
   await Score.init(); GE('Sound.unlock()');
+  let i = from, cold = true;
   try {
-    await black(false, 0); show('canvas'); clear();
-    await universe(); await home(); await launch();
-    await black(true, 300); show('game');
-    await mechanic(); await chapters(); await story();
-    await ending();
-    await black(true, 400);
+    for (;;) {
+      try {
+        for (; i < SEGS.length; i++) {
+          await enter(i, cold); cold = false;
+          cur = i; segT0 = performance.now(); await SEGS[i].f();
+          SEGS[i].d = (performance.now() - segT0) / 1000; saveDurs();
+        }
+        await black(true, 400); break;
+      } catch (e) {
+        if (!(e instanceof Stop) || seekTo === null) throw e;
+        reset(); i = seekTo; seekTo = null; stopped = false; cold = true;
+      }
+    }
   } catch (e) { if (!(e instanceof Stop)) throw e; }
   finally {
-    Score.stop(.2); cap(''); document.querySelectorAll('.note').forEach(n => n.remove());
-    try { GE('D.warp(1); playFrames(false); document.querySelectorAll("dialog[open]").forEach(d => d.close()); go("title")'); } catch {}
+    cur = -1; reset(); unsquash(); try { GE('go("title")'); } catch {}
     $('black').style.transition = ''; $('black').style.opacity = 1; show(null);
     stage.classList.remove('play'); if (!recording) $('ui').hidden = false;
   }
 }
+const saveDurs = () => { try { localStorage.setItem('promo-durs', JSON.stringify(Object.fromEntries(SEGS.map(x => [x.n, +x.d.toFixed(2)])))); } catch {} };
+const seek = i => { if (cur < 0 || recording) return; seekTo = Math.max(0, Math.min(SEGS.length - 1, i)); stopped = true; };
+// 進度條：每段一格，寬度照長度；滑鼠動了才出現，兩秒不動就收起來；錄影時不出現
+const bar = $('seek').querySelector('.bar'), segEls = [];
+function layoutSeek() {
+  const tot = SEGS.reduce((a, x) => a + x.d, 0); let a = 0;
+  SEGS.forEach((x, i) => {
+    let el = segEls[i]; if (!el) { el = segEls[i] = document.createElement('div'); el.className = 'seg'; el.innerHTML = '<span></span>'; el.firstChild.textContent = x.n; bar.insertBefore(el, bar.firstChild); }
+    el.style.left = a / tot * 100 + '%'; el.style.width = x.d / tot * 100 + '%'; el.dataset.a = a; a += x.d;
+  });
+  return tot;
+}
+const segAt = x => { const r = bar.getBoundingClientRect(), tot = SEGS.reduce((a, s) => a + s.d, 0), t = (x - r.left) / r.width * tot; let a = 0; for (let i = 0; i < SEGS.length; i++) { a += SEGS[i].d; if (t < a) return i; } return SEGS.length - 1; };
+let drag = -1;   // 拖的時候只亮著要去的那段，放開才跳
+$('seek').addEventListener('pointerdown', e => { drag = segAt(e.clientX); $('seek').setPointerCapture(e.pointerId); });
+$('seek').addEventListener('pointermove', e => { if (drag >= 0) drag = segAt(e.clientX); });
+$('seek').addEventListener('pointerup', e => { if (drag >= 0) seek(segAt(e.clientX)); drag = -1; });
+(function tickSeek() {
+  if (cur >= 0) {
+    const tot = layoutSeek(), p = (+segEls[cur].dataset.a + Math.min((performance.now() - segT0) / 1000, SEGS[cur].d)) / tot * 100;
+    bar.querySelector('.fill').style.width = p + '%'; bar.querySelector('.head').style.left = p + '%';
+    segEls.forEach((el, i) => el.classList.toggle('hot', i === (drag >= 0 ? drag : cur)));
+  }
+  requestAnimationFrame(tickSeek);
+})();
+let idle = 0;
+const wake = () => { if (cur < 0 || recording) return; $('seek').classList.add('on'); stage.classList.remove('play'); clearTimeout(idle); idle = setTimeout(() => { if ($('seek').matches(':hover')) return wake(); $('seek').classList.remove('on'); if (cur >= 0) stage.classList.add('play'); }, 2000); };
+addEventListener('mousemove', wake);
+const seekKeys = e => { if (cur < 0 || recording) return; if (e.key === 'ArrowRight') { e.preventDefault(); seek(cur + 1); wake(); } if (e.key === 'ArrowLeft') { e.preventDefault(); seek(performance.now() - segT0 > 2000 ? cur : cur - 1); wake(); } };
+addEventListener('keydown', seekKeys);
 // 錄影：把這個分頁錄下來，裁成舞台的範圍、縮成 1920×1080、60 幀，連聲音存成檔
 async function recordFilm() {
   const ds = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 60 }, audio: { suppressLocalAudioPlayback: false }, preferCurrentTab: true, selfBrowserSurface: 'include', systemAudio: 'include' });
