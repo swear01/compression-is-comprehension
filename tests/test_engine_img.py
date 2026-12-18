@@ -234,3 +234,21 @@ class Video(unittest.TestCase):   # 第四章：image 多了 frames，目標是�
 
 
 if __name__ == '__main__': unittest.main()
+
+
+class Sound(unittest.TestCase):   # 第五章：image 帶 sound，decoder 留 snd；多聲道時 encoder 拿到 snd[c]
+    def L(self, data, ch=1, tol=0):
+        return json.dumps({'image': {'w': len(data) // ch, 'h': ch, 'fmt': 'gray', 'sound': True}, 'tol': tol, 'data': pack_target(data)})
+
+    def test_snd(self):
+        L = self.L([128, 130, 126, 128])
+        self.assertTrue(run(L, 'snd = [128, 130, 126, 128]', 'pack = []')['ok'])
+        r = run(L, 'img = [128, 130, 126, 128]', 'pack = []'); self.assertFalse(r['ok']); self.assertIn('snd', r['error'])
+        r = run(L, 'snd = [128, 130, 127, 128]', 'pack = []'); self.assertFalse(r['ok']); self.assertIn('sample 2', r['error'])
+
+    def test_channels(self):
+        L = self.L([1, 2, 3, 4, 5, 6], ch=2)
+        r = run(L, 'snd = pack', 'pack = [len(snd), len(snd[0])] + snd[0] + snd[1]')
+        self.assertFalse(r['ok']); self.assertIn('snd', r['error'])   # 多了兩個值
+        self.assertTrue(run(L, 'snd = pack', 'pack = snd[0] + snd[1]')['ok'])
+        r = run(L, 'snd = [1, 2, 3, 4, 5, 7]', 'pack = []'); self.assertIn('Channel 1', r['error'])

@@ -117,8 +117,8 @@ class Replay(unittest.TestCase):
         e = json.loads(engine.judge(L, '', 'data = []\nx = min([0] * 200000)\n', '1', 'zh', '', None, json.dumps({'case': 0, 'step': r['at']})))
         self.assertEqual(e['events'][-1][0], 2)
 
-    def test_step_limit_line_recorded(self):   # 超過上限的那一行要在回放裡
-        L = json.dumps({'id': 't', 'sym': ['A', 'B'], 'data': 'A', 'limit': 7})
+    def test_step_limit_line_recorded(self):   # 超過上限的那一行要在回放裡（函式庫放進來先花幾步，上限要比它多一點）
+        L = json.dumps({'id': 't', 'sym': ['A', 'B'], 'data': 'A', 'limit': 13})
         r = json.loads(engine.judge(L, '', 'data = []\nx = 0\ny = 0\n', '1'))
         e = json.loads(engine.judge(L, '', 'data = []\nx = 0\ny = 0\n', '1', 'zh', '', None, json.dumps({'case': 0, 'step': r['at']})))
         self.assertEqual(e['events'][-1][0], r['line'])

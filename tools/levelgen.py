@@ -1,4 +1,4 @@
-# 第三、四章的圖片和影片不存在 levels.js 裡，改由產生器（ch3/gen.py、ch4/gen.py）即時算出來。
+# 第三、四、五章的圖片、影片和聲音不存在 levels.js 裡，改由產生器（ch3/gen.py、ch4/gen.py）即時算出來。
 # 瀏覽器（Pyodide）和 Python 工具都用這個檔：make(id) 產生一題的像素，打包成 levels.js 原本的格式（base64(zlib)），
 # 並附上每一筆的指紋（sha256 前 16 字），和 levels.js 記下的 gen.sha 比對，對不上就是資料變了。
 # 產生器只用 random.Random(固定種子) 和 math；Pyodide（WebAssembly）在每個瀏覽器算出來都一樣，
@@ -21,7 +21,7 @@ def _load(ch):
 _MODS = {}
 def _funcs():
     if not _MODS:
-        for ch in ('ch3', 'ch4'):
+        for ch in ('ch3', 'ch4', 'ch5'):
             m = _load(ch)
             for f in m.LEVELS:
                 _MODS[f.__name__[3:].replace('_', '-')] = (ch, f)

@@ -699,10 +699,80 @@ def read(n):
     for i in range(n):
         data.append(data[-back])
 """,
+# 第五章：sin(a) 一圈是 4096，回傳 -32768–32768（整數）；表在第一次呼叫時用遞迴式算好（只用整數，每台機器都一樣）
+'sin': """SIN = []
+def sin(a):
+    if not SIN:
+        c = 1099510334147
+        s0 = 0
+        s1 = 1686629052
+        for k in range(4096):
+            SIN.append(s0 + (1 << 24) >> 25)
+            s2 = (2 * c * s1 >> 40) - s0
+            s0 = s1
+            s1 = s2
+    return SIN[a % 4096]
+""",
+# fft(x)：x 的長度是 2 的次方（最多 4096），回傳 [re, im]，第 k 個是頻率 k × 8000 ÷ 長度 Hz；ifft(re, im) 反過來，回傳整數的取樣
+'fft': """def fftcore(re, im, sg):
+    n = len(re)
+    j = 0
+    for i in range(1, n):
+        b = n >> 1
+        while j & b:
+            j ^= b
+            b >>= 1
+        j ^= b
+        if i < j:
+            t = re[i]
+            re[i] = re[j]
+            re[j] = t
+            t = im[i]
+            im[i] = im[j]
+            im[j] = t
+    m = 2
+    while m <= n:
+        h = m >> 1
+        for k in range(h):
+            wr = sin(k * 4096 // m + 1024)
+            wi = sg * sin(k * 4096 // m)
+            for s in range(k, n, m):
+                t = s + h
+                xr = re[t] * wr - im[t] * wi + 16384 >> 15
+                xi = re[t] * wi + im[t] * wr + 16384 >> 15
+                re[t] = re[s] - xr
+                im[t] = im[s] - xi
+                re[s] += xr
+                im[s] += xi
+        m <<= 1
+def fft(x):
+    re = []
+    for v in x:
+        re.append(v << 8)
+    im = [0] * len(x)
+    fftcore(re, im, -1)
+    for i in range(len(x)):
+        re[i] = re[i] + 128 >> 8
+        im[i] = im[i] + 128 >> 8
+    return [re, im]
+""",
+'ifft': """def ifft(re, im):
+    a = []
+    b = []
+    for i in range(len(re)):
+        a.append(re[i] << 8)
+        b.append(im[i] << 8)
+    fftcore(a, b, 1)
+    n = len(a) << 8
+    out = []
+    for v in a:
+        out.append((v + n // 2) // n)
+    return out
+""",
 }
-LIBDEPS = {'gamma': ('read',), 'rice': ('read',), 'huffman': ('read',)}
-_base = price(LIBSRC['read'], 1)[0]
-LIBCOST = {k: _base if k == 'read' else price(LIBSRC['read'] + v, 1)[0] - _base if k in LIBDEPS else price(v, 1)[0] for k, v in LIBSRC.items()}
+LIBDEPS = {'gamma': ('read',), 'rice': ('read',), 'huffman': ('read',), 'fft': ('sin',), 'ifft': ('fft', 'sin')}
+def _deps(k): return [d for d in LIBSRC if d in LIBDEPS.get(k, ())]   # 照 LIBSRC 的順序
+LIBCOST = {k: price(''.join(LIBSRC[d] for d in _deps(k)) + v, 1)[0] - (price(''.join(LIBSRC[d] for d in _deps(k)), 1)[0] if _deps(k) else 0) for k, v in LIBSRC.items()}
 
 
 class _LibLines(ast.NodeTransformer):   # 函式庫裡的計步不改「目前在第幾行」，出錯時指向呼叫它的那一行
@@ -717,10 +787,12 @@ _lins = _Instrument(lean=True, bname='_BL')
 _LIBLEAN = compile(ast.fix_missing_locations(_lins.visit(ast.parse(_LIBSRC))), '<library>', 'exec'); _LIBB = _lins.blocks; _LIBBLOCKS = len(_LIBB)
 
 
+LIBALIAS = {'fftcore': 'fft'}
 def lib_charge(src, level_id=None):
     tree = parse(src)
     mine = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
     names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)} - mine
+    names = {LIBALIAS.get(n, n) if n not in mine else n for n in names}   # 直接叫 fft 裡面的 fftcore 也算 fft
     used = names.intersection(LIBCOST)   # f = read 也算
     used |= {d for u in used for d in LIBDEPS.get(u, ()) if d not in mine}
     fees = {k: LIBCOST[k] for k in sorted(used)}
@@ -797,8 +869,9 @@ def run_program(src, pack, sym, limit=STEP_LIMIT, start=0, image=False, card=Non
         except GameError: pass
     try:
         if image:
-            if 'img' not in g: raise GameError(tr('decoder 結束時要有 img', 'The decoder must leave a variable named img'))
-            return g['img'], steps
+            v = image if isinstance(image, str) else 'img'   # 圖片題叫 img；聲音題（第五章）叫 snd
+            if v not in g: raise GameError(tr(f'decoder 結束時要有 {v}', f'The decoder must leave a variable named {v}'))
+            return g[v], steps
         if 'data' not in g: raise GameError(tr('decoder 結束時要有 data', 'The decoder must leave a variable named data'))
         return _symbols(g['data'], sym), steps
     except GameError as e:
@@ -832,8 +905,10 @@ EXPAND332 = [(_E3[v >> 5], _E3[(v >> 2) & 7], (v & 3) * 85) for v in range(256)]
 
 
 def parse_tol(tol):
-    """0 或沒給 = 無損；數字 = PSNR 下限（dB）；'maxerr:k' = 每個值最多差 k。回傳 ('lossless', 0)、('psnr', dB)、('maxerr', k)。"""
+    """0 或沒給 = 無損；數字 = PSNR 下限（dB）；'maxerr:k' = 每個值最多差 k；'lsd:d' = 聲音題用頻率比，平均差不超過 d dB。
+    回傳 ('lossless', 0)、('psnr', dB)、('maxerr', k)、('lsd', dB)。"""
     if tol in (None, 0, '0'): return ('lossless', 0)
+    if isinstance(tol, str) and tol.startswith('lsd:'): return ('lsd', float(tol[4:]))
     if isinstance(tol, str) and tol.startswith('maxerr:'): return ('maxerr', int(tol[7:]))
     if isinstance(tol, str) and tol.startswith('psnr:'): tol = float(tol[5:])
     if isinstance(tol, (int, float)) and not isinstance(tol, bool) and tol > 0: return ('psnr', float(tol))
@@ -843,7 +918,7 @@ def parse_tol(tol):
 def img_size(spec): return spec['w'] * spec['h'] * FORMATS[spec['fmt']] * spec.get('frames', 1)   # 影片題（第四章）：frames 幀，一幀接一幀
 def frame_size(spec): return spec['w'] * spec['h'] * FORMATS[spec['fmt']]
 def split_frames(c, spec):   # 影片題給 encoder 的 img 是每一幀一個 list：img[t]
-    n = frame_size(spec); return [list(c[k:k + n]) for k in range(0, len(c), n)]
+    n = spec['w'] if spec.get('sound') else frame_size(spec); return [list(c[k:k + n]) for k in range(0, len(c), n)]
 def pack_target(raw): return base64.b64encode(zlib.compress(bytes(raw), 9)).decode('ascii')
 def load_target(s): return zlib.decompress(base64.b64decode(s))
 
@@ -863,17 +938,17 @@ def infer_cpu(weights, spec):
     return out
 
 
-def flatten(v, cap):
+def flatten(v, cap, name='img'):
     """多層的 list（或 tuple）攤平成整數的 list，最多 cap 個值（超過就不再收，由呼叫的人報長度不對）。"""
-    if not isinstance(v, (list, tuple)): raise GameError(tr('img 要是整數的 list（可以多層）', 'img must be a list of integers (nesting is fine)'))
+    if not isinstance(v, (list, tuple)): raise GameError(tr(f'{name} 要是整數的 list（可以多層）', f'{name} must be a list of integers (nesting is fine)'))
     out = []; stack = [iter(v)]; opened = 0
     while stack:
         for x in stack[-1]:
             if isinstance(x, (list, tuple)):
                 opened += 1   # 自己包含自己的 list 會一直往下走，永遠碰不到整數：開了太多層 list 就停
-                if opened > 4 * cap + 16: raise GameError(tr('img 裡的 list 太多層（或是自己包含自己）', 'img has too many nested lists (or contains itself)'))
+                if opened > 4 * cap + 16: raise GameError(tr(f'{name} 裡的 list 太多層（或是自己包含自己）', f'{name} has too many nested lists (or contains itself)'))
                 stack.append(iter(x)); break
-            if type(x) is not int: raise GameError(tr(f'img 裡只能放整數，有一個是 {x!r}', f'img may hold only integers, found {x!r}'))
+            if type(x) is not int: raise GameError(tr(f'{name} 裡只能放整數，有一個是 {x!r}', f'{name} may hold only integers, found {x!r}'))
             out.append(x)
             if len(out) > cap: return out
         else: stack.pop()
@@ -905,15 +980,54 @@ def psnr_of(se, n):
     return None if se == 0 else 10 * math.log10(255 * 255 * n / se)
 
 
-def tol_ok(tol, se, mx, n):
+# ---------- 聲音題的頻率判定（log-spectral distance） ----------
+# 每 512 個取樣（64 毫秒）切一段、每次往後 256 個，乘 Hann 窗，做傅立葉，比兩邊每個頻率的強度（dB）。
+# 相位不比：耳朵聽不出來。太小聲的頻率（比目標最大聲的那一格小 40 dB 以下）一律當成一樣小聲，免得在聽不到的地方算出很大的差。
+# 每一段取聽得到的頻率（兩邊有一邊在底線以上）的差的均方根，再對所有段取平均。多聲道時每個聲道各算，再平均。
+LSD_N, LSD_HOP, LSD_FLOOR = 512, 256, 1e-4
+_HANN = [0.5 - 0.5 * math.cos(2 * math.pi * i / LSD_N) for i in range(LSD_N)]
+def _fft_c(a):   # 浮點數的 FFT（判定用，不是函式庫的 fft）
+    n = len(a)
+    if n == 1: return a
+    e, o = _fft_c(a[0::2]), _fft_c(a[1::2]); out = [0] * n
+    for k in range(n // 2):
+        t = complex(math.cos(-2 * math.pi * k / n), math.sin(-2 * math.pi * k / n)) * o[k]
+        out[k] = e[k] + t; out[k + n // 2] = e[k] - t
+    return out
+def power_frames(x):
+    out = []
+    starts = list(range(0, max(1, len(x) - LSD_N + 1), LSD_HOP))
+    if len(x) > LSD_N and starts[-1] != len(x) - LSD_N: starts.append(len(x) - LSD_N)   # 最後不滿一跳的那幾個取樣也要比到：多一段貼齊結尾
+    for s0 in starts:
+        raw = [x[s0 + i] if s0 + i < len(x) else 128 for i in range(LSD_N)]
+        dc = sum(raw) / LSD_N   # 先扣掉這一段的平均（直流）再乘窗，不然整體偏一點會漏到旁邊的頻率
+        seg = [(v - dc) * _HANN[i] for i, v in enumerate(raw)]
+        F = _fft_c([complex(v) for v in seg]); out.append([abs(F[k]) ** 2 for k in range(1, LSD_N // 2 + 1)])   # 不看 0 Hz（直流，聽不到）
+    return out
+def lsd(target, out, spec):
+    w, total = spec['w'], 0.0
+    for c in range(spec['h']):
+        A, B = power_frames(target[c * w:(c + 1) * w]), power_frames(out[c * w:(c + 1) * w])
+        fl = max(max(f) for f in A) * LSD_FLOOR + 1e-9
+        d = 0.0
+        for a, b in zip(A, B):   # 只平均聽得到的頻率（兩邊有一邊在底線以上），不然只有一條線的聲音會被一大片安靜的頻率稀釋
+            e = [(10 * math.log10((p + fl) / (q + fl))) ** 2 for p, q in zip(a, b) if p > fl or q > fl]
+            if e: d += math.sqrt(sum(e) / len(e))
+        total += d / len(A)
+    return total / spec['h']
+
+
+def tol_ok(tol, se, mx, n, lsd_v=None):
     kind, v = parse_tol(tol)
+    if kind == 'lsd': return lsd_v <= v + 1e-9
     if kind == 'lossless': return se == 0
     if kind == 'maxerr': return mx <= v
     return se == 0 or psnr_of(se, n) >= v - 1e-9
 
 
-def tol_msg(tol, se, mx, n):
+def tol_msg(tol, se, mx, n, lsd_v=None):
     kind, v = parse_tol(tol)
+    if kind == 'lsd': return tr(f'頻率平均差 {math.ceil(lsd_v * 100) / 100:.2f} dB，要 ≤ {v:g}', f'Spectral distance {math.ceil(lsd_v * 100) / 100:.2f} dB, must be ≤ {v:g}')
     if kind == 'maxerr': return tr(f'最大誤差 {mx}，要 ≤ {v}', f'Max error {mx}, must be ≤ {v}')
     p = math.floor(psnr_of(se, n) * 100) / 100   # 捨去不進位：差一點點時才不會寫成「30.00，要 ≥ 30」
     return tr(f'PSNR {p:.2f} dB，要 ≥ {v:g}', f'PSNR {p:.2f} dB, must be ≥ {v:g}')
@@ -921,6 +1035,10 @@ def tol_msg(tol, se, mx, n):
 
 def _diff_img(out, data, spec):
     i = next((k for k, (a, b) in enumerate(zip(out, data)) if a != b), 0)
+    if spec.get('sound'):   # 聲音題：第幾個取樣（從 0 數），多聲道時加上聲道
+        c, t = divmod(i, spec['w'])
+        if spec['h'] > 1: return i, tr(f'聲道 {c} 的第 {t} 個取樣開始不同', f'Channel {c} differs from sample {t}')
+        return i, tr(f'第 {t} 個取樣開始不同', f'Differs from sample {t}')
     s = FORMATS[spec['fmt']]; px = i // s; n = spec['w'] * spec['h']; t, px = divmod(px, n)
     if spec.get('frames', 1) > 1:
         return i, tr(f'第 {t} 幀開始不同（x={px % spec["w"]}, y={px // spec["w"]}）', f'Differs from frame {t} (x={px % spec["w"]}, y={px // spec["w"]})')
@@ -954,13 +1072,13 @@ def _replay(d, src, packs, cases, sym, spec, limit, card, relay=None):
     k = d['case']; r = {}
     def go(w):
         if relay: relay.reset()
-        try: return run_program(src, packs[k], sym, limit, d.get('start', 0), image=bool(spec), card=card, relay=relay, watch=w)[1]
+        try: return run_program(src, packs[k], sym, limit, d.get('start', 0), image=('snd' if spec.get('sound') else 'img') if spec else False, card=card, relay=relay, watch=w)[1]
         except _TraceDone: return None
         except GameError as e: r.update(error=e.args[0], line=e.line); return e.step
         except RecursionError: r.update(error=tr('程式疊得太深了（運算式太長或遞迴太多層）', 'Too deeply nested (a very long expression or deep recursion)')); return None
     end = d.get('step')
     if end is None:
-        w = {'var': 'img' if spec else 'data', 'at': d['at'], 'val': (d['val'],) if spec else (d['val'], sym[d['val']])}   # data 裡可以放編號或字串
+        w = {'var': ('snd' if spec.get('sound') else 'img') if spec else 'data', 'at': d['at'], 'val': (d['val'],) if spec else (d['val'], sym[d['val']])}   # data 裡可以放編號或字串
         last = go(w); end = w.get('found', last)
         r.pop('error', None); r.pop('line', None)
         r['back'] = w.get('back', False)   # back：寫出它的是看到它之前的那一步
@@ -1012,6 +1130,7 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
       {'case': k, 'start': …, 'lo': 步數, 'hi': 步數}：記下這一段每一步的行號和變數（回傳 events）。"""
     LANG[0] = lang
     L = json.loads(level_json); multi = 'cases' in L; spec = L.get('image')
+    sound = bool(spec and spec.get('sound')); var = 'snd' if sound else 'img'   # 聲音題（第五章）：image 帶 sound，w = 取樣數、h = 聲道數，值 0–255（128 是靜音）
     limit = L.get('limit', STEP_LIMIT)   # 所有筆 decode 的合計上限
     elimit = max(L.get('elimit', STEP_LIMIT * 4), limit)   # encoder 的上限：跟著每一題走，不低於 decoder 的
     if spec:
@@ -1026,8 +1145,8 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
     try:
         stage = 'encoder'
         if encoder_src.strip():
-            ein = [(split_frames(c, spec) if spec.get('frames', 1) > 1 else list(c)) for c in cases] if spec else cases
-            prog, shared, per, r['esteps'] = run_encoder(encoder_src, ein if multi else ein[0], program_src, multi, 'img' if spec else 'data', elimit)
+            ein = [(split_frames(c, spec) if spec.get('frames', 1) > 1 or (sound and spec['h'] > 1) else list(c)) for c in cases] if spec else cases   # 多聲道：snd[c]
+            prog, shared, per, r['esteps'] = run_encoder(encoder_src, ein if multi else ein[0], program_src, multi, var if spec else 'data', elimit)
             r['elimit'] = elimit
             if prog != program_src: r['generated'] = program_src = prog
         elif given:
@@ -1052,18 +1171,19 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
             steps = None
             try:
                 if relay: relay.reset()
-                out, steps = run_program(program_src, pack, sym, limit, r['steps'], image=bool(spec), card=card, relay=relay, prof=prof)
+                out, steps = run_program(program_src, pack, sym, limit, r['steps'], image=var if spec else False, card=card, relay=relay, prof=prof)
                 if relay and len(relay.cost) == len(out): r.setdefault('cost', []).append(relay.cost)
                 if spec:   # 攤平、檢查、照 tol 判定
-                    flat = flatten(out, len(data))
+                    flat = flatten(out, len(data), var)
                     show = bytes(min(255, max(0, x)) for x in flat[:len(data)]).ljust(len(data), b'\0')
                     r['outputs'].append(base64.b64encode(show).decode('ascii'))
                     if len(flat) != len(data):
                         fr = spec.get('frames', 1); fz, fe = (f'，{fr} 幀', f', {fr} frames') if fr > 1 else ('', '')
+                        if sound: raise GameError(tr(f'snd 有 {"超過 " if len(flat) > len(data) else ""}{len(flat)} 個值，要 {len(data)} 個', f'snd has {"more than " if len(flat) > len(data) else ""}{len(flat)} values, needs {len(data)}'))
                         raise GameError(tr(f'img 有 {"超過 " if len(flat) > len(data) else ""}{len(flat)} 個值，要 {len(data)} 個（{spec["w"]}×{spec["h"]}，{spec["fmt"]}{fz}）',
                                            f'img has {"more than " if len(flat) > len(data) else ""}{len(flat)} values, needs {len(data)} ({spec["w"]}×{spec["h"]}, {spec["fmt"]}{fe})'))
                     bad = next((x for x in flat if not 0 <= x <= 255), None)
-                    if bad is not None: raise GameError(tr(f'img 的值要在 0–255，有一個是 {bad}', f'img values must be 0–255, found {bad}'))
+                    if bad is not None: raise GameError(tr(f'{var} 的值要在 0–255，有一個是 {bad}', f'{var} values must be 0–255, found {bad}'))
             except GameError as e:
                 if getattr(e, 'step', None) is None: e.step = steps   # 跑完才發現不對（img 的長度、data 的符號）：回放最後一段
                 r['case'] = k
@@ -1073,11 +1193,13 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
             if spec:
                 se, mx, n = img_error(show, data, spec['fmt'])
                 r.setdefault('psnr', []).append(psnr_of(se, n)); r.setdefault('maxerr', []).append(mx)
-                if not tol_ok(L.get('tol'), se, mx, n):
+                lv = lsd(data, show, spec) if sound else None
+                if sound: r.setdefault('lsd', []).append(lv)
+                if not tol_ok(L.get('tol'), se, mx, n, lv):
                     r['case'] = k
                     r['diff'], r['error'] = _diff_img(show, data, spec)
                     if parse_tol(L.get('tol'))[0] != 'lossless':
-                        r['error'] = tol_msg(L.get('tol'), se, mx, n)
+                        r['error'] = tol_msg(L.get('tol'), se, mx, n, lv)
                         if spec['fmt'] == 'rgb332':   # 一個 byte 是三個顏色：照展開後的誤差比
                             err = lambda j: max(abs(a - b) for a, b in zip(EXPAND332[show[j]], EXPAND332[data[j]]))
                         else: err = lambda j: abs(show[j] - data[j])
