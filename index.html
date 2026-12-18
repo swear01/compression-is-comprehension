@@ -1407,16 +1407,17 @@ const drawing = (() => {
     const t = ux * n;
     let [x, y] = o;
     if (u < 1) {
-      g.lineWidth = 1.5 / k; g.strokeStyle = color('--gold'); g.globalAlpha = .18;   // 對焦好的圖淡淡留著，筆尖在上面描
+      const fi = Math.min(1, ux / .06);   // 對焦完到開始描線之間淡入淡出，不要一下子跳出一堆圓
+      g.lineWidth = 1.5 / k; g.strokeStyle = color('--gold'); g.globalAlpha = 1 - .82 * fi;   // 對焦好的圖淡淡留著，筆尖在上面描
       g.beginPath(); for (const p of pts) g.lineTo(...p); g.closePath(); g.stroke();
       const arm = new Path2D(); arm.moveTo(x, y);
       g.lineWidth = 1 / k; g.strokeStyle = color('--line');
       for (const [f, r, a] of circles) {
-        g.globalAlpha = Math.min(.5, r / 120);   // 圓圈只當背景：大圓淡，小圓更淡，疊在筆尖也不搶線
+        g.globalAlpha = Math.min(.5, r / 120) * fi;   // 圓圈只當背景：大圓淡，小圓更淡，疊在筆尖也不搶線
         if (r * k > .5) { g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.stroke(); }   // 畫面上不到半個像素的圓不畫
         const q = 2 * Math.PI * (f * t + a) / n; x += r * Math.cos(q); y += r * Math.sin(q); arm.lineTo(x, y);
       }
-      g.globalAlpha = .6; g.strokeStyle = color('--dim'); g.stroke(arm); g.globalAlpha = 1;
+      g.globalAlpha = .6 * fi; g.strokeStyle = color('--dim'); g.stroke(arm); g.globalAlpha = 1;
     }
     g.lineWidth = 2 / k; g.strokeStyle = color('--gold'); g.beginPath();
     for (let i = 0; i < Math.min(n, Math.floor(t) + 1); i++) g.lineTo(...pts[i]);
