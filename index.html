@@ -256,6 +256,8 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
 #draw { flex:1; min-height:0; width:100%; }
 #draw[hidden] { display:none; }
 #occ { flex:1; min-height:0; width:100%; }
+#finale { position:fixed; inset:0; width:100vw; height:100vh; z-index:50; cursor:default; }
+#finale[hidden] { display:none; }
 #occ[hidden] { display:none; }
 #pause { background:var(--bg); color:var(--fg); border:1px solid var(--line); padding:calc(24 * var(--u)); }
 #pause::backdrop { background:rgba(11,11,10,.75); }
@@ -1592,7 +1594,7 @@ function renderResult() {
 const drawing = (() => {
   // 兩段：先「對焦」，圓一個一個加上去（2 → 全部），整張圖從一個橢圓慢慢變清楚；再用全部的圓讓筆尖描一遍
   const cv = $('draw'), g = cv.getContext('2d'), FOCUS = 9, TRACE = 16;
-  let pts, circles, byFreq, o, u = 1, raf, t0, ax, ay, added, m, bbox;
+  let pts, circles, byFreq, o, u = 1, raf, t0, ax, ay, added, m, bbox, fin;
   function addUpTo(want) {   // 每個點累加前 want 個圓（依頻率由低到高），只加還沒加過的，整段對焦總共只算一次
     const n = pts.length;
     for (; added < want; added++) {
@@ -1644,7 +1646,10 @@ const drawing = (() => {
     const v = u * (FOCUS + TRACE) / FOCUS;
     if (v < 1) { m = Math.min(byFreq.length, Math.round(2 * (byFreq.length / 2) ** (v * v))); addUpTo(m); Sound.fourier.set(m); } else Sound.fourier.set(byFreq.length);   // 圓的數目指數成長，開頭慢一點，看得到橢圓長成人形
     paint();
-    if (u < 1) raf = requestAnimationFrame(frame); else { $('msg').style.visibility = ''; Sound.fourier.end(); Sound.sfx('quindar'); }   // 畫完才說結尾那句
+    if (u < 1) raf = requestAnimationFrame(frame);
+    else if (fin && ($('game').hidden || document.querySelector('dialog[open]'))) raf = requestAnimationFrame(frame);   // 設定頁、暫停選單開著：等回到題目再接結局
+    else if (fin) finale.start({ pts, byFreq, o, rect: cv.getBoundingClientRect(), bbox });   // 6-6：最後一題，畫完接結局
+    else { $('msg').style.visibility = ''; Sound.fourier.end(); Sound.sfx('quindar'); }   // 畫完才說結尾那句
   }
   return {
     paint,
@@ -1653,14 +1658,153 @@ const drawing = (() => {
       pts = Array.from({ length: v.length / 2 }, (_, i) => [v[2 * i], v[2 * i + 1]]);
       const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);   // 圖的範圍：每一格都用，先算好
       bbox = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-      o = L.draw.o; byFreq = L.draw.k; circles = [...L.draw.k].sort((a, b) => b[1] - a[1]);   // 描線時大圓疊在下面
+      o = L.draw.o; byFreq = L.draw.k; circles = [...L.draw.k].sort((a, b) => b[1] - a[1]); fin = !!L.draw.finale;   // 描線時大圓疊在下面
       ax = new Float64Array(pts.length).fill(o[0]); ay = new Float64Array(pts.length).fill(o[1]); added = 0; m = 0;
       cv.setAttribute('aria-label', L.draw[save.opts.lang]);
       cancelAnimationFrame(raf); t0 = undefined;
       if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { u = 0; raf = requestAnimationFrame(frame); $('msg').style.visibility = 'hidden'; Sound.fourier.start(byFreq); }
       else { u = 1; paint(); $('msg').style.visibility = ''; }   // 關掉動畫就直接看畫好的圖
     },
-    stop() { cancelAnimationFrame(raf); $('msg').style.visibility = ''; Sound.fourier.stop(); },
+    stop() { cancelAnimationFrame(raf); $('msg').style.visibility = ''; Sound.fourier.stop(); finale.stop(); },
+  };
+})();
+// 結局（6-6 畫完）：介面沉進黑裡，只剩那張畫；八歲那張（1-12）淡淡疊在下面，同一座發射場；
+// 兩張一起把圓從高頻拿掉、收進天上那一點；那一點跳兩下（6-5 的 N），然後倒著回憶玩家一路解過的東西，
+// 從第六章閃回第一章，停在最早那一幅：1-12 星璃八歲畫的發射那天。船長開麥說片名，關麥；接收機還在錄。按任何鍵回標題。
+const finale = (() => {
+  const cv = document.createElement('canvas'); cv.id = 'finale'; cv.hidden = true; document.body.append(cv);
+  const g = cv.getContext('2d');
+  const T = { dark: [1, 5], old: [6, 12], fold: [14, 25], beat: [26, 27.6], mem: 29 };
+  // 倒著回憶：每一項是一題（玩家解過的才放；一題都沒有就全放）。text：取哪幾行；frame：影片取哪一格
+  const MEM = [['6-5', { tail: 4 }], ['6-2', { from: 'INDEX' }], ['6-1', { arecibo: true }], ['4-5', { frame: .3 }], ['4-1', { frame: 0 }],
+               ['3-19', {}], ['3-10', {}], ['3-1', {}], ['2-23', { head: 6 }], ['1-11', { head: 5 }]];
+  let A, B, raf, t0, t = 0, said = {}, end = 0, frames = [], S = null, gen = 0;
+  const ease = (a, b) => { const x = Math.max(0, Math.min(1, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
+  const level = id => Object.values(LEVELS).flat().find(L => L.id === id);
+  function curve(D, m, n) {   // 前 m 個圓（頻率由低到高）畫出來的點
+    const out = []; for (let i = 0; i < n; i++) { let x = D.o[0], y = D.o[1]; for (let j = 0; j < m; j++) { const [f, r, a] = D.k[j]; const q = 2 * Math.PI * (f * i + a) / n; x += r * Math.cos(q); y += r * Math.sin(q); } out.push([x, y]); }
+    return out;
+  }
+  async function prepare(my) {   // 回憶要用的畫面：文字題拿資料，圖片、影片題解出像素（第三四章在瀏覽器裡現算，趁前面二十幾秒算好）
+    const all = MEM.map(([id, o]) => [level(id), o]).filter(([L]) => L), seen = all.filter(([L]) => done(L)), list = seen.length ? seen : all;
+    for (const [L, o] of list) {
+      if (my !== gen) return;
+      try {
+        if (o.arecibo) {
+          const H = (level('6-1')?.heard ?? ''), i = H.indexOf('#A 7F 1679\n'); if (i < 0) continue;
+          const rows = H.slice(i + 11).split('\n').slice(0, 73); frames.push({ bits: rows, w: 23, h: 73 }); continue;
+        }
+        if (L.image) {
+          const px = (await loadPixels(L))[0], { w, h } = L.image, n = w * h, k = L.image.frames ? Math.floor(o.frame * (L.image.frames - 1)) : 0;
+          frames.push({ px: px.subarray(k * n, k * n + n), w, h }); continue;
+        }
+        if (!L.data && !L.cases) await genFill(L);
+        const txt = L.cases?.[0] ?? L.data; if (typeof txt !== 'string') continue;
+        let lines = txt.split('\n');
+        if (o.from) lines = lines.slice(Math.max(0, lines.findIndex(s => s.includes(o.from)))).map(s => s.replace(/^RX  /, '')).filter(Boolean).slice(0, 6);
+        if (o.tail) lines = lines.filter(Boolean).slice(-o.tail);
+        if (o.head) lines = lines.slice(0, o.head);
+        frames.push({ lines: lines.map(s => s.slice(0, 60)) });
+      } catch {}
+    }
+  }
+  function img(F) {   // 灰階像素 → 一張小畫布（只做一次）
+    if (F.cv) return F.cv;
+    const c = document.createElement('canvas'); c.width = F.w; c.height = F.h; const x = c.getContext('2d'), d = x.createImageData(F.w, F.h);
+    for (let i = 0; i < F.w * F.h; i++) { const v = F.bits ? (F.bits[Math.floor(i / F.w)]?.[i % F.w] === '#' ? 228 : 12) : F.px[i]; d.data.set([v, v, v, 255], 4 * i); }
+    x.putImageData(d, 0, 0); return F.cv = c;
+  }
+  function schedule() {   // 回憶一張比一張久一點（越往前越慢），最後停在八歲那張
+    let at = T.mem; const slots = frames.map((F, i) => { const d = 1.3 + 1.4 * i / Math.max(1, frames.length - 1), s = [at, at + d]; at += d; return s; });
+    const fin = at + .6;
+    S = { slots, fin, on: fin + 3.5, type: [fin + 3.9, fin + 6.5], other: fin + 8.5, off: fin + 12, rx: fin + 13.5 };
+  }
+  function once(key, fn) { if (!said[key]) { said[key] = true; fn(); } }
+  function paint() {
+    const w = innerWidth, h = innerHeight, d = devicePixelRatio, css = getComputedStyle(document.documentElement), color = v => css.getPropertyValue(v);
+    if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+    g.globalAlpha = ease(...T.dark); g.fillStyle = color('--bg'); g.fillRect(0, 0, w, h); g.globalAlpha = 1;
+    const [x0, x1, y0, y1] = A.bbox, R = A.rect, k = Math.min(R.width / (x1 - x0), R.height / (y1 - y0)) * .9;
+    const X = x => R.left + R.width / 2 + k * (x - (x0 + x1) / 2), Y = y => R.top + R.height / 2 + k * (y - (y0 + y1) / 2);
+    const star = A.pts[0], f = ease(...T.fold), m = Math.round(A.byFreq.length * (1 - f) ** 3), s = (1 - f) ** 1.5;   // 收：先拿掉高頻（細節），最後才是大圓；一邊縮、一邊往天上那一點靠
+    const P = (D, pts, m) => (m >= D.k.length ? pts : curve(D, m, pts.length)).map(([x, y]) => [star[0] + (x - star[0]) * s, star[1] + (y - star[1]) * s]);
+    const line = (pts, X, Y) => { g.beginPath(); for (const [x, y] of pts) g.lineTo(X(x), Y(y)); g.closePath(); g.stroke(); };
+    g.lineJoin = 'round';
+    if (t < T.fold[1]) {
+      if (B) {   // 八歲那張：細、淡
+        const a = .6 * ease(...T.old) * (1 - ease(T.fold[0], T.fold[0] + 7));
+        if (a > 0) { g.globalAlpha = a; g.strokeStyle = color('--dim'); g.lineWidth = 1.3; line(P(B, B.pts, Math.round(B.k.length * (1 - f) ** 3)), X, Y); }
+      }
+      g.globalAlpha = 1; g.strokeStyle = color('--gold'); g.lineWidth = 2; line(P(A, A.pts, m), X, Y);
+      if (f > 0) Sound.fourier.set(Math.max(1, m));
+    }
+    const pulse = [T.beat[0], T.beat[1]].reduce((v, b) => v + Math.exp(-(((t - b) / .12) ** 2)), 0);
+    if (t >= T.fold[1] - .4 && t < T.mem + .5) {   // 只剩那一點：跳兩下
+      g.globalAlpha = (.55 + .45 * Math.min(1, pulse)) * (1 - ease(T.mem - .5, T.mem + .5)); g.fillStyle = color('--gold'); g.beginPath(); g.arc(X(star[0]), Y(star[1]), 2 + 2.5 * pulse, 0, 2 * Math.PI); g.fill(); g.globalAlpha = 1;
+    }
+    if (!S) return;
+    S.slots.forEach(([a, b], i) => {   // 回憶：一張一張閃過，邊緣有一點雜訊感（淡進、停、很快淡出）
+      if (t < a - .3 || t > b + .3) return;
+      const al = Math.min(ease(a - .3, a + .15), 1 - ease(b - .15, b + .3)) * .85, F = frames[i];
+      g.globalAlpha = al;
+      if (F.lines) {
+        g.fillStyle = color('--fg'); g.font = '18px ui-monospace, monospace'; g.textBaseline = 'top';
+        const lh = 27, top = h / 2 - F.lines.length * lh / 2, wd = Math.max(...F.lines.map(s => g.measureText(s).width));
+        F.lines.forEach((s, j) => g.fillText(s, w / 2 - wd / 2, top + j * lh)); g.textBaseline = 'alphabetic';
+      } else {
+        const c = img(F), sc = Math.min(w * .5 / F.w, h * .6 / F.h), dw = F.w * sc, dh = F.h * sc;
+        g.imageSmoothingEnabled = !F.bits; g.drawImage(c, w / 2 - dw / 2, h / 2 - dh / 2, dw, dh); g.imageSmoothingEnabled = true;
+      }
+      g.globalAlpha = 1;
+    });
+    if (t >= S.fin - .2 && B) {   // 最早那一幅：八歲的星璃畫的發射那天，放在上面，字在下面
+      const [bx0, bx1, by0, by1] = B.box, kb = Math.min(w * .6 / (bx1 - bx0), h * .55 / (by1 - by0));
+      const BX = x => w / 2 + kb * (x - (bx0 + bx1) / 2), BY = y => h * .38 + kb * (y - (by0 + by1) / 2);
+      g.globalAlpha = ease(S.fin - .2, S.fin + 2.5); g.strokeStyle = color('--gold'); g.lineWidth = 2; line(B.pts, BX, BY); g.globalAlpha = 1;
+    }
+    const zh = save.opts.lang !== 'en', main = zh ? '小即是曉。' : 'Compression is comprehension.', other = zh ? 'Compression is comprehension.' : '小即是曉。';
+    if (t >= S.type[0]) {   // 片名：船長開麥說的，一個字一個字
+      const n = Math.round(main.length * ease(...S.type)) || 1, ty = h * .82;
+      g.fillStyle = color('--fg'); g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `${zh ? 30 : 24}px ${zh ? 'serif' : 'ui-monospace, monospace'}`; g.fillText(main.slice(0, n), w / 2, ty);
+      g.globalAlpha = ease(S.other, S.other + 2) * .6; g.fillStyle = color('--dim'); g.font = `${zh ? 14 : 17}px ${zh ? 'ui-monospace, monospace' : 'serif'}`; g.fillText(other, w / 2, ty + 36);
+      g.globalAlpha = 1; g.textAlign = 'start'; g.textBaseline = 'alphabetic';
+    }
+    if (t >= S.rx) {   // 接收機還在錄
+      const sec = Math.floor(t - S.rx), p2 = v => String(v).padStart(2, '0');
+      g.globalAlpha = .5 * ease(S.rx, S.rx + 2); g.fillStyle = color('--dim'); g.font = '12px ui-monospace, monospace'; g.textAlign = 'right';
+      g.fillText(`RX  ${p2(Math.floor(sec / 3600))}:${p2(Math.floor(sec / 60) % 60)}:${p2(sec % 60)}`, w - 24, h - 22); g.textAlign = 'start'; g.globalAlpha = 1;
+    }
+  }
+  function frame(now) {
+    t0 ??= now; t = (now - t0) / 1000;
+    if (t > T.old[0]) once('old', () => Sound.sfx('twinkle'));
+    if (t > T.fold[1] - 1) once('quiet', () => { Sound.fourier.stop(3); Sound.music(null); });
+    for (const b of [T.beat[0], T.beat[1]]) if (t > b) once('b' + b, () => Sound.sfx('beat'));
+    if (t > T.mem - .2) once('mem', schedule);
+    if (S) {
+      S.slots.forEach(([a], i) => { if (t > a) once('m' + i, () => Sound.sfx('rx')); });
+      if (t > S.on) once('on', () => { Sound.sfx('quindar'); end = 1; });
+      if (t > S.off) once('off', () => Sound.sfx('quindarEnd'));
+    }
+    paint(); raf = requestAnimationFrame(frame);
+  }
+  function close() { if (cv.hidden) return; stop(); Sound.fourier.stop(); go('title'); }
+  function stop() { gen++; cancelAnimationFrame(raf); cv.hidden = true; removeEventListener('keydown', key, true); }
+  function key(e) { e.preventDefault(); e.stopPropagation(); if (end || e.key === 'Escape') close(); }   // 結局進行中鍵盤不給底下的遊戲（例如 Enter 再按一次執行）
+  cv.onclick = () => { if (end) close(); };
+  return {
+    start(a) {
+      const D1 = level('1-12')?.draw;
+      A = { pts: a.pts, byFreq: a.byFreq, k: a.byFreq, o: a.o, bbox: a.bbox, rect: a.rect };
+      B = D1 ? { o: D1.o, k: D1.k } : null;
+      if (B) { B.pts = curve(B, B.k.length, 1024); const xs = B.pts.map(p => p[0]), ys = B.pts.map(p => p[1]); B.box = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]; }
+      said = {}; end = 0; t0 = undefined; S = null; frames = []; cv.hidden = false; addEventListener('keydown', key, true); document.activeElement?.blur?.();
+      prepare(++gen);
+      cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+    },
+    stop() { if (!cv.hidden) stop(); },
   };
 })();
 // 2-23 劇情題：地球傳上來星璃彈〈小星星〉的簡譜。一個字一個字解出來，LZ 複製的那段從前面拉弧線過來；

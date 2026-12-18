@@ -77,6 +77,8 @@ const Sound = (() => {
     wrong: t => { tone(208, t, { a: .008, hold: .04, r: .12, v: .1 }); tone(185, t + .13, { a: .008, hold: .04, r: .12, v: .1 }); },   // 訊號沒對上
     error: t => burst(t, { f: 700, q: .7, d: .08, v: .15, type: 'lowpass' }),   // 悶悶的雜訊
     quindar: t => tone(2525, t, { a: .005, hold: .24, r: .01, v: .035 }),   // 阿波羅任務的通話音：船長要說話了
+    quindarEnd: t => tone(2475, t, { a: .005, hold: .24, r: .01, v: .035 }),   // 關麥的那一聲（阿波羅：2525 開、2475 關）
+    twinkle: t => [84, 84, 91, 91].forEach((n, i) => bell(NOTE(n), t + i * 1.6, .07, .8)),   // 結局：八歲那張畫浮出來時，〈小星星〉的頭四個音，很慢、很遠
     beat: t => {   // 6-5：每個 N 一下。很低、很短的一下，像接收機鎖住訊號時的滴答，也像心跳
       const o = C.createOscillator(), g = C.createGain(); o.frequency.setValueAtTime(72, t); o.frequency.exponentialRampToValueAtTime(44, t + .12);
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.16, t + .006); g.gain.exponentialRampToValueAtTime(1e-4, t + .22); o.connect(g); g.connect(sBus); o.start(t); o.stop(t + .25);

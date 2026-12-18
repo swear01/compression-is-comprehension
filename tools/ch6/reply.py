@@ -146,7 +146,7 @@ def build():   # 給 make_levels.py：轉成 levels.js 的格式
     out, _ = run_program(DECODER, bits, SYM6, LIMIT, relay=Relay(HEARD + T, SYM6))   # 題目的 data 就是解出來的點
     return {'id': '6-6', 'name': '回信', 'en': 'The Reply', 'prev': '6-5', 'sym': SYM6, 'data': ''.join(SYM6[i] for i in out),
             'stars': [None, None, None], 'challenge': False, 'free': True, 'relay': True, 'taught': T, **({'limit': LIMIT} if LIMIT != 5_000_000 else {}),
-            'draw': {'o': o, 'k': [(k, r / R, a * N / P) for k, r, a in circles],   # 畫面上的圓：半徑用像素、角度用 0..N 的單位
+            'draw': {'o': o, 'k': [(k, r / R, a * N / P) for k, r, a in circles], 'finale': True,   # 畫面上的圓：半徑用像素、角度用 0..N 的單位；finale：畫完接結局
                      'zh': '地球回了 48 bits：同一個節點、新的時間。拿去問節點，它接出一筆畫：十七歲的星璃，同一座發射場，她站在媽媽旁邊揮手，已經比媽媽高了；發射塔空著，最後一筆回到天上那個點',
                      'en': 'Earth replies with 48 bits: the same node, a new time. Asked, the node continues into a continuous-line drawing: Stella at seventeen, the same launch site, waving beside her mother, taller than her now; the tower stands empty and the last stroke returns to the point in the sky'},
             'dec': DECODER, 'blob': blob(),
