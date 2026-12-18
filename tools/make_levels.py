@@ -320,6 +320,7 @@ LV5 = []
 for G in ch5gen.build():
     L = {'id': G['id'], 'name': G['name'], 'en': G['en'], 'image': G['image'], 'tol': G['tol'],
          'stars': star3(S5.get(G['id'], [None, None, None])), 'challenge': G.get('challenge', False)}
+    if ch5gen.info(G['id']): L['info'] = ch5gen.info(G['id'])   # 錄音標籤（format 分頁）
     for k in ('limit', 'elimit'):
         if k in G: L[k] = G[k]
     L['data'] = _engine.pack_target(G['data'])

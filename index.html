@@ -438,7 +438,7 @@ let easyReady = false;
 function easyLevels() {   // 快速體驗的題目借正式題目的資料
   if (!easyReady && typeof EASY !== 'undefined' && typeof LEVELS !== 'undefined') {
     const all = Object.values(LEVELS).flat();
-    for (const L of EASY) { const src = all.find(x => x.id === L.from); if (src) Object.assign(L, { sym:src.sym, cases:src.cases, data:src.data, image:src.image, tol:src.tol, elimit:src.elimit, challenge:src.challenge, ver:src.ver, free:src.free, outro:src.outro, outroEn:src.outroEn, gen:src.gen, found:true }); }   // 第零章的快速版也不算 bits；第三章借圖片的尺寸、格式、容許值
+    for (const L of EASY) { const src = all.find(x => x.id === L.from); if (src) Object.assign(L, { sym:src.sym, cases:src.cases, data:src.data, image:src.image, tol:src.tol, elimit:src.elimit, challenge:src.challenge, ver:src.ver, free:src.free, outro:src.outro, outroEn:src.outroEn, gen:src.gen, info:src.info, found:true }); }   // 第零章的快速版也不算 bits；第三章借圖片的尺寸、格式、容許值
     easyReady = true;
   }
   return easyReady ? EASY.filter(L => L.found) : [];
@@ -1107,6 +1107,7 @@ function renderSym() {   // 題目免費給的符號表：總數和範圍；圖�
     const f = { rgb332:'RGB332', gray:'gray', rgb24:'RGB' }[lv.image.fmt];   // 每種格式怎麼存，寫在說明
     $('symList').textContent = lv.image.sound ? `${fmt(lv.image.w)} samples${lv.image.h > 1 ? ` × ${lv.image.h} channels` : ''}\n8 kHz · 8-bit`
       : `${lv.image.w} × ${lv.image.h}${nFrames() > 1 ? ` · ${nFrames()} frames` : ''}\n${f}`;
+    if (lv.info) $('symList').append(`\n\n${lv.info}`);   // 錄音檔附帶的標籤（第五章）
     if (lv.id === '4-9') {
       const zh = save.opts.lang === 'zh';
       $('symList').append(`\n\nWebGPU ${zh ? '推論卡' : 'inference card'} · 4,096 bits
