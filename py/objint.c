@@ -461,7 +461,34 @@ static mp_obj_t int_to_bytes(size_t n_args, const mp_obj_t *pos_args, mp_map_t *
 }
 static MP_DEFINE_CONST_FUN_OBJ_KW(int_to_bytes_obj, 1, int_to_bytes);
 
+// CIC patch: int.bit_length() (CPython semantics), used by the game's step counting.
+#if MICROPY_LONGINT_IMPL == MICROPY_LONGINT_IMPL_MPZ
+#include "py/mpz.h"
+#endif
+static mp_obj_t int_bit_length(mp_obj_t self_in) {
+    if (mp_obj_is_small_int(self_in)) {
+        mp_int_t v = MP_OBJ_SMALL_INT_VALUE(self_in);
+        mp_uint_t u = v < 0 ? -(mp_uint_t)v : (mp_uint_t)v;
+        mp_int_t n = 0;
+        while (u) { n++; u >>= 1; }
+        return MP_OBJ_NEW_SMALL_INT(n);
+    }
+    #if MICROPY_LONGINT_IMPL == MICROPY_LONGINT_IMPL_MPZ
+    const mp_obj_int_t *o = MP_OBJ_TO_PTR(self_in);
+    const mpz_t *z = &o->mpz;
+    if (z->len == 0) return MP_OBJ_NEW_SMALL_INT(0);
+    mpz_dig_t top = z->dig[z->len - 1];
+    mp_int_t n = (mp_int_t)(z->len - 1) * MPZ_DIG_SIZE;
+    while (top) { n++; top >>= 1; }
+    return MP_OBJ_NEW_SMALL_INT(n);
+    #else
+    mp_raise_NotImplementedError(NULL);
+    #endif
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(int_bit_length_obj, int_bit_length);
+
 static const mp_rom_map_elem_t int_locals_dict_table[] = {
+    { MP_ROM_QSTR(MP_QSTR_bit_length), MP_ROM_PTR(&int_bit_length_obj) },
     { MP_ROM_QSTR(MP_QSTR_from_bytes), MP_ROM_PTR(&int_from_bytes_obj) },
     { MP_ROM_QSTR(MP_QSTR_to_bytes), MP_ROM_PTR(&int_to_bytes_obj) },
 };

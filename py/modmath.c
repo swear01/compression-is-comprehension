@@ -161,6 +161,48 @@ MATH_FUN_2(atan2, atan2_func)
 #else
 MATH_FUN_2(atan2, atan2)
 #endif
+
+// CIC patch: math.hypot, same algorithm as CPython 3.12 (vector_norm) so results match bit for bit.
+static mp_float_t cic_vector_norm(size_t n, double *vec, double max) {
+    double x, h, scale, csum = 1.0, frac1 = 0.0, frac2 = 0.0, phi, plo, shi, slo;
+    int max_e;
+    if (isinf(max)) return max;
+    if (max == 0.0 || n <= 1) return max;
+    frexp(max, &max_e);
+    if (max_e < -1023) {
+        for (size_t i = 0; i < n; i++) vec[i] /= 2.2250738585072014e-308;
+        return 2.2250738585072014e-308 * cic_vector_norm(n, vec, max / 2.2250738585072014e-308);
+    }
+    scale = ldexp(1.0, -max_e);
+    for (size_t i = 0; i < n; i++) {
+        x = vec[i] * scale;
+        phi = x * x; plo = fma(x, x, -phi);
+        shi = csum + phi; slo = phi - (shi - csum);
+        csum = shi; frac1 += plo; frac2 += slo;
+    }
+    h = sqrt(csum - 1.0 + (frac1 + frac2));
+    phi = -h * h; plo = fma(-h, h, -phi);
+    shi = csum + phi; slo = phi - (shi - csum);
+    csum = shi; frac1 += plo; frac2 += slo;
+    x = csum - 1.0 + (frac1 + frac2);
+    h += x / (2.0 * h);
+    return h / scale;
+}
+static mp_obj_t mp_math_hypot(size_t n_args, const mp_obj_t *args) {
+    double vec[16], max = 0.0;
+    bool found_nan = false;
+    if (n_args > 16) mp_raise_ValueError(MP_ERROR_TEXT("too many args"));
+    for (size_t i = 0; i < n_args; i++) {
+        double x = fabs((double)mp_obj_get_float(args[i]));
+        vec[i] = x;
+        found_nan |= isnan(x);
+        if (x > max) max = x;
+    }
+    if (isinf(max)) return mp_obj_new_float(max);
+    if (found_nan) return mp_obj_new_float(NAN);
+    return mp_obj_new_float(cic_vector_norm(n_args, vec, max));
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mp_math_hypot_obj, 0, 16, mp_math_hypot);
 // ceil(x)
 MATH_FUN_1_TO_INT(ceil, ceil)
 // copysign(x, y)
@@ -419,6 +461,7 @@ static const mp_rom_map_elem_t mp_module_math_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_asin), MP_ROM_PTR(&mp_math_asin_obj) },
     { MP_ROM_QSTR(MP_QSTR_atan), MP_ROM_PTR(&mp_math_atan_obj) },
     { MP_ROM_QSTR(MP_QSTR_atan2), MP_ROM_PTR(&mp_math_atan2_obj) },
+    { MP_ROM_QSTR(MP_QSTR_hypot), MP_ROM_PTR(&mp_math_hypot_obj) },
     { MP_ROM_QSTR(MP_QSTR_ceil), MP_ROM_PTR(&mp_math_ceil_obj) },
     { MP_ROM_QSTR(MP_QSTR_copysign), MP_ROM_PTR(&mp_math_copysign_obj) },
     { MP_ROM_QSTR(MP_QSTR_fabs), MP_ROM_PTR(&mp_math_fabs_obj) },
