@@ -1583,6 +1583,7 @@ const drawing = (() => {
     if (v < 1) { m = Math.min(byFreq.length, Math.round(2 * (byFreq.length / 2) ** (v * v))); addUpTo(m); Sound.fourier.set(m); } else Sound.fourier.set(byFreq.length);   // 圓的數目指數成長，開頭慢一點，看得到橢圓長成人形
     paint();
     if (u < 1) raf = requestAnimationFrame(frame);
+    else if (fin && ($('game').hidden || document.querySelector('dialog[open]'))) raf = requestAnimationFrame(frame);   // 設定頁、暫停選單開著：等回到題目再接結局
     else if (fin) finale.start({ pts, byFreq, o, rect: cv.getBoundingClientRect(), bbox });   // 6-6：最後一題，畫完接結局
     else { $('msg').style.visibility = ''; Sound.fourier.end(); Sound.sfx('quindar'); }   // 畫完才說結尾那句
   }
