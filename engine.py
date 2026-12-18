@@ -986,14 +986,18 @@ def psnr_of(se, n):
 # 每一段取聽得到的頻率（兩邊有一邊在底線以上）的差的均方根，再對所有段取平均。多聲道時每個聲道各算，再平均。
 LSD_N, LSD_HOP, LSD_FLOOR = 512, 256, 1e-4
 _HANN = [0.5 - 0.5 * math.cos(2 * math.pi * i / LSD_N) for i in range(LSD_N)]
-def _fft_c(a):   # 浮點數的 FFT（判定用，不是函式庫的 fft）
-    n = len(a)
-    if n == 1: return a
-    e, o = _fft_c(a[0::2]), _fft_c(a[1::2]); out = [0] * n
-    for k in range(n // 2):
-        t = complex(math.cos(-2 * math.pi * k / n), math.sin(-2 * math.pi * k / n)) * o[k]
-        out[k] = e[k] + t; out[k + n // 2] = e[k] - t
-    return out
+_REV = [int(format(i, '09b')[::-1], 2) for i in range(LSD_N)]
+_TW = [complex(math.cos(-2 * math.pi * k / LSD_N), math.sin(-2 * math.pi * k / LSD_N)) for k in range(LSD_N // 2)]
+def _fft_c(a):   # 浮點數的 FFT（判定用，不是函式庫的 fft）：長度 LSD_N，迴圈版，旋轉因子先算好
+    a = [a[r] for r in _REV]; n = LSD_N; m = 2
+    while m <= n:
+        h = m >> 1; st = n // m; tw = _TW[::st]
+        for s0 in range(0, n, m):
+            for k in range(h):
+                t = tw[k] * a[s0 + k + h]; u = a[s0 + k]
+                a[s0 + k] = u + t; a[s0 + k + h] = u - t
+        m <<= 1
+    return a
 def power_frames(x):
     out = []
     starts = list(range(0, max(1, len(x) - LSD_N + 1), LSD_HOP))
@@ -1001,13 +1005,20 @@ def power_frames(x):
     for s0 in starts:
         raw = [x[s0 + i] if s0 + i < len(x) else 128 for i in range(LSD_N)]
         dc = sum(raw) / LSD_N   # 先扣掉這一段的平均（直流）再乘窗，不然整體偏一點會漏到旁邊的頻率
-        seg = [(v - dc) * _HANN[i] for i, v in enumerate(raw)]
-        F = _fft_c([complex(v) for v in seg]); out.append([abs(F[k]) ** 2 for k in range(1, LSD_N // 2 + 1)])   # 不看 0 Hz（直流，聽不到）
+        F = _fft_c([complex((v - dc) * _HANN[i]) for i, v in enumerate(raw)])
+        out.append([F[k].real ** 2 + F[k].imag ** 2 for k in range(1, LSD_N // 2 + 1)])   # 不看 0 Hz（直流，聽不到）
     return out
+_PF = {}   # 目標的頻譜每一題只算一次（同一個 worker 裡重判時不用再算）
+def _target_frames(x):
+    k = (len(x), hash(bytes(x)))
+    if k not in _PF:
+        if len(_PF) > 8: _PF.clear()
+        _PF[k] = power_frames(x)
+    return _PF[k]
 def lsd(target, out, spec):
     w, total = spec['w'], 0.0
     for c in range(spec['h']):
-        A, B = power_frames(target[c * w:(c + 1) * w]), power_frames(out[c * w:(c + 1) * w])
+        A, B = _target_frames(target[c * w:(c + 1) * w]), power_frames(out[c * w:(c + 1) * w])
         fl = max(max(f) for f in A) * LSD_FLOOR + 1e-9
         d = 0.0
         for a, b in zip(A, B):   # 只平均聽得到的頻率（兩邊有一邊在底線以上），不然只有一條線的聲音會被一大片安靜的頻率稀釋
