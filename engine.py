@@ -223,7 +223,7 @@ class _TraceDone(Exception): pass   # 回放：記到要的那一段就停，不
 def _short(v, deep=0):
     """回放畫面上的變數值：整數照寫，字串、list 太長就截斷（list 留頭尾，輸出通常要看尾巴）。"""
     t = type(v)
-    if t is int: return str(v) if v.bit_length() <= 64 else f'{str(v)[:12]}…({v.bit_length()} bits)'
+    if t is int: return str(v) if v.bit_length() <= 64 else f'{"-" if v < 0 else ""}…({v.bit_length()} bits)'   # 很大的整數不轉十進位（Python 有位數上限，也慢）
     if t is str: return repr(v) if len(v) <= 24 else repr(v[:10])[:-1] + '…' + repr(v[-10:])[1:] + f' ({len(v)})'
     if t is list or t is tuple:
         o, c = ('[', ']') if t is list else ('(', ')')
@@ -239,28 +239,44 @@ def _vars(d):
     return {k: _short(v) for k, v in d.items() if k[0] != '_' and type(v) in (int, str, list, tuple, range)}
 
 
+def _flen(x):   # 攤平後有幾個值（字串一個字算一個）
+    t = type(x)
+    if t is int: return 1
+    if t is str: return len(x)
+    if t is list or t is tuple:
+        if all(type(y) is int for y in x): return len(x)
+        return sum(map(_flen, x))
+    return 0
+
+
 def _flat_at(v, i, memo=None):
-    """輸出（data 或 img）攤平後第 i 個；還沒有那麼長就回傳 None。字串裡一個字算一個。
-    memo：同一個 list 看過的長度、是不是全是整數（只多看新接上的那一段），全是整數就直接拿。"""
+    """輸出（data 或 img）攤平後第 i 個；還沒有那麼長就回傳 None。字串裡一個字算一個，list 可以多層。
+    memo：同一個 list 看過的長度、是不是全是整數（只多看新接上的那一段），全是整數就直接拿；cost 記下這次看了多少個。"""
+    if memo is not None: memo['cost'] = 1
     if type(v) is str: return v[i] if i < len(v) else None
-    if not isinstance(v, list): return None
+    if not isinstance(v, (list, tuple)): return None
     if memo is not None:
         n = len(v); was = memo.get('flat')
         if was and was[0] is v and was[1] <= n: flat = was[2] and all(type(x) is int for x in v[was[1]:])
         else: flat = all(type(x) is int for x in v)
         memo['flat'] = (v, n, flat)
         if flat: return v[i] if i < n else None
-    k = 0
+    k = 0; sub = memo.setdefault('sub', {}) if memo is not None else None
     for x in v:
-        if type(x) is int:
-            if k == i: return x
-            k += 1
+        if sub is not None and type(x) is list:   # 一幀、一列：同一個 list、長度沒變、上次全是整數，就不用再數
+            was = sub.get(id(x))
+            if was and was[0] is x and was[1] == len(x) and was[2]: n = len(x); memo['cost'] += 1
+            else:
+                flat = all(type(y) is int for y in x); n = len(x) if flat else _flen(x)
+                sub[id(x)] = (x, len(x), flat); memo['cost'] += n
         else:
-            n = len(x) if isinstance(x, (str, list)) else 0
-            if k + n > i:
-                if type(x) is str: return x[i - k]
-                return _flat_at(x, i - k)
-            k += n
+            n = _flen(x)
+            if memo is not None: memo['cost'] += n
+        if k + n > i:
+            if type(x) is int: return x
+            if type(x) is str: return x[i - k]
+            return _flat_at(x, i - k)
+        k += n
     return None
 
 
@@ -284,10 +300,15 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
 
     def _watch(L):
         s = steps[0]; w = watch
-        if 'at' in w:
-            v = g.get(w['var'])   # 整數的 list、字串：一下就查得到，每一步都看；其他的每 16 步看一次
-            if (s & 15 == 0 or type(v) is str or type(v) is list and (not v or type(v[0]) is int)) and _flat_at(v, w['at'], w) in w['val']:
-                w['found'] = s; raise _TraceDone
+        if 'at' in w:   # 記下那個位置最後一次「變成」錯的值是在哪一步（之後又改對、再改錯，算最後那次）
+            if s < w.get('next', 0): return
+            v = g.get(w['var'])
+            hit = _flat_at(v, w['at'], w) in w['val']
+            c = w.get('cost', 1)   # 整數的 list、字串：一下就查得到，每一步都看；多層的 list 要數，隔久一點再看（平均每步不到多看一個）
+            w['next'] = s + (1 if c <= 1 else max(16, c)); w['exact'] = c <= 1
+            if hit and not w.get('on'): w['found'] = s; w['back'] = True; w['gap'] = s - w.get('prev', 0)   # 上次看到這次之間寫的
+            w['prev'] = s
+            w['on'] = hit
             return
         if s < w['lo']: return
         if s > w['hi']: raise _TraceDone
@@ -295,6 +316,7 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
         ev = [L, s, _vars(f.f_locals)]
         if name != '<module>': ev += [name, _vars(g)]
         w['events'].append(ev)
+        if 'probe' in w: var, at, val = w['probe']; w['hits'].append(_flat_at(g.get(var), at, w) in val)   # 這一步開始前，那個位置是不是已經是錯的值
 
     def _op(a, b, o):
         if isinstance(a, int) and isinstance(b, int):
@@ -375,6 +397,8 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
         if libs: exec(_LIBCODE, g)   # 先放進函式庫；玩家自己 def 的同名函式會蓋掉它
         code = compile(tree, '<program>', 'exec'); check_bytecode(code)
         exec(code, g)
+        if watch is not None and 'at' in watch and not watch.get('on') and _flat_at(g.get(watch['var']), watch['at']) in watch['val']:
+            watch['found'] = steps[0]; watch['back'] = False   # 最後一行才寫出來：沒有下一步可以看到，就是最後那一行
     except (GameError, _TraceDone) as e:
         if isinstance(e, GameError) and e.line is None: e.line = line[0]
         e.step = steps[0]
@@ -658,10 +682,24 @@ def _replay(d, src, packs, cases, sym, spec, limit, card):
         w = {'var': 'img' if spec else 'data', 'at': d['at'], 'val': (d['val'],) if spec else (d['val'], sym[d['val']])}   # data 裡可以放編號或字串
         last = go(w); end = w.get('found', last)
         r.pop('error', None); r.pop('line', None)
+        r['back'] = w.get('back', False)   # back：寫出它的是看到它之前的那一步
+        probe = (w['var'], w['at'], w['val']); gap = w.get('gap', 0)
+    else: probe = None; gap = 0
     if end is None: return json.dumps(r)
-    w = {'lo': end - 8 * REPLAY, 'hi': end, 'events': []}   # 一個敘述常常不只一步：多記一些，留最後 REPLAY 個
-    go(w)
-    r['events'] = w['events'][-REPLAY:]; r['end'] = end
+    start = d.get('start', 0); span = 8 * REPLAY + gap
+    while True:   # 一個敘述常常不只一步：多記一些，留最後 REPLAY 個；很貴的敘述（一行幾萬步）就往前多拿
+        w = {'lo': end - span, 'hi': end, 'events': [], 'hits': []}
+        if probe: w['probe'] = probe
+        go(w)
+        if len(w['events']) >= REPLAY or end - span <= start or span >= 1 << 24: break
+        span *= 16
+    ev, hits = w['events'], w['hits']
+    cut = len(ev)
+    if probe:   # 多層的輸出找的時候是隔幾步看一次：這一段每一步都看過，找出最後一次變成錯的值的前一步，就是寫出它的那一行
+        t = next((j for j in range(len(hits) - 1, 0, -1) if hits[j] and not hits[j - 1]), None)
+        if t is not None: r['mark'] = ev[t - 1][1]; cut = min(len(ev), t + 10)   # 留到它後面幾步就好
+        elif ev and not r['back']: r['mark'] = ev[-1][1]
+    r['events'] = ev[max(0, cut - REPLAY):cut]; r['end'] = end
     return json.dumps(r, ensure_ascii=False)
 
 

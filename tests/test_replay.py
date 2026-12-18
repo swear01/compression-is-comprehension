@@ -64,6 +64,25 @@ class Replay(unittest.TestCase):
         ev = [x for x in e['events'] if len(x) > 3]
         self.assertTrue(ev and ev[-1][3] == 'f' and 'a' in ev[-1][2] and 'data' in ev[-1][4])
 
+    def test_last_line_writes_it(self):   # 最後一行才寫出錯字：停在最後一行，不往前退
+        L = json.dumps({'id': 't', 'sym': ['A', 'B'], 'data': 'A'})
+        e = json.loads(engine.judge(L, '', 'x = 0\ndata = [1]\n', '1', 'zh', '', None, json.dumps({'case': 0, 'at': 0, 'val': 1})))
+        self.assertFalse(e['back']); self.assertEqual(e['events'][-1][0], 2)
+
+    def test_last_write_wins(self):   # 改錯、改對、又改錯：算最後那一次
+        L = json.dumps({'id': 't', 'sym': ['A', 'B'], 'data': 'A'})
+        e = json.loads(engine.judge(L, '', 'data = [1]\ndata[0] = 0\ndata[0] = 1\nx = 0\n', '1', 'zh', '', None, json.dumps({'case': 0, 'at': 0, 'val': 1})))
+        self.assertTrue(e['back'])
+        self.assertEqual([x[0] for x in e['events'] if x[1] < e['end']][-1], 3)
+
+    def test_big_int_and_expensive_statement(self):
+        L = json.dumps({'id': 't', 'sym': ['A', 'B'], 'data': 'A', 'limit': 1000})
+        e = json.loads(engine.judge(L, '', 'x = 1 << 15000\ndata = [1]\n', '1', 'zh', '', None, json.dumps({'case': 0, 'at': 0, 'val': 1})))
+        self.assertIn('15001 bits', e['events'][-1][2]['x'])
+        r = json.loads(engine.judge(L, '', 'data = []\nx = min([0] * 200000)\n', '1'))
+        e = json.loads(engine.judge(L, '', 'data = []\nx = min([0] * 200000)\n', '1', 'zh', '', None, json.dumps({'case': 0, 'step': r['at']})))
+        self.assertEqual(e['events'][-1][0], 2)
+
     def test_short(self):
         self.assertEqual(engine._short(list(range(20))), '[0, 1, 2, …, 16, 17, 18, 19] (20)')
         self.assertEqual(engine._short([[1, 2], []]), '[[…](2), []]')
@@ -73,6 +92,8 @@ class Replay(unittest.TestCase):
             self.assertEqual(engine._flat_at([1, [2, 3], 4], 2, memo), 3)
             self.assertEqual(engine._flat_at([1, 'abc', 2], 2, memo), 'b')
             self.assertEqual(engine._flat_at([1, 2, 3], 5, memo), None)
+            v = [[[1, 2], [3, 4]], [[5, 6], [7, 8]]]   # 多層（影片：幀、列、值）
+            self.assertEqual([engine._flat_at(v, j, memo) for j in range(9)], [1, 2, 3, 4, 5, 6, 7, 8, None])
         memo = {}; v = [1, 2]
         self.assertEqual(engine._flat_at(v, 1, memo), 2)
         v += [[7, 8], 9]   # 接上一個 list 之後不能再當成全是整數
