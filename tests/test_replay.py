@@ -83,6 +83,19 @@ class Replay(unittest.TestCase):
         e = json.loads(engine.judge(L, '', 'data = []\nx = min([0] * 200000)\n', '1', 'zh', '', None, json.dumps({'case': 0, 'step': r['at']})))
         self.assertEqual(e['events'][-1][0], 2)
 
+    def test_step_limit_line_recorded(self):   # 超過上限的那一行要在回放裡
+        L = json.dumps({'id': 't', 'sym': ['A', 'B'], 'data': 'A', 'limit': 7})
+        r = json.loads(engine.judge(L, '', 'data = []\nx = 0\ny = 0\n', '1'))
+        e = json.loads(engine.judge(L, '', 'data = []\nx = 0\ny = 0\n', '1', 'zh', '', None, json.dumps({'case': 0, 'step': r['at']})))
+        self.assertEqual(e['events'][-1][0], r['line'])
+
+    def test_writer_after_return(self):   # data.append(f())：寫的是呼叫的那一行，不是 f 的 return；在函式裡寫的就是函式裡那一行
+        L = json.dumps({'id': 't', 'sym': ['A', 'B'], 'data': 'A'})
+        for dec, want in (('def f():\n    return 1\ndata = []\ndata.append(f())\nx = 0\n', 4),
+                          ('def put(v):\n    data.append(v)\ndata = []\nput(1)\nx = 0\n', 2)):
+            e = json.loads(engine.judge(L, '', dec, '1', 'zh', '', None, json.dumps({'case': 0, 'at': 0, 'val': 1})))
+            self.assertEqual([x[0] for x in e['events'] if x[1] == e['mark']], [want], dec)
+
     def test_short(self):
         self.assertEqual(engine._short(list(range(20))), '[0, 1, 2, …, 16, 17, 18, 19] (20)')
         self.assertEqual(engine._short([[1, 2], []]), '[[…](2), []]')

@@ -2087,6 +2087,7 @@ function renderReplay(scroll) {
   if (ev[3]) html = `<h3>${ev[3]}()</h3>${html}<h3>${t('replayGlobals')}</h3>${replayVars(ev[4], same ? pv[4] : null, src)}`;
   $('replayVars').innerHTML = html;
   if (lv.holes) {
+    if (tab !== 'decoder') { tab = 'decoder'; easyTab(); }   // 在 encoder 分頁按的：換回有洞的範本
     $('easyCode').querySelectorAll('.cur').forEach(el => el.classList.remove('cur'));
     const row = easyRows[easyDec[ev[0]]];
     if (row) { row.classList.add('cur'); if (scroll || !inView(row, $('easy'))) row.scrollIntoView({ block:'center' }); }

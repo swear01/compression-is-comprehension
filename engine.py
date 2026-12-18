@@ -1,6 +1,6 @@
 # 判定引擎：計價（語法樹寫成 bits 的長度）、執行（計步、步數上限）、encoder。
 # 瀏覽器裡由 Pyodide 執行，命令列用一般的 CPython，同一份。
-import ast, math, collections, json, base64, zlib, sys
+import ast, math, collections, json, base64, zlib, sys, re
 
 T = json.loads('{"stmt": {"Expr": 2, "Assign": 2, "AugAssign": 3, "For": 3, "While": 3, "If": 4, "Break": 7, "Continue": 7, "FunctionDef": 5, "Return": 6}, "expr": {"Call": 4, "Name": 2, "Int": 2, "Str": 4, "BinOp": 2, "UnaryOp": 7, "BoolOp": 7, "Compare": 5, "IfExp": 6, "Subscript": 5, "List": 6, "Tuple": 6}, "target": {"Name": 1, "Subscript": 2, "Tuple": 2}, "binop": {"Add": 2, "Sub": 3, "Mult": 2, "Mod": 3, "Pow": 6, "LShift": 6, "RShift": 6, "BitOr": 6, "BitXor": 5, "BitAnd": 5, "FloorDiv": 3}, "cmpop": {"Eq": 3, "NotEq": 4, "Lt": 2, "LtE": 3, "Gt": 3, "GtE": 4, "Is": 4, "IsNot": 4, "In": 4, "NotIn": 4}, "unop": {"USub": 2, "Not": 2, "Invert": 2, "UAdd": 2}, "boolop": {"And": 1, "Or": 1}}')
 STMTS = (ast.Expr, ast.Assign, ast.AugAssign, ast.For, ast.While, ast.If, ast.Break, ast.Continue, ast.FunctionDef, ast.Return)
@@ -295,7 +295,11 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
         if prof is not None:   # 上一行到現在花的步數記給上一行（函式庫的步數記給呼叫它的那一行）
             prof[line[0] or 0] += steps[0] - mark[0]; mark[0] = steps[0]
         steps[0] += 1; line[0] = L
-        if steps[0] > limit: raise StepLimit(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), L)
+        if steps[0] > limit:
+            if watch is not None and 'lo' in watch:   # 回放：超過上限的那一行也要記，畫面停在它
+                try: _watch(L)
+                except _TraceDone: pass
+            raise StepLimit(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), L)
         if watch is not None: _watch(L)
 
     def _watch(L):
@@ -316,6 +320,9 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
         ev = [L, s, _vars(f.f_locals)]
         if name != '<module>': ev += [name, _vars(g)]
         w['events'].append(ev)
+        d, x = 0, f
+        while x is not None and x.f_code.co_name != '<module>': d += 1; x = x.f_back
+        w['depth'].append(d)   # 第幾層函式（找寫出錯值的那一行時，跳過已經 return 的函式）
         if 'probe' in w: var, at, val = w['probe']; w['hits'].append(_flat_at(g.get(var), at, w) in val)   # 這一步開始前，那個位置是不是已經是錯的值
 
     def _op(a, b, o):
@@ -688,7 +695,7 @@ def _replay(d, src, packs, cases, sym, spec, limit, card):
     if end is None: return json.dumps(r)
     start = d.get('start', 0); span = 8 * REPLAY + gap
     while True:   # 一個敘述常常不只一步：多記一些，留最後 REPLAY 個；很貴的敘述（一行幾萬步）就往前多拿
-        w = {'lo': end - span, 'hi': end, 'events': [], 'hits': []}
+        w = {'lo': end - span, 'hi': end, 'events': [], 'hits': [], 'depth': []}
         if probe: w['probe'] = probe
         go(w)
         if len(w['events']) >= REPLAY or end - span <= start or span >= 1 << 24: break
@@ -697,7 +704,18 @@ def _replay(d, src, packs, cases, sym, spec, limit, card):
     cut = len(ev)
     if probe:   # 多層的輸出找的時候是隔幾步看一次：這一段每一步都看過，找出最後一次變成錯的值的前一步，就是寫出它的那一行
         t = next((j for j in range(len(hits) - 1, 0, -1) if hits[j] and not hits[j - 1]), None)
-        if t is not None: r['mark'] = ev[t - 1][1]; cut = min(len(ev), t + 10)   # 留到它後面幾步就好
+        if t is not None:
+            # 寫出它的是 t-1 那一行，或是它 return 回去的呼叫者（data.append(f()) 在 f 的 return 之後才寫）：
+            # 從 t-1 往外一層一層看，挑第一個看得到輸出變數名字的那一行；都沒有就是 t-1
+            dep, lines, name = w['depth'], src.split('\n'), probe[0]
+            cands, j = [t - 1], t - 1
+            while dep[j] > dep[t]:
+                want = dep[j] - 1
+                while j > 0 and dep[j] > want: j -= 1
+                if dep[j] != want: break
+                cands.append(j)
+            pick = next((c for c in cands if re.search(rf'\b{name}\b', lines[ev[c][0] - 1] if 0 < ev[c][0] <= len(lines) else '')), t - 1)
+            r['mark'] = ev[pick][1]; cut = min(len(ev), t + 10)   # 留到它後面幾步就好
         elif ev and not r['back']: r['mark'] = ev[-1][1]
     r['events'] = ev[max(0, cut - REPLAY):cut]; r['end'] = end
     return json.dumps(r, ensure_ascii=False)
