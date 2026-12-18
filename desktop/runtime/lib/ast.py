@@ -263,6 +263,7 @@ INTLIST_FAST = True
 
 def tokenize(src):
     """回傳 [(種類, 值, 行號)]：NAME NUMBER STRING OP NEWLINE INDENT DEDENT ENDMARKER。字串的值是 (prefix, 內容)。"""
+    src = src.replace('\r\n', '\n').replace('\r', '\n')   # 和 CPython 一樣：原始碼的 CRLF、CR 都當成 LF（字串裡也是）
     S = list(src)   # MicroPython 的 str 用索引是 O(n)（UTF-8），先拆成一個字一個元素
     toks = _Toks(); indents = [0]; depth = 0; brackets = []; line = 1; i = 0; n = len(src); bol = True
     while i < n:
@@ -1004,12 +1005,14 @@ def _x(n, W):
     raise ValueError(f'unparse: {k}')
 
 
-def _target(n, W):
+def _target(n, W, top=True):
     if isinstance(n, Tuple):
+        if not top: W.w('(')   # a, (b, c) = …：裡面的 tuple 要留括號，不然會攤平
         for i, e in enumerate(n.elts):
             if i: W.w(', ')
-            _target(e, W)
+            _target(e, W, False)
         if len(n.elts) == 1: W.w(',')
+        if not top: W.w(')')
         return
     _x(n, W)
 
