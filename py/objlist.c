@@ -244,9 +244,13 @@ static mp_obj_t list_extend(mp_obj_t self_in, mp_obj_t arg_in) {
         mp_obj_list_t *arg = MP_OBJ_TO_PTR(arg_in);
 
         if (self->len + arg->len > self->alloc) {
-            // TODO: use alloc policy for "4"
-            self->items = m_renew(mp_obj_t, self->items, self->alloc, self->len + arg->len + 4);
-            self->alloc = self->len + arg->len + 4;
+            // CIC: grow geometrically so repeated `lst += [...]` stays linear
+            size_t new_alloc = self->len + arg->len + 4;
+            if (new_alloc < self->alloc * 2) {
+                new_alloc = self->alloc * 2;
+            }
+            self->items = m_renew(mp_obj_t, self->items, self->alloc, new_alloc);
+            self->alloc = new_alloc;
             mp_seq_clear(self->items, self->len + arg->len, self->alloc, sizeof(*self->items));
         }
 

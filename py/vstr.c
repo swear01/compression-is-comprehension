@@ -111,7 +111,11 @@ static void vstr_ensure_extra(vstr_t *vstr, size_t size) {
             // be there, so the only safe option is to raise an exception.
             mp_raise_msg(&mp_type_RuntimeError, NULL);
         }
-        size_t new_alloc = ROUND_ALLOC((vstr->len + size) + 16);
+        size_t new_alloc = (vstr->len + size) + 16;
+        if (new_alloc < vstr->alloc + vstr->alloc / 2) {
+            new_alloc = vstr->alloc + vstr->alloc / 2; // CIC: geometric growth, so building a long string stays linear
+        }
+        new_alloc = ROUND_ALLOC(new_alloc);
         char *new_buf = m_renew(char, vstr->buf, vstr->alloc, new_alloc);
         vstr->alloc = new_alloc;
         vstr->buf = new_buf;

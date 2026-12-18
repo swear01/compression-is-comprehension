@@ -397,7 +397,7 @@ static mp_obj_t array_append(mp_obj_t self_in, mp_obj_t arg) {
     if (self->free == 0) {
         size_t item_sz = mp_binary_get_size('@', self->typecode, NULL);
         // TODO: alloc policy
-        size_t add_cnt = 8;
+        size_t add_cnt = self->len / 2 > 8 ? self->len / 2 : 8; // CIC: geometric growth
         self->items = m_renew(byte, self->items, item_sz * self->len, item_sz * (self->len + add_cnt));
         self->free = add_cnt;
         mp_seq_clear(self->items, self->len + 1, self->len + self->free, item_sz);
@@ -431,8 +431,10 @@ static mp_obj_t array_extend(mp_obj_t self_in, mp_obj_t arg_in) {
     // make sure we have enough room to extend
     // TODO: alloc policy; at the moment we go conservative
     if (self->free < len) {
-        self->items = m_renew(byte, self->items, (self->len + self->free) * sz, (self->len + len) * sz);
-        self->free = 0;
+        // CIC: grow geometrically so repeated `ba += ...` stays linear
+        size_t extra = len > self->len / 2 ? len : self->len / 2;
+        self->items = m_renew(byte, self->items, (self->len + self->free) * sz, (self->len + extra) * sz);
+        self->free = extra - len;
 
         if (self_in == arg_in) {
             // Get arg_bufinfo again in case self->items has moved
