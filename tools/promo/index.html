@@ -249,8 +249,21 @@ async function flyby(n) {
 }
 function lab(text, u) { g.globalAlpha = clamp(u * 4) * clamp((1 - u) * 6); g.font = `28px ${MONO}`; g.textBaseline = 'alphabetic'; g.fillStyle = DIM; g.fillText(text, 120, 980); g.globalAlpha = 1; }
 // 第五章（聲音）：遊戲還沒合併，先用畫的。兩段雜訊對齊 → 浮出一串中繼站 → 琵琶練習（錯一個音、重來）→ 信天翁號的信標被轉送回來
-async function ch5() { await card(5); await ch5scene(); }
-async function ch5scene() {
+async function quickSnd(id, first, view) {   // 聲音題：作者三星解貼上、跑完，切到頻譜（或波形），按 ▶ output 播出來
+  const so = await sol(id, 3), enc = `pack = [${[...so.blob[0]].join(', ')}]`;
+  await swap(first ? 'squeeze' : 'hard', async () => { GE(`D.open('${id}')`); await G.D.waitReady(); GE(`slot().encoder = ${JSON.stringify(enc)}; D.setCode('decoder', ${JSON.stringify(so.decoder)})`); show('game'); });
+  GE(`document.querySelector('#sndView button[data-v="${view}"]')?.click()`);
+  await G.D.runWait();
+  GE(`$('sndO').click()`);
+}
+async function ch5() {
+  await card(5);
+  await quickSnd('5-2', true, 'spec'); await sleep(2600);   // 三台風扇：頻譜上幾條線
+  Score.stop(.5); await quickSnd('5-5', false, 'wave'); await sleep(6200);   // 琵琶：按錯一個音、停、從頭
+  GE(`if (sndPlay) sndStop()`);
+  await ch5scene(true);
+}
+async function ch5scene(short) {   // short：前面已經放了真的關卡，這裡只留中繼站和信標
   await swap('hard', () => { show('canvas'); clear(); });
   Score.stop(1); Score.whoosh(2.2);
   seed = 55; const N = 1100, A = Array.from({ length: N + 400 }, () => rnd() + rnd() - 1), D = 173;
@@ -260,7 +273,8 @@ async function ch5scene() {
   const notes = []; { let tt = 0, take = 0; for (const [m, d, w] of mel) { if (m === 0) { tt += d * E8; take = 1; continue; } notes.push({ m, at: tt, d: d * E8, w, take }); tt += d * E8; } }
   const P0 = 9.2, played = new Set(), heard = new Set();
   let aligned = false, lastHop = -1;
-  await anim(18.5, t => {
+  await anim(short ? 9.1 : 18.5, t0 => {
+    const t = !short ? t0 : t0 < 4.6 ? t0 + 4.4 : t0 + 9.4;
     clear(); g.textBaseline = 'alphabetic'; g.font = `24px ${MONO}`;
     // 1. 兩段雜訊：各自壓不動；B 往回滑 Δt 對上 A，A − B 就平了
     const a1 = clamp(t / .4) * clamp((4.6 - t) / .4);
@@ -891,7 +905,7 @@ async function loadGame(status) {
   // 片裡的設定固定下來，不看玩家自己的偏好（動畫開、中文、音量照預設）；只改記憶體裡的影子存檔，玩家的設定不動
   GE(`Object.assign(save.opts, { anim: true, lang: 'zh', music: .7, sfx: .7 }); applyLang(); Sound.setVolume()`);   // 遊戲的編輯器拿著焦點時，Esc 也要停得下來
   GE('D.mute(); Sound.unlock()');   // 遊戲的背景音樂從一開始就讓給宣傳片的配樂
-  const used = ['1-1', '1-12', '2-5', '2-13', '2-23', '2-24', '3-7', '3-4', '3-9', '3-14', '3-19', '4-3', '4-8', '4-10', '6-5'];
+  const used = ['1-1', '1-12', '2-5', '2-13', '2-23', '2-24', '3-7', '3-4', '3-9', '3-14', '3-19', '4-3', '4-8', '4-10', '5-2', '5-5', '6-5'];
   for (const [i, id] of used.entries()) { status(`準備關卡資料 ${i + 1} / ${used.length}…`); GE(`D.open('${id}')`); await G.D.waitReady(); }
   GE(`go('title')`);
 }
@@ -989,7 +1003,7 @@ const SEGS = [
   { n: '太陽', f: oberth, d: 6.2 },
   { n: '第四章', f: ch4, d: 15 },
   { n: '4-10', f: () => storyLevel('4-10'), d: 8.5 },
-  { n: '第五章', f: ch5, d: 25 },
+  { n: '第五章', f: ch5, d: 30 },
   { n: '第六章', f: ch6, d: 8.5 },
   { n: '6-5', f: () => storyLevel('6-5'), d: 10.5 },
   { n: '片尾', kind: 'canvas', f: ending, d: 12 },
