@@ -557,10 +557,73 @@ def lib_charge(src, level_id=None):
     return fees
 
 
-def run_program(src, pack, sym, limit=STEP_LIMIT, start=0, image=False, card=None, prof=None, watch=None):
-    """decoder 拿到 pack，結束時留下 data（圖片題是 img，原樣回傳，由 judge 攤平檢查）。"""
+# ---------- 第六章：節點的 relay(前文) ----------
+# 太陽焦線上那個節點的模型：數「前面幾個字之後接什麼」（0 到 RELAY_ORD 個字的前文），越長的前文權重越大，合起來是下一個字的機率。
+# 狀態是它聽過的東西（關卡的 relay 文字）加上這次送給它的前文（邊看邊學）。全部用整數，CPython 和瀏覽器裡的 Pyodide 算出來一樣。
+# relay(data) 回傳每個符號的次數（list，長度 = 符號數，每個至少 1，合計 RELAY_M），給 decoder 做算術解碼。
+RELAY_ORD, RELAY_M = 6, 1 << 16
+_RELAY_BASE = {}   # 同一份聽過的文字只建一次表（worker 一直開著，重跑很快）
+
+def _relay_learn(T, seq, a, b):
+    for i in range(a, b):
+        s = seq[i]
+        for k in range(min(RELAY_ORD, i) + 1):
+            key = tuple(seq[i - k:i]); d = T[k].get(key)
+            if d is None: T[k][key] = d = {}
+            d[s] = d.get(s, 0) + 1
+
+def _relay_dist(tabs, seq, n):
+    f = [1] * n
+    for T, wb in tabs:   # 聽過的、這次學的各一組表；這次學的權重大一點（剛聽到的比較準）
+        for k in range(min(RELAY_ORD, len(seq)) + 1):
+            d = T[k].get(tuple(seq[len(seq) - k:]))
+            if not d: continue
+            tot = sum(d.values()); w = (wb << 2 * k) * tot // (tot + len(d)) * (4 if len(d) == 1 else 1)
+            for s, c in d.items(): f[s] += w * c // tot
+    tot = sum(f); free = RELAY_M - n
+    out = [1 + v * free // tot for v in f]
+    out[out.index(max(out))] += RELAY_M - sum(out)
+    return out
+
+class Relay:
+    """一次執行用一個：記住送進來的前文（data 只會變長），算到哪學到哪；順便記下每個解出來的字花了幾 bits（給畫面上色）。"""
+    def __init__(self, heard, sym):
+        self.sym = sym; self.at = {c: i for i, c in enumerate(sym)}; n = len(sym)
+        key = (heard, tuple(sym))
+        if key not in _RELAY_BASE:
+            T = [dict() for _ in range(RELAY_ORD + 1)]; seq = [self.at[c] for c in heard if c in self.at]
+            _relay_learn(T, seq, 0, len(seq)); _RELAY_BASE.clear(); _RELAY_BASE[key] = T
+        self.base = _RELAY_BASE[key]; self.reset()
+    def reset(self):
+        self.mine = [dict() for _ in range(RELAY_ORD + 1)]; self.seq = []; self.src = None; self.used = 0; self.last = None; self.cost = []
+    def sync(self, data):
+        if not isinstance(data, list): raise GameError(tr('relay 要一個 list（前文）', 'relay expects a list (the text so far)'))
+        if data is not self.src or len(data) < self.used: self.reset(); self.src = data
+        n0 = len(self.seq)
+        for x in data[self.used:]:
+            if isinstance(x, str):
+                for c in x:
+                    if c not in self.at: raise GameError(tr(f'符號表裡沒有 {c!r}', f'{c!r} is not in the symbol table'))
+                    self.seq.append(self.at[c]); self.cost.append(None)
+            elif type(x) is int and 0 <= x < len(self.sym):
+                if self.last and self.last[0] == len(self.seq): self.cost.append(round(math.log2(RELAY_M / self.last[1][x]), 2))
+                else: self.cost.append(None)
+                self.seq.append(x)
+            else: raise GameError(tr(f'data 裡只能放 0–{len(self.sym) - 1} 的整數或字串，有一個是 {x!r}', f'data may hold only integers 0–{len(self.sym) - 1} or strings, found {x!r}'))
+        self.used = len(data); _relay_learn(self.mine, self.seq, n0, len(self.seq))
+    def __call__(self, data):
+        self.sync(data)
+        f = _relay_dist([(self.base, 1 << 10), (self.mine, 1 << 11)], self.seq, len(self.sym)); self.last = (len(self.seq), f)
+        return list(f)
+
+
+def run_program(src, pack, sym, limit=STEP_LIMIT, start=0, image=False, card=None, relay=None, prof=None, watch=None):
+    """decoder 拿到 pack，結束時留下 data（圖片題是 img，原樣回傳，由 judge 攤平檢查）。relay：第六章節點的 Relay（decoder 裡叫 relay）。"""
     pack = list(pack) if isinstance(pack, list) else pack
-    g, steps = _exec(src, {'pack': pack}, limit, start, libs=True, card=card, prof=prof, watch=watch)
+    g, steps = _exec(src, {'pack': pack, **({'relay': relay} if relay else {})}, limit, start, libs=True, card=card, prof=prof, watch=watch)
+    if relay and isinstance(g.get('data'), list) and g['data'] is relay.src:
+        try: relay.sync(g['data'])   # 最後一個字也記上花了幾 bits
+        except GameError: pass
     try:
         if image:
             if 'img' not in g: raise GameError(tr('decoder 結束時要有 img', 'The decoder must leave a variable named img'))
@@ -713,13 +776,14 @@ def measure(program_src, pack_src, multi, nsym, level_id=None):
 REPLAY = 300   # 回放留出事前的幾步（敘述）
 
 
-def _replay(d, src, packs, cases, sym, spec, limit, card):
+def _replay(d, src, packs, cases, sym, spec, limit, card, relay=None):
     """回放：{'case': 第幾筆, 'start': 前面幾筆的步數, 再加 'step': 出事的步數（當掉、超過上限），
     或 'at', 'val': 輸出攤平後第 at 個錯成 val（先重跑一次找出是哪一步寫出來的）}。
     程式一樣、資料一樣，跑出來就一樣：再跑一次，只在出事前的那一段記下每一步的行號和變數。"""
     k = d['case']; r = {}
     def go(w):
-        try: return run_program(src, packs[k], sym, limit, d.get('start', 0), image=bool(spec), card=card, watch=w)[1]
+        if relay: relay.reset()
+        try: return run_program(src, packs[k], sym, limit, d.get('start', 0), image=bool(spec), card=card, relay=relay, watch=w)[1]
         except _TraceDone: return None
         except GameError as e: r.update(error=e.args[0], line=e.line); return e.step
         except RecursionError: r.update(error=tr('程式疊得太深了（運算式太長或遞迴太多層）', 'Too deeply nested (a very long expression or deep recursion)')); return None
@@ -808,14 +872,17 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
         stage = 'program'
         total, perline = price(program_src, w); r['libs'] = lib_charge(program_src, L.get('id')); total += sum(r['libs'].values())
         card = (spec, gpu) if 'infer' in r['libs'] and spec and spec['fmt'] == 'gray' and 'frames' in spec else None
+        relay = Relay(L['relay'], sym) if L.get('relay') and sym else None   # 第六章：題目帶著節點聽過的文字
         packs = [join_pack(shared, b) for b in per] if multi else [shared]
-        if dbg: return _replay(json.loads(dbg), program_src, packs, cases, sym, spec, limit, card)
+        if dbg: return _replay(json.loads(dbg), program_src, packs, cases, sym, spec, limit, card, relay)
         r.update(program=total, pack=packs_size([shared] + (per or [])), per=perline, outputs=[], steps=0)
         prof = r['lines'] = []
         for k, (pack, data) in enumerate(zip(packs, cases)):
             steps = None
             try:
-                out, steps = run_program(program_src, pack, sym, limit, r['steps'], image=bool(spec), card=card, prof=prof)
+                if relay: relay.reset()
+                out, steps = run_program(program_src, pack, sym, limit, r['steps'], image=bool(spec), card=card, relay=relay, prof=prof)
+                if relay and len(relay.cost) == len(out): r.setdefault('cost', []).append(relay.cost)
                 if spec:   # 攤平、檢查、照 tol 判定
                     flat = flatten(out, len(data))
                     show = bytes(min(255, max(0, x)) for x in flat[:len(data)]).ljust(len(data), b'\0')
