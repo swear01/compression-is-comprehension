@@ -1,16 +1,25 @@
 # 桌面版（Steam）用的 Python：原生 MicroPython
 
-網頁版照舊用 Pyodide（從 CDN 即時下載）。桌面版改用原生的 MicroPython（約 1 MB），和遊戲一起打包，不用連網。
+網頁版照舊用 Pyodide（從 CDN 即時下載）。桌面版改用原生的 MicroPython（600 KB），和遊戲一起打包，不用連網。
 engine.py、tools/levelgen.py 和產生器兩邊共用同一份；MicroPython 缺的東西在這裡補齊。
 
-- `micropython/`：官方 MicroPython 1.29.0 + `cic.patch` + `variant/`。`sh desktop/micropython/build.sh` 編出來（會下載 MicroPython 和 miniz 原始碼）。
-  `cic.patch` 改的地方：
+- `micropython/`：`sh desktop/micropython/build.sh` 編出來（下載我們的 MicroPython 分支和 miniz 原始碼，約 20 秒，600 KB）。
+  MicroPython 原始碼放在本 repo 的 **`micropython-cic` 分支**（官方 1.29.0 起頭，每個修正一個 commit，MIT 授權照舊），
+  build.sh 釘住其中一個 commit；改了分支就把 build.sh 的 `MP` 換成新 commit。分支上改的地方：
   - 補上 `int.bit_length`、`math.hypot`（照抄 CPython 的演算法，結果逐位元一樣）。
-  - **字典照插入順序**（和 CPython 3.7+ 一樣；原本照雜湊位置）。產生器 4-4 用 `for c, G in lat.items()` 抽亂數，順序不同就整關不一樣；玩家程式也常走訪字典。`popitem()` 也改成拿最後一個。
-  - **`sort`／`sorted` 是穩定的，key 每個元素只叫一次**（和 CPython 一樣；原本是不穩定的 quicksort，每次比較都叫 key）。同分的項目順序會影響玩家的輸出。
-  - 字典的雜湊表最多 2/3 滿（原本塞滿才擴充，每次找不到的名字（例如 `min`、`max` 先找模組全域）都要掃過整張表）。
-  - `lst += [...]`、`bytearray +=`／`append`、組長字串（json.dumps）改成按比例長大（原本一次只多 4～16 格，長的時候變 O(n²)）。
-  - `variant/`：開 `next(it, 預設)`、可改 builtins；關掉 `_thread`（遊戲用不到，開著每次配置記憶體都要上鎖）；用 -O2 編（官方 -Os）。
+  - **字典照插入順序**，`popitem()` 拿最後一個（和 CPython 3.7+ 一樣）。產生器 4-4 靠它。
+  - **`sort`／`sorted` 穩定，key 每個元素只叫一次**。
+  - **集合（set／frozenset）整個照 CPython 3.12 的 setobject.c 重寫**：同樣的雜湊（`hash()` 也是）、探測、擴充和刪除，
+    走訪順序、`pop()`、`repr` 都和網頁版一樣。網頁版 Pyodide 是 32 位元的 CPython，雜湊用 2³¹−1，所以這裡也照 32 位元算
+    （桌面原生 64 位元 CPython 反而和網頁版不同）。字串的雜湊在 CPython 每次開網頁都隨機，所以字串集合的順序本來就不固定。
+  - **浮點數輸出、解析和 CPython 一樣**：`repr` 用最短且能還原的位數，`round(x, n)`、`%.6f`、`format` 的 e／f／g／%，
+    `float("…")` 改用 C 函式庫的 strtod（正確捨入）。原本約 2% 的浮點數印出來和 CPython 不同，`round(x, 3)` 有 6% 不同。
+  - **整數和浮點數之間精確**：大整數轉浮點數、整數相除 `a / b`、整數和浮點數比大小都正確捨入，太大時丟 OverflowError（和 CPython 一樣）。
+  - **步進切片**：`s[::2]`、`s[::-1]` 等對 str、bytes、tuple、bytearray 都能用（原本丟 NotImplementedError）。
+  - 速度：字典最多 2/3 滿；串列、bytearray、字串緩衝按比例長大；qstr（名字）查表改成雜湊索引（原本線性搜尋，`str(i)` 慢 5 倍）；
+    gc 配置一塊的快速路徑；浮點數加減乘除比較的快速路徑；**長字串的 `s[i]`、`len(s)`、`find` 從 O(n) 變 O(1)**
+    （UTF-8 字串每次索引都要從頭數；現在對最近用到的 8 個長字串記住每 64 個字的位置）。
+  - `cic` variant：開 `next(it, 預設)`、可改 builtins；關掉 `_thread`、ssl、btree、ffi、socket、檔案系統這些用不到的模組（不需要子模組，執行檔小一半）；-O2。
 - `micropython/cicmeter/ciczlib.c`：用 miniz（MIT）做 zlib 壓縮、解壓（`_ciczlib`），速度和壓縮率和 CPython 的 zlib 同級；+24 KB。
 - `micropython/cicmeter/cicrandom.c`：和 CPython 一樣的 Mersenne Twister（random、getrandbits、gauss），`lib/random.py` 有它就用。
 - `micropython/cicmeter/`：engine 計步函式（_t、_op、_cmp、_many……）的 C 版。engine.py 找得到 `_cicmeter` 就用它（網頁版沒有，照舊用 Python 版）。
@@ -31,19 +40,36 @@ engine.py、tools/levelgen.py 和產生器兩邊共用同一份；MicroPython �
     MICROPYPATH=desktop/runtime/lib:. micropython -X heapsize=1024M desktop/tests/levelgen_check.py calls.jsonl
 
 2026-12-18 結果（Linux x64）：177 筆判題的大小、步數、輸出、誤差全部和 CPython 一樣；71 筆產生器指紋全部一樣；
-MicroPython 自己的測試（basics、float、misc）622/623 過（沒過的是 help(int) 多列了 bit_length）。
-速度：177 筆作者解 CPython 3.13 共 51 秒、MicroPython 33 秒（計步改成 C 之前是 267 秒）。
+另外用亂數比對過：集合 400 組操作（和網頁版 Pyodide 逐行一樣）、10 萬個浮點數的 repr／round／format、2 萬組整數浮點數運算、
+2.6 萬種切片、長中文字串的索引和 find，全部和 CPython 一樣。
+MicroPython 自己的測試（basics、float、misc、unicode、micropython）750 個過 745 個，沒過的 5 個都是故意和官方不同：
+help(int) 多了 bit_length、`'%.2f' % 8.8888e32` 照 CPython 印完整數字、步進切片不再丟錯、集合走訪會配置記憶體（鎖住 heap 時，只有微控制器的中斷會用到）。
+速度：177 筆作者解 CPython 3.13 共 51 秒、MicroPython 34 秒（計步改成 C 之前是 267 秒）。
+
+| 小測試（秒） | CPython 3.13 | 我們的 MicroPython |
+|---|---|---|
+| 整數迴圈 | 0.11 | 0.12 |
+| 浮點數迴圈 | 0.03 | 0.07 |
+| 遞迴 fib | 0.02 | 0.03 |
+| 串列 | 0.03 | 0.03 |
+| `str(i)` | 0.014 | 0.024（原本 0.13） |
+| 長字串逐字 `s[i]` | 0.010 | 0.015（原本 36.6） |
+
+### 有沒有更好的小 Python
+
+試過 PocketPy 2.2（C11，約 1 MB）：速度和 CPython 差不多，但**沒有大整數**（`2000! % p` 算出 0），遊戲的計步和玩家程式都會用到，不能用。
+其他找到的（Edge Python、pydantic Monty 等）缺的功能更多。MicroPython 有大整數、能嵌入、授權寬鬆，補齊後最合適；自己重寫一個 Python 是最後手段，目前不需要。
 
 ### 關卡產生器為什麼比較慢
 
-全部產生一次：CPython 2.2 秒，MicroPython 原本 26 秒，現在 4.4 秒（最慢 3-18 的 0.9 秒）。用 callgrind 逐函式量出來的原因和處理：
+全部產生一次：CPython 1.9 秒，MicroPython 原本 26 秒，現在 3.9 秒（最慢 3-18 的 0.74 秒）。用 callgrind 逐函式量出來的原因和處理：
 
 | 原因 | 處理 |
 |---|---|
-| `img += [r, g, b]` 每次串列只多 4 格，3-18 有一半時間在搬 196K 格的大串列 | patch：按比例長大 |
-| 模組的雜湊表塞滿才擴充，`min`、`int`、`round` 這些內建名字每次都要掃整張全域表 | patch：最多 2/3 滿 |
+| `img += [r, g, b]` 每次串列只多 4 格，3-18 有一半時間在搬 196K 格的大串列 | 分支：按比例長大 |
+| 模組的雜湊表塞滿才擴充，`min`、`int`、`round` 這些內建名字每次都要掃整張全域表 | 分支：最多 2/3 滿 |
 | MicroPython 的 zlib 壓縮是暴力搜尋（49 KB 要 1.2 秒，幾乎沒壓小） | 換成 miniz（49 KB 約 3 ms） |
-| json.dumps 組長字串每次只多 16 bytes | patch：按比例長大 |
+| json.dumps 組長字串每次只多 16 bytes | 分支：按比例長大 |
 | 字串是 UTF-8，`s[i:j]` 每次都要從頭數，長字串切片變成 O(n²) | `levelgen.pack_dec` 改成逐 byte 取 bits（結果一樣） |
 | 亂數原本用純 Python 寫 | Mersenne Twister 和 gauss 改成 C |
 | `_thread` 開著，每次配置記憶體都上鎖 | 關掉，浮點數迴圈快約 25% |
@@ -52,18 +78,14 @@ MicroPython 自己的測試（basics、float、misc）622/623 過（沒過的是
 所以不是主因。剩下的差距是直譯器本身（CPython 3.12 之後有專門化的指令），產生器的計算 MicroPython 仍約是 CPython 的 2 倍。
 桌面版之後第一次產生完就存檔（用指紋檢查），之後直接讀。
 
-玩家手寫的長 pack 字串（`pack[i]`）也會碰到 O(n) 的字串索引：幾千字沒感覺，幾十萬字會變慢。
-
 ## 接下來的路線（還沒做）
 
 - **殼**：Tauri（sidecar）和 Neutralino（extension）都可以開 `micropython runtime/main.py` 當子程序，
   畫面把網頁版 judge-worker.js／gen-worker.js 的 postMessage 換成寫 stdin、讀 stdout。殼的部分各放在 `desktop/tauri/`、`desktop/neutralino/`。
 - **平台**：Linux、macOS 用 `micropython/build.sh`（unix port）；Windows 用 MicroPython 的 windows port（MinGW），
-  套同一份 `cic.patch` 和 `cicmeter/`。Steam Deck 跑 Linux 版。三個平台都要跑 `tests/run_cases.py`、`tests/levelgen_check.py`。
+  用同一個 `micropython-cic` 分支和 `cicmeter/`。Steam Deck 跑 Linux 版。三個平台都要跑 `tests/run_cases.py`、`tests/levelgen_check.py`。
 - **存檔**：localStorage 改成應用程式資料夾裡的 JSON 檔（Windows `%APPDATA%`、macOS `~/Library/Application Support`、
   Linux `~/.local/share`），Steam 的 Auto-Cloud 只要在後台設這個路徑。
 - **產生器快取**：第一次算完的關卡資料存在同一個資料夾，用 levels.js 的 `gen.sha` 檢查，版本變了就重算。
-
-還和 CPython 不一樣、沒修的：集合（set）的走訪順序（CPython 的雜湊和探測方式不同），玩家程式走訪整數集合時輸出順序可能不同。
 
 engine.py 為了 MicroPython 改的地方（CPython 上行為不變）：不用 `{**d}`、`bytes.ljust`，`dict(per.items())`，沒有 dis 時跳過 bytecode 檢查，有 `_cicmeter` 時計步用 C 版。
