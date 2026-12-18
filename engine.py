@@ -787,10 +787,12 @@ _lins = _Instrument(lean=True, bname='_BL')
 _LIBLEAN = compile(ast.fix_missing_locations(_lins.visit(ast.parse(_LIBSRC))), '<library>', 'exec'); _LIBB = _lins.blocks; _LIBBLOCKS = len(_LIBB)
 
 
+LIBALIAS = {'fftcore': 'fft'}
 def lib_charge(src, level_id=None):
     tree = parse(src)
     mine = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
     names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)} - mine
+    names = {LIBALIAS.get(n, n) if n not in mine else n for n in names}   # 直接叫 fft 裡面的 fftcore 也算 fft
     used = names.intersection(LIBCOST)   # f = read 也算
     used |= {d for u in used for d in LIBDEPS.get(u, ()) if d not in mine}
     fees = {k: LIBCOST[k] for k in sorted(used)}
@@ -994,8 +996,12 @@ def _fft_c(a):   # 浮點數的 FFT（判定用，不是函式庫的 fft）
     return out
 def power_frames(x):
     out = []
-    for s0 in range(0, max(1, len(x) - LSD_N + 1), LSD_HOP):
-        seg = [(x[s0 + i] - 128 if s0 + i < len(x) else 0) * _HANN[i] for i in range(LSD_N)]
+    starts = list(range(0, max(1, len(x) - LSD_N + 1), LSD_HOP))
+    if len(x) > LSD_N and starts[-1] != len(x) - LSD_N: starts.append(len(x) - LSD_N)   # 最後不滿一跳的那幾個取樣也要比到：多一段貼齊結尾
+    for s0 in starts:
+        raw = [x[s0 + i] if s0 + i < len(x) else 128 for i in range(LSD_N)]
+        dc = sum(raw) / LSD_N   # 先扣掉這一段的平均（直流）再乘窗，不然整體偏一點會漏到旁邊的頻率
+        seg = [(v - dc) * _HANN[i] for i, v in enumerate(raw)]
         F = _fft_c([complex(v) for v in seg]); out.append([abs(F[k]) ** 2 for k in range(1, LSD_N // 2 + 1)])   # 不看 0 Hz（直流，聽不到）
     return out
 def lsd(target, out, spec):
