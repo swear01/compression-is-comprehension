@@ -166,6 +166,117 @@ mp_obj_t mp_obj_int_unary_op(mp_unary_op_t op, mp_obj_t o_in) {
     }
 }
 
+#if MICROPY_PY_BUILTINS_FLOAT
+// CIC: exact int/float comparison and correctly rounded int/int division, like CPython.
+
+static size_t cic_int_bitlen(mp_obj_t o) {
+    if (mp_obj_is_small_int(o)) {
+        mp_int_t v = MP_OBJ_SMALL_INT_VALUE(o);
+        mp_uint_t u = v < 0 ? -(mp_uint_t)v : (mp_uint_t)v;
+        size_t n = 0;
+        while (u) {
+            n++;
+            u >>= 1;
+        }
+        return n;
+    }
+    const mpz_t *z = &((mp_obj_int_t *)MP_OBJ_TO_PTR(o))->mpz;
+    if (z->len == 0) {
+        return 0;
+    }
+    size_t top = z->dig[z->len - 1], n = (z->len - 1) * MPZ_DIG_SIZE;
+    while (top) {
+        n++;
+        top >>= 1;
+    }
+    return n;
+}
+
+// -1, 0, 1 for i <, ==, > f; 2 when f is NaN
+int cic_int_float_cmp(mp_obj_t i, mp_float_t f) {
+    if (isnan(f)) {
+        return 2;
+    }
+    if (isinf(f)) {
+        return f > 0 ? -1 : 1;
+    }
+    if (cic_int_bitlen(i) <= 53) {
+        mp_float_t v = mp_obj_get_float(i); // exact
+        return v < f ? -1 : v > f ? 1 : 0;
+    }
+    mp_float_t fl = MICROPY_FLOAT_C_FUN(floor)(f);
+    mp_obj_t fi = mp_obj_new_int_from_float(fl);
+    if (mp_obj_is_true(mp_binary_op(MP_BINARY_OP_LESS, i, fi))) {
+        return -1;
+    }
+    if (mp_obj_is_true(mp_binary_op(MP_BINARY_OP_MORE, i, fi))) {
+        return 1;
+    }
+    return f > fl ? -1 : 0;
+}
+
+mp_obj_t cic_int_float_compare_op(mp_binary_op_t op, mp_obj_t i, mp_float_t f, bool int_on_left) {
+    int c = cic_int_float_cmp(i, f);
+    if (c == 2) {
+        return mp_const_false;
+    }
+    if (!int_on_left) {
+        c = -c;
+    }
+    switch (op) {
+        case MP_BINARY_OP_LESS:
+            return mp_obj_new_bool(c < 0);
+        case MP_BINARY_OP_MORE:
+            return mp_obj_new_bool(c > 0);
+        case MP_BINARY_OP_EQUAL:
+            return mp_obj_new_bool(c == 0);
+        case MP_BINARY_OP_LESS_EQUAL:
+            return mp_obj_new_bool(c <= 0);
+        default: // MP_BINARY_OP_MORE_EQUAL
+            return mp_obj_new_bool(c >= 0);
+    }
+}
+
+mp_obj_t cic_int_true_divide(mp_obj_t a, mp_obj_t b) {
+    if (mp_obj_is_small_int(b) && MP_OBJ_SMALL_INT_VALUE(b) == 0) {
+        mp_raise_msg(&mp_type_ZeroDivisionError, MP_ERROR_TEXT("divide by zero"));
+    }
+    size_t la = cic_int_bitlen(a), lb = cic_int_bitlen(b);
+    if (la <= 53 && lb <= 53) {
+        return mp_obj_new_float(mp_obj_get_float(a) / mp_obj_get_float(b));
+    }
+    bool neg = mp_obj_is_true(mp_binary_op(MP_BINARY_OP_LESS, a, MP_OBJ_NEW_SMALL_INT(0)))
+        != mp_obj_is_true(mp_binary_op(MP_BINARY_OP_LESS, b, MP_OBJ_NEW_SMALL_INT(0)));
+    mp_obj_t A = mp_unary_op(MP_UNARY_OP_ABS, a), B = mp_unary_op(MP_UNARY_OP_ABS, b);
+    mp_int_t k = (mp_int_t)la - (mp_int_t)lb - 55;
+    if (k >= 0) {
+        B = mp_binary_op(MP_BINARY_OP_LSHIFT, B, MP_OBJ_NEW_SMALL_INT(k));
+    } else {
+        A = mp_binary_op(MP_BINARY_OP_LSHIFT, A, MP_OBJ_NEW_SMALL_INT(-k));
+    }
+    mp_obj_t qr = mp_binary_op(MP_BINARY_OP_DIVMOD, A, B);
+    size_t n;
+    mp_obj_t *items;
+    mp_obj_tuple_get(qr, &n, &items);
+    uint64_t q = (uint64_t)mp_obj_get_int(items[0]); // 54..56 bits
+    bool sticky = mp_obj_is_true(items[1]);
+    int s = 0;
+    while ((q >> s) >= ((uint64_t)1 << 53)) {
+        s++;
+    }
+    uint64_t low = q & (((uint64_t)1 << s) - 1), half = s ? (uint64_t)1 << (s - 1) : 0;
+    q >>= s;
+    if (s && (low > half || (low == half && (sticky || (q & 1))))) {
+        q++;
+    }
+    mp_float_t r = MICROPY_FLOAT_C_FUN(ldexp)((mp_float_t)q, (int)(k + s));
+    if (isinf(r)) {
+        mp_raise_msg(&mp_type_OverflowError, MP_ERROR_TEXT("integer division result too large for a float"));
+    }
+    return mp_obj_new_float(neg ? -r : r);
+}
+#endif
+
 mp_obj_t mp_obj_int_binary_op(mp_binary_op_t op, mp_obj_t lhs_in, mp_obj_t rhs_in) {
     const mpz_t *zlhs;
     const mpz_t *zrhs;
@@ -189,6 +300,9 @@ mp_obj_t mp_obj_int_binary_op(mp_binary_op_t op, mp_obj_t lhs_in, mp_obj_t rhs_i
         zrhs = &((mp_obj_int_t *)MP_OBJ_TO_PTR(rhs_in))->mpz;
     #if MICROPY_PY_BUILTINS_FLOAT
     } else if (mp_obj_is_float(rhs_in)) {
+        if (op >= MP_BINARY_OP_LESS && op <= MP_BINARY_OP_MORE_EQUAL && op != MP_BINARY_OP_NOT_EQUAL) {
+            return cic_int_float_compare_op(op, lhs_in, mp_obj_float_get(rhs_in), true);
+        }
         return mp_obj_float_binary_op(op, mpz_as_float(zlhs), rhs_in);
     #endif
     #if MICROPY_PY_BUILTINS_COMPLEX
@@ -205,9 +319,7 @@ mp_obj_t mp_obj_int_binary_op(mp_binary_op_t op, mp_obj_t lhs_in, mp_obj_t rhs_i
         if (mpz_is_zero(zrhs)) {
             goto zero_division_error;
         }
-        mp_float_t flhs = mpz_as_float(zlhs);
-        mp_float_t frhs = mpz_as_float(zrhs);
-        return mp_obj_new_float(flhs / frhs);
+        return cic_int_true_divide(lhs_in, rhs_in);
     }
     #endif
 

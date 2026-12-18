@@ -42,6 +42,7 @@
 #include "py/smallint.h"
 #include "py/stream.h"
 #include "py/runtime.h"
+#include "py/objint.h"
 #include "py/builtin.h"
 #include "py/cstack.h"
 #include "py/gc.h"
@@ -520,6 +521,9 @@ mp_obj_t MICROPY_WRAP_MP_BINARY_OP(mp_binary_op)(mp_binary_op_t op, mp_obj_t lhs
                 case MP_BINARY_OP_INPLACE_TRUE_DIVIDE:
                     if (rhs_val == 0) {
                         goto zero_division;
+                    }
+                    if (lhs_val > ((mp_int_t)1 << 53) || lhs_val < -((mp_int_t)1 << 53) || rhs_val > ((mp_int_t)1 << 53) || rhs_val < -((mp_int_t)1 << 53)) {
+                        return cic_int_true_divide(lhs, rhs); // CIC: correctly rounded
                     }
                     return mp_obj_new_float((mp_float_t)lhs_val / (mp_float_t)rhs_val);
                 #endif

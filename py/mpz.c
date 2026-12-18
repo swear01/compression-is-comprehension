@@ -28,6 +28,8 @@
 #include <assert.h>
 
 #include "py/mpz.h"
+#include "py/runtime.h"
+#include <math.h>
 
 #if MICROPY_LONGINT_IMPL == MICROPY_LONGINT_IMPL_MPZ
 
@@ -1655,18 +1657,48 @@ bool mpz_as_bytes(const mpz_t *z, bool big_endian, bool as_signed, size_t len, b
 
 #if MICROPY_PY_BUILTINS_FLOAT
 mp_float_t mpz_as_float(const mpz_t *i) {
-    mp_float_t val = 0;
-    mpz_dig_t *d = i->dig + i->len;
-
-    while (d > i->dig) {
-        d--;
-        val = val * DIG_BASE + *d;
+    // CIC: correctly rounded (half to even) like CPython; OverflowError when too large
+    if (i->len == 0) {
+        return 0;
     }
-
+    size_t top = i->dig[i->len - 1], tb = 0;
+    while (top) {
+        tb++;
+        top >>= 1;
+    }
+    size_t bl = (i->len - 1) * DIG_SIZE + tb;
+    mp_float_t val = 0;
+    if (bl <= 53) {
+        for (mpz_dig_t *d = i->dig + i->len; d > i->dig;) {
+            d--;
+            val = val * DIG_BASE + *d;
+        }
+    } else {
+        // the top 54 bits, and whether any bit below them is set
+        uint64_t m = 0;
+        for (size_t k = bl; k-- > bl - 54;) {
+            m = (m << 1) | ((i->dig[k / DIG_SIZE] >> (k % DIG_SIZE)) & 1);
+        }
+        bool sticky = false;
+        size_t low = bl - 54; // number of bits below
+        for (size_t d = 0; d < low / DIG_SIZE && !sticky; d++) {
+            sticky = i->dig[d] != 0;
+        }
+        if (!sticky && low % DIG_SIZE) {
+            sticky = (i->dig[low / DIG_SIZE] & (((mpz_dig_t)1 << (low % DIG_SIZE)) - 1)) != 0;
+        }
+        uint64_t q = m >> 1;
+        if ((m & 1) && (sticky || (q & 1))) {
+            q++;
+        }
+        val = MICROPY_FLOAT_C_FUN(ldexp)((mp_float_t)q, (int)(bl - 53));
+        if (isinf(val)) {
+            mp_raise_msg(&mp_type_OverflowError, MP_ERROR_TEXT("int too large to convert to float"));
+        }
+    }
     if (i->neg != 0) {
         val = -val;
     }
-
     return val;
 }
 #endif

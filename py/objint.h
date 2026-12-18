@@ -62,6 +62,11 @@ void mp_obj_int_to_bytes(mp_obj_t self_in, size_t buf_len, byte *buf, bool big_e
 int mp_obj_int_sign(mp_obj_t self_in);
 mp_obj_t mp_obj_int_unary_op(mp_unary_op_t op, mp_obj_t o_in);
 mp_obj_t mp_obj_int_binary_op(mp_binary_op_t op, mp_obj_t lhs_in, mp_obj_t rhs_in);
+#if MICROPY_PY_BUILTINS_FLOAT
+// CIC: exact int/float comparisons, correctly rounded int/int division (objint_mpz.c)
+mp_obj_t cic_int_float_compare_op(mp_binary_op_t op, mp_obj_t i, mp_float_t f, bool int_on_left);
+mp_obj_t cic_int_true_divide(mp_obj_t a, mp_obj_t b);
+#endif
 mp_obj_t mp_obj_int_binary_op_extra_cases(mp_binary_op_t op, mp_obj_t lhs_in, mp_obj_t rhs_in);
 mp_obj_t mp_obj_int_pow3(mp_obj_t base, mp_obj_t exponent,  mp_obj_t modulus);
 
