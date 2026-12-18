@@ -255,10 +255,15 @@ class _Instrument(ast.NodeTransformer):
     def visit_Compare(self, n):   # a < b → _cmp(a, b, 'Lt')；連著比 a < b < c → _cmp(a, (_c1 := b), 'Lt') and _cmp(_c1, c, 'Lt')，b 只算一次、照樣短路
         self.generic_visit(n)
         if self.fast and len(n.ops) == 1 and type(n.ops[0]).__name__ in ('Eq', 'NotEq', 'Lt', 'LtE', 'Gt', 'GtE'):   # 左邊是整數：直接比（不呼叫函式）
-            a = self._tmp(); o = type(n.ops[0]).__name__
-            test = _gen(ast.Compare(ast.Call(ast.Name('_type', ast.Load()), [ast.NamedExpr(ast.Name(a, ast.Store()), n.left)], []), [ast.Is()], [ast.Name('_int', ast.Load())]))
-            e = ast.IfExp(test, _gen(ast.Compare(ast.Name(a, ast.Load()), [n.ops[0]], [n.comparators[0]])),
-                          ast.Call(ast.Name('_cmp', ast.Load()), [ast.Name(a, ast.Load()), n.comparators[0], ast.Constant(o)], []))
+            a = self._tmp(); o = type(n.ops[0]).__name__; R = n.comparators[0]
+            ty = lambda x, v: ast.Call(ast.Name('_type', ast.Load()), [ast.NamedExpr(ast.Name(x, ast.Store()), v)], [])
+            if isinstance(R, (ast.Name, ast.Constant)):   # 右邊是名字或常數：兩個分支各放一份（最快）
+                test = _gen(ast.Compare(ty(a, n.left), [ast.Is()], [ast.Name('_int', ast.Load())])); rt = rf = R
+            else:   # 右邊是運算式：_type(_a := 左) is _type(_b := 右) is _int，照順序各算一次（抄兩份的話巢狀時程式會指數變大）
+                b = self._tmp(); rt = rf = ast.Name(b, ast.Load())
+                test = _gen(ast.Compare(ty(a, n.left), [ast.Is(), ast.Is()], [ty(b, R), ast.Name('_int', ast.Load())]))
+            e = ast.IfExp(test, _gen(ast.Compare(ast.Name(a, ast.Load()), [n.ops[0]], [rt])),
+                          ast.Call(ast.Name('_cmp', ast.Load()), [ast.Name(a, ast.Load()), rf, ast.Constant(o)], []))
             return ast.copy_location(e, n)
         cmp = lambda a, b, o: ast.Call(ast.Name('_cmp', ast.Load()), [a, b, ast.Constant(type(o).__name__)], [])
         left, parts = n.left, []

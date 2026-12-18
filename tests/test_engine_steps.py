@@ -109,6 +109,12 @@ class Bytecode(unittest.TestCase):
             engine._exec('a = 1\nx = [0] * 100000\nb = 2\n', {}, 10)
         self.assertEqual(e.exception.line, 2)
 
+    def test_nested_compare_compiles_small(self):   # 比較的右邊不能抄兩份：巢狀時程式會指數變大
+        import time
+        src = 'x = 1\ny = ' + '(x < ' * 40 + '2' + ')' * 40 + '\n'
+        t = time.perf_counter(); engine._exec(src, {}, 10 ** 6)
+        self.assertLess(time.perf_counter() - t, 2)
+
     def test_guard_catches_raw_ops(self):   # 沒插樁的程式一定會被抓到
         with self.assertRaises(AssertionError):
             engine.check_bytecode(compile('a = 1\nb = a + 1', '<raw>', 'exec'))
