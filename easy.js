@@ -5006,7 +5006,7 @@ for v in z:
 `,
     packSha:'bb54cac9ec9b4ebf' },
 
-  { id:'e5-2', from:'5-2', name:'隆隆聲', en:'The Rumble', limit:12000000,
+  { id:'e5-2', from:'5-2', qv:3, name:'隆隆聲', en:'The Rumble', limit:12000000,
     holes:[
       { answer:`snd.append(v[j] + ((v[j + 1] - v[j]) * (i & 15) >> 4))
 ` },
@@ -5061,7 +5061,7 @@ for v in z:
 `,
     packSha:'68f8a0f0081fac39' },
 
-  { id:'e5-3', from:'5-3', name:'風扇', en:'The Fans', limit:12000000,
+  { id:'e5-3', from:'5-3', qv:3, name:'風扇', en:'The Fans', limit:12000000,
     holes:[
       { answer:`ph[j] += f[j]
 v += a[j] * sin(ph[j] >> 13) + 16384 >> 15
@@ -5097,7 +5097,7 @@ for f in fans:
 `,
     packSha:'797627c9d894ce47' },
 
-  { id:'e5-4', from:'5-4', name:'追蹤音', en:'The Tracking Tone', limit:12000000,
+  { id:'e5-4', from:'5-4', qv:3, name:'追蹤音', en:'The Tracking Tone', limit:12000000,
     holes:[
       { answer:`ph += f[i >> 9] * 4096 * 8192 // 8000
 ` },
@@ -5152,7 +5152,7 @@ for v in z:
 `,
     packSha:'c9cb9c25dee46214' },
 
-  { id:'e5-5', from:'5-5', name:'新歌', en:'The New Song', limit:40000000,
+  { id:'e5-5', from:'5-5', qv:3, name:'新歌', en:'The New Song', limit:40000000,
     holes:[
       { answer:`play(a + b + b + c + b + b, 1 - h)
 ` },
@@ -5197,7 +5197,7 @@ for part in song:
 `,
     packSha:'afdb1852dbad0aae' },
 
-  { id:'e5-6', from:'5-6', name:'琵琶', en:'The Pipa', limit:40000000,
+  { id:'e5-6', from:'5-6', qv:3, name:'琵琶', en:'The Pipa', limit:40000000,
     holes:[
       { answer:`v += g[k] * sin((k + 1) * (ph >> 13))
 g[k] = g[k] * r[k] >> 16

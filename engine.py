@@ -823,12 +823,12 @@ def _fftc(S, re, im, sg):
                 re[t] = re[s] - xr; im[t] = im[s] - xi; re[s] += xr; im[s] += xi
         m <<= 1
 def _fast_fft(g, pay):
-    slow = {k: g[k] for k in ('fftcore', 'fft', 'ifft')}
+    slow = {k: g[k] for k in ('fftcore', 'fft', 'ifft')}; lib_sin = g['sin']
     def go(name, n):   # 收錢；第一次用 sin 時照遊戲語言版先算表
         c = _fft_cost(name, n)
         if not g['SIN']: g['sin'](0); c -= _FFTCOST['sin']   # 算表的錢照收，多叫的那一次退掉
         pay(None, c); return g['SIN']
-    def ok(n): return n and n & (n - 1) == 0 and n <= 4096
+    def ok(n): return n > 1 and n & (n - 1) == 0 and n <= 4096 and g.get('sin') is lib_sin   # 長度 1 不會叫 sin；玩家自己寫了 sin 也照舊跑遊戲語言版
     def fftcore(re, im, sg):
         n = len(re) if type(re) is list else 0
         if not (ok(n) and _ints(re, n) and _ints(im, n) and type(sg) is int and sg in (1, -1)): return slow['fftcore'](re, im, sg)
