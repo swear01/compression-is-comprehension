@@ -109,7 +109,7 @@ def price(src, w):
             if n.value: ex(n.value)
 
     if tree.body: stmts(tree.body)
-    return sum(per.values()), dict(per)
+    return sum(per.values()), dict(per.items())
 
 
 class _Instrument(ast.NodeTransformer):
@@ -164,7 +164,8 @@ UNCHARGED = {'BINARY_OP', 'COMPARE_OP', 'CONTAINS_OP', 'IS_OP', 'UNARY_NEGATIVE'
 
 
 def check_bytecode(code):
-    import dis
+    try: import dis
+    except ImportError: return   # 桌面版的 MicroPython 沒有 dis：插樁後的樹由 desktop/runtime/lib/ast.py 寫回原始碼，只會有計價過的運算
     for ins in dis.get_instructions(code):
         if ins.opname in UNCHARGED and not (ins.opname == 'LIST_EXTEND' and ins.argval == 1   # [1, 2, 3] 由常數 tuple 展開，大小寫死在程式裡
                                             or ins.opname == 'BINARY_OP' and ins.argrepr == '[]'):   # 3.14 起 x[i] 也編成 BINARY_OP
@@ -283,8 +284,8 @@ def _exec(src, env, limit, start=0, libs=False, card=None):
         if steps[0] > limit: raise StepLimit(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), line[0])
 
     env = {k: _one(v) if v is str else v for k, v in env.items()}
-    g = {'__builtins__': {}, 'range': range, 'len': len, 'abs': _one(abs), 'int': _one(int), 'min': _many(min), 'max': _many(max),
-         **env, '_t': _t, '_tl': _tl, '_op': _op, '_aug': _aug, '_cmp': _cmp, '_un': _un}
+    g = {'__builtins__': {}, 'range': range, 'len': len, 'abs': _one(abs), 'int': _one(int), 'min': _many(min), 'max': _many(max)}
+    g.update(env); g.update({'_t': _t, '_tl': _tl, '_op': _op, '_aug': _aug, '_cmp': _cmp, '_un': _un})   # 不用 {**env}：桌面版的 MicroPython 不支援
     if card:
         spec, gpu = card
         def infer(weights):
@@ -475,7 +476,9 @@ class Relay:
 def run_program(src, pack, sym, limit=STEP_LIMIT, start=0, image=False, card=None, relay=None):
     """decoder 拿到 pack，結束時留下 data（圖片題是 img，原樣回傳，由 judge 攤平檢查）。relay：第六章節點的 Relay（decoder 裡叫 relay）。"""
     pack = list(pack) if isinstance(pack, list) else pack
-    g, steps = _exec(src, {'pack': pack, **({'relay': relay} if relay else {})}, limit, start, libs=True, card=card)
+    env = {'pack': pack}
+    if relay: env['relay'] = relay
+    g, steps = _exec(src, env, limit, start, libs=True, card=card)
     if relay and isinstance(g.get('data'), list) and g['data'] is relay.src:
         try: relay.sync(g['data'])   # 最後一個字也記上花了幾 bits
         except GameError: pass
@@ -675,7 +678,7 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
                 if relay and len(relay.cost) == len(out): r.setdefault('cost', []).append(relay.cost)
                 if spec:   # 攤平、檢查、照 tol 判定
                     flat = flatten(out, len(data))
-                    show = bytes(min(255, max(0, x)) for x in flat[:len(data)]).ljust(len(data), b'\0')
+                    show = bytes(min(255, max(0, x)) for x in flat[:len(data)]); show += bytes(len(data) - len(show))   # 不夠長補 0
                     r['outputs'].append(base64.b64encode(show).decode('ascii'))
                     if len(flat) != len(data):
                         fr = spec.get('frames', 1); fz, fe = (f'，{fr} 幀', f', {fr} frames') if fr > 1 else ('', '')

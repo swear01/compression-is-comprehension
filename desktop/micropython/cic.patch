@@ -1,0 +1,96 @@
+--- a/py/objint.c	2026-08-24 14:01:17.000000000 +0000
++++ b/py/objint.c	2026-12-18 10:21:48.041121912 +0000
+@@ -461,7 +461,34 @@
+ }
+ static MP_DEFINE_CONST_FUN_OBJ_KW(int_to_bytes_obj, 1, int_to_bytes);
+ 
++// CIC patch: int.bit_length() (CPython semantics), used by the game's step counting.
++#if MICROPY_LONGINT_IMPL == MICROPY_LONGINT_IMPL_MPZ
++#include "py/mpz.h"
++#endif
++static mp_obj_t int_bit_length(mp_obj_t self_in) {
++    if (mp_obj_is_small_int(self_in)) {
++        mp_int_t v = MP_OBJ_SMALL_INT_VALUE(self_in);
++        mp_uint_t u = v < 0 ? -(mp_uint_t)v : (mp_uint_t)v;
++        mp_int_t n = 0;
++        while (u) { n++; u >>= 1; }
++        return MP_OBJ_NEW_SMALL_INT(n);
++    }
++    #if MICROPY_LONGINT_IMPL == MICROPY_LONGINT_IMPL_MPZ
++    const mp_obj_int_t *o = MP_OBJ_TO_PTR(self_in);
++    const mpz_t *z = &o->mpz;
++    if (z->len == 0) return MP_OBJ_NEW_SMALL_INT(0);
++    mpz_dig_t top = z->dig[z->len - 1];
++    mp_int_t n = (mp_int_t)(z->len - 1) * MPZ_DIG_SIZE;
++    while (top) { n++; top >>= 1; }
++    return MP_OBJ_NEW_SMALL_INT(n);
++    #else
++    mp_raise_NotImplementedError(NULL);
++    #endif
++}
++static MP_DEFINE_CONST_FUN_OBJ_1(int_bit_length_obj, int_bit_length);
++
+ static const mp_rom_map_elem_t int_locals_dict_table[] = {
++    { MP_ROM_QSTR(MP_QSTR_bit_length), MP_ROM_PTR(&int_bit_length_obj) },
+     { MP_ROM_QSTR(MP_QSTR_from_bytes), MP_ROM_PTR(&int_from_bytes_obj) },
+     { MP_ROM_QSTR(MP_QSTR_to_bytes), MP_ROM_PTR(&int_to_bytes_obj) },
+ };
+--- a/py/modmath.c	2026-08-24 14:01:17.000000000 +0000
++++ b/py/modmath.c	2026-12-18 10:45:05.569291084 +0000
+@@ -161,6 +161,48 @@
+ #else
+ MATH_FUN_2(atan2, atan2)
+ #endif
++
++// CIC patch: math.hypot, same algorithm as CPython 3.12 (vector_norm) so results match bit for bit.
++static mp_float_t cic_vector_norm(size_t n, double *vec, double max) {
++    double x, h, scale, csum = 1.0, frac1 = 0.0, frac2 = 0.0, phi, plo, shi, slo;
++    int max_e;
++    if (isinf(max)) return max;
++    if (max == 0.0 || n <= 1) return max;
++    frexp(max, &max_e);
++    if (max_e < -1023) {
++        for (size_t i = 0; i < n; i++) vec[i] /= 2.2250738585072014e-308;
++        return 2.2250738585072014e-308 * cic_vector_norm(n, vec, max / 2.2250738585072014e-308);
++    }
++    scale = ldexp(1.0, -max_e);
++    for (size_t i = 0; i < n; i++) {
++        x = vec[i] * scale;
++        phi = x * x; plo = fma(x, x, -phi);
++        shi = csum + phi; slo = phi - (shi - csum);
++        csum = shi; frac1 += plo; frac2 += slo;
++    }
++    h = sqrt(csum - 1.0 + (frac1 + frac2));
++    phi = -h * h; plo = fma(-h, h, -phi);
++    shi = csum + phi; slo = phi - (shi - csum);
++    csum = shi; frac1 += plo; frac2 += slo;
++    x = csum - 1.0 + (frac1 + frac2);
++    h += x / (2.0 * h);
++    return h / scale;
++}
++static mp_obj_t mp_math_hypot(size_t n_args, const mp_obj_t *args) {
++    double vec[16], max = 0.0;
++    bool found_nan = false;
++    if (n_args > 16) mp_raise_ValueError(MP_ERROR_TEXT("too many args"));
++    for (size_t i = 0; i < n_args; i++) {
++        double x = fabs((double)mp_obj_get_float(args[i]));
++        vec[i] = x;
++        found_nan |= isnan(x);
++        if (x > max) max = x;
++    }
++    if (isinf(max)) return mp_obj_new_float(max);
++    if (found_nan) return mp_obj_new_float(NAN);
++    return mp_obj_new_float(cic_vector_norm(n_args, vec, max));
++}
++static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mp_math_hypot_obj, 0, 16, mp_math_hypot);
+ // ceil(x)
+ MATH_FUN_1_TO_INT(ceil, ceil)
+ // copysign(x, y)
+@@ -419,6 +461,7 @@
+     { MP_ROM_QSTR(MP_QSTR_asin), MP_ROM_PTR(&mp_math_asin_obj) },
+     { MP_ROM_QSTR(MP_QSTR_atan), MP_ROM_PTR(&mp_math_atan_obj) },
+     { MP_ROM_QSTR(MP_QSTR_atan2), MP_ROM_PTR(&mp_math_atan2_obj) },
++    { MP_ROM_QSTR(MP_QSTR_hypot), MP_ROM_PTR(&mp_math_hypot_obj) },
+     { MP_ROM_QSTR(MP_QSTR_ceil), MP_ROM_PTR(&mp_math_ceil_obj) },
+     { MP_ROM_QSTR(MP_QSTR_copysign), MP_ROM_PTR(&mp_math_copysign_obj) },
+     { MP_ROM_QSTR(MP_QSTR_fabs), MP_ROM_PTR(&mp_math_fabs_obj) },

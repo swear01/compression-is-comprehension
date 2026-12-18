@@ -39,7 +39,7 @@ def sha(px): return hashlib.sha256(bytes(px)).hexdigest()[:16]
 
 def bits_pack(blob):   # '0'/'1' 的文字（可以有換行）→ (base64, bit 數)；高位在前，最後補 0
     b = ''.join(blob.split()); n = len(b)
-    return base64.b64encode(int(b.ljust((n + 7) // 8 * 8, '0') or '0', 2).to_bytes((n + 7) // 8, 'big')).decode('ascii'), n
+    return base64.b64encode(int(b + '0' * (-n % 8) or '0', 2).to_bytes((n + 7) // 8, 'big')).decode('ascii'), n
 def bits_unpack(b64, n):   # 反過來，排成每行 64 個（和 levels.js 原本的 blob 一樣；index.html 的 blobText 同一個做法）
     s = ''.join(f'{x:08b}' for x in base64.b64decode(b64))[:n]
     return '\n'.join(s[i:i + 64] for i in range(0, n, 64))
