@@ -4,7 +4,7 @@
 # ENCYCLOPEDIA：鴻雁號船上的百科（挑戰題「百科」的資料；6-2 送進網路的條目也出自這裡）。
 
 import os
-_B = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arecibo.txt')).read().strip()   # 1974 年阿雷西博天文台送出的 1679 個脈衝（OEIS A248747），1 是有、0 是沒有
+_B = ''.join(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'arecibo.txt')).read().split())   # 1974 年阿雷西博天文台送出的 1679 個脈衝（OEIS A248747），1 是有、0 是沒有
 assert len(_B) == 1679 == 23 * 73
 ARECIBO = '\n'.join(_B[i:i + 23].replace('1', '#').replace('0', ' ') for i in range(0, 1679, 23))   # 23 欄 × 73 列
 

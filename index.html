@@ -1927,13 +1927,14 @@ const talk = (() => {
   function frame(now) {
     t0 ??= now; shown = (now - t0) / 1000;
     if (shown >= (beatEnd ?? end)) { shown = Infinity; black = beatEnd != null; if (black) Sound.music(null); paint(); $('msg').style.visibility = ''; return; }   // 6-5：N 跳完切黑，音樂也停
-    const nb = cells.filter(q => q.beat && q.at <= shown).length;
+    let nb = heard, nr = ticked;   // 字出現的時間是遞增的，往前數就好
+    while (nb < beats.length && beats[nb].at <= shown) nb++;
     if (nb > heard) { heard = nb; Sound.sfx('beat'); }   // 6-5：N 每跳一下
-    const nr = cells.filter(q => !q.beat && q.bits && q.at <= shown).length;
+    while (nr < rx.length && rx[nr].at <= shown) nr++;
     if (nr >= ticked + 2) { ticked = nr; Sound.sfx('rx'); }   // 節點接的字：每兩個字很輕的一下
     paint(); raf = requestAnimationFrame(frame);
   }
-  let heard = 0, ticked = 0;
+  let heard = 0, ticked = 0, beats = [], rx = [];
   return {
     paint,
     start(L, out) {
@@ -1941,6 +1942,7 @@ const talk = (() => {
       const css = getComputedStyle(document.documentElement);   // 顏色每次開始時讀一次，不在每一幀讀
       colors = Object.fromEntries(['dim', 'gold', 'fg'].map(k => [k, css.getPropertyValue('--' + k)]));
       beat = L.draw.beat; layout(String(out), last?.cost?.[0]);
+      beats = cells.filter(q => q.beat); rx = cells.filter(q => !q.beat && q.bits);
       cv.setAttribute('aria-label', L.draw[save.opts.lang]);
       if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { shown = 0; $('msg').style.visibility = 'hidden'; raf = requestAnimationFrame(frame); }
       else { shown = Infinity; paint(); }
