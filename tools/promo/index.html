@@ -230,7 +230,6 @@ async function ch5() {   // 只放 5-5 琵琶（按錯一個音、從頭）。�
   await swap('squeeze', async () => { await sleep(100); while (GE('!!(job || pending)')) await sleep(50); show('game'); });   // 已經在跑的那次，等它跑完（不重跑）
   Score.stop(.3); GE(`$('sndO').click()`); await sleep(5600);
   GE(`if (sndPlay) sndStop()`);
-  await ch5scene(true);
 }
 async function ch5scene(short) {   // short：前面已經放了真的關卡，這裡只留中繼站和信標
   await swap('hard', () => { show('canvas'); clear(); });
@@ -994,12 +993,13 @@ const SEGS = [
   { n: '3-19', f: () => storyLevel('3-19'), d: 9 },
   { n: '第四章', f: ch4, d: 16.6 },
   { n: '4-10', f: () => storyLevel('4-10'), d: 8.5 },
-  { n: '第五章', f: ch5, d: 21 },
+  { n: '第五章', f: ch5, d: 12 },
+  { n: '中繼站', f: () => ch5scene(true), d: 9.1 },
   { n: '第六章', f: ch6, d: 8.5 },
   { n: '6-5', f: () => storyLevel('6-5'), d: 10.5 },
   { n: '片尾', kind: 'canvas', f: ending, d: 12 },
 ];
-try { const m = JSON.parse(localStorage.getItem('promo-durs3') || '{}'); for (const x of SEGS) if (m[x.n]) x.d = m[x.n]; } catch {}
+try { const m = JSON.parse(localStorage.getItem('promo-durs4') || '{}'); for (const x of SEGS) if (m[x.n]) x.d = m[x.n]; } catch {}
 let cur = -1, segT0 = 0, seekTo = null, gen = 0;
 async function enter(i, cold) {   // 進到第 i 段之前：開場三段一鏡到底；其他段自己帶轉場，直接跳進來時先把畫面收起來
   const x = SEGS[i];
@@ -1037,7 +1037,7 @@ async function film(from = 0) {
     stage.classList.remove('play'); if (!recording) $('ui').hidden = false;
   }
 }
-const saveDurs = () => { try { localStorage.setItem('promo-durs3', JSON.stringify(Object.fromEntries(SEGS.map(x => [x.n, +x.d.toFixed(2)])))); } catch {} };
+const saveDurs = () => { try { localStorage.setItem('promo-durs4', JSON.stringify(Object.fromEntries(SEGS.map(x => [x.n, +x.d.toFixed(2)])))); } catch {} };
 // 暫停：片子的時鐘、配樂、遊戲（時鐘、打字、聲音）、CSS 轉場全部停住；空白鍵或進度條左邊的鈕
 function setPause(on) {
   if (on === paused || (on && (cur < 0 || recording))) return;
