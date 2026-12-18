@@ -1390,52 +1390,71 @@ function drawSpec(id, frames, ref, diff) {   // ref：目標的頻譜，用它�
   }
   g.putImageData(im, 0, 0);
 }
-// 切面：畫面上這段時間（wave = [a, b)）裡每一段頻譜的平均（先換回能量再平均），橫軸 0–4,000 Hz、縱軸 dB；放大到一個音就看到那個音的頻譜
-const NOTE = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+// 切面：畫面上這段時間（wave = [a, b)）的平均頻譜，縱軸 dB（目標最大聲是 0）。用比判定長的窗（最長 4,096 個取樣，每格約 2 Hz），
+// 靠得很近的兩條線才分得開。橫軸可以切對數（每高八度一樣寬）或線性（泛音 f、2f、3f… 等距）：再按一次 Hz 切換。
+const NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 function noteOf(f) { if (f < 20) return ''; const m = Math.round(69 + 12 * Math.log2(f / 440)); return NOTE[(m % 12 + 12) % 12] + (Math.floor(m / 12) - 1); }
-function sliceOf(buf, off, n) {   // 一個 Float64Array（257 格，dB）
-  const F = specOf(buf, off, n), [a, b] = waveView(), at = t => Math.max(0, Math.min(F.length - 1, Math.floor((t - SPEC_N / 2) / SPEC_HOP + .5)));
-  const f0 = at(a), f1 = Math.max(f0, at(b - 1)), K = SPEC_N / 2 + 1, out = new Float64Array(K);
-  for (let k = 0; k < K; k++) { let p = 0; for (let f = f0; f <= f1; f++) p += 10 ** (F[f][k] / 10); out[k] = 10 * Math.log10(p / (f1 - f0 + 1)); }
-  return out;
+let sliceLog = true;
+function sliceOf(buf, off, n) {   // {db：Float64Array，bin：一格幾 Hz}；同一份 buffer、同一段時間只算一次
+  const [a, b] = waveView(), i0 = Math.max(0, Math.floor(a)), i1 = Math.min(n, Math.ceil(b)), key = `${off}:${i0}:${i1}`;
+  buf.cut ??= new Map(); if (buf.cut.has(key)) return buf.cut.get(key); if (buf.cut.size > 40) buf.cut.clear();   // 放大、平移時每段時間各算一次
+  let N = 512; while (N < 4096 && 2 * N <= i1 - i0) N *= 2;
+  const K = N / 2 + 1, pw = new Float64Array(K), win = Float64Array.from({ length:N }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / N)), re = new Float64Array(N), im = new Float64Array(N);
+  let cnt = 0;
+  for (let s0 = i0; cnt === 0 || s0 + N <= i1; s0 += N / 2) {
+    let dc = 0; for (let i = 0; i < N; i++) dc += s0 + i < i1 ? buf[off + s0 + i] : 128; dc /= N;
+    for (let i = 0; i < N; i++) { re[i] = ((s0 + i < i1 ? buf[off + s0 + i] : 128) - dc) * win[i]; im[i] = 0; }
+    for (let i = 1, j = 0; i < N; i++) { let bb = N >> 1; for (; j & bb; bb >>= 1) j ^= bb; j ^= bb; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; } }
+    for (let m = 2; m <= N; m <<= 1) for (let k = 0; k < m / 2; k++) { const an = -2 * Math.PI * k / m, wr = Math.cos(an), wi = Math.sin(an);
+      for (let x = k; x < N; x += m) { const t = x + m / 2, xr = re[t] * wr - im[t] * wi, xi = re[t] * wi + im[t] * wr; re[t] = re[x] - xr; im[t] = im[x] - xi; re[x] += xr; im[x] += xi; } }
+    for (let k = 0; k < K; k++) pw[k] += re[k] * re[k] + im[k] * im[k];
+    cnt++; if (s0 + N >= i1) break;
+  }
+  const db = Float64Array.from(pw, p => 10 * Math.log10(p / cnt / (N / 512) ** 2 + 1e-9));   // 換成和 512 窗差不多的大小
+  const r = { db, bin:SND_RATE / N }; buf.cut.set(key, r); return r;
 }
-function slicePeaks(S, top) {   // 比旁邊都大、離最大聲 40 dB 以內的頻率，最大聲的幾個；位置用拋物線內插（比一格 15.6 Hz 準）
-  const pk = [];
-  for (let k = 2; k < S.length - 1; k++) if (S[k] > S[k - 1] && S[k] >= S[k + 1] && S[k] > top - 40) {
-    const d = S[k - 1] - 2 * S[k] + S[k + 1], o = d ? .5 * (S[k - 1] - S[k + 1]) / d : 0; pk.push({ f:(k + o) * SND_RATE / SPEC_N, db:S[k] });
+function slicePeaks(S, top) {   // 比旁邊都大、離最大聲 40 dB 以內的頻率；位置用拋物線內插
+  const A = S.db, pk = [];
+  for (let k = 2; k < A.length - 1; k++) if (A[k] > A[k - 1] && A[k] >= A[k + 1] && A[k] > top - 40) {
+    const d = A[k - 1] - 2 * A[k] + A[k + 1], o = d ? .5 * (A[k - 1] - A[k + 1]) / d : 0; pk.push({ f:(k + o) * S.bin, db:A[k] });
   }
   pk.sort((p, q) => q.db - p.db); const keep = [];
-  for (const p of pk) { if (keep.length >= 8) break; if (keep.every(q => Math.abs(q.f - p.f) > 45)) keep.push(p); }
+  for (const p of pk) { if (keep.length >= 12) break; if (keep.every(q => Math.abs(q.f - p.f) > 6)) keep.push(p); }
   return keep;
 }
-const SL_LO = 40, SL_HI = 4000, slX = f => Math.log(Math.max(f, 1) / SL_LO) / Math.log(SL_HI / SL_LO);   // 橫軸用對數：每高八度一樣寬，低音不會擠在一起
+const SL_LO = 40, SL_HI = 4000, slX = f => sliceLog ? Math.log(Math.max(f, 1) / SL_LO) / Math.log(SL_HI / SL_LO) : f / SL_HI;
+const slF = x => sliceLog ? SL_LO * (SL_HI / SL_LO) ** Math.max(0, x) : Math.max(0, x) * SL_HI;
 function drawSlice(id, S, ref, R, diff) {   // S：這一格的切面（每個聲道一個）；ref：在輸出那格淡淡畫上目標；R：目標（決定 0 dB）
-  const spec = lv.image, C = spec.h, cv = $(id), W = WAVE_W, H = WAVE_H, CH = Math.floor(H / C), K = SPEC_N / 2 + 1, BIN = SND_RATE / SPEC_N, k0 = Math.ceil(SL_LO / BIN);
+  const spec = lv.image, C = spec.h, cv = $(id), W = WAVE_W, H = WAVE_H, CH = Math.floor(H / C);
   if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
   cv.parentNode.style.setProperty('--ar', `${W} / ${H}`);
-  const g = cv.getContext('2d'), fg = css('--fg') || '#e8dcc0', gold = css('--gold') || '#d4a84b', line = css('--line') || '#333', dim = css('--dim') || '#888', fs = Math.round(H / 22);
+  const g = cv.getContext('2d'), fg = css('--fg') || '#e8dcc0', gold = css('--gold') || '#d4a84b', line = css('--line') || '#333', dim = css('--dim') || '#888', fs = Math.round(H / 24);
   g.fillStyle = '#14130f'; g.fillRect(0, 0, W, H); g.font = `${fs}px ui-monospace, monospace`; g.textBaseline = 'bottom';
-  const X = k => W * slX(k * BIN);
+  const ticks = sliceLog ? [[100, '100'], [200, '200'], [500, '500'], [1000, '1k'], [2000, '2k']] : [[500, '500'], [1000, '1k'], [2000, '2k'], [3000, '3k']];
   for (let c = 0; c < C; c++) {
-    const y0 = c * CH, top = Math.max(...R[c]), Y = db => y0 + 8 + (CH - 16) * Math.min(1, Math.max(0, (top - db) / 60));
+    const y0 = c * CH, bin = R[c].bin, K = R[c].db.length, k0 = Math.max(1, Math.ceil((sliceLog ? SL_LO : 0) / bin)), top = Math.max(...R[c].db);
+    const X = k => W * slX(k * bin), TOPM = 3 * (fs + 2) + 6, Y = db => y0 + TOPM + (CH - TOPM - 8) * Math.min(1, Math.max(0, (top - db) / 60));   // 上面留三列給最大聲那幾個峰的標籤
     g.fillStyle = line; if (c) g.fillRect(0, y0, W, 1);
-    for (const hz of [100, 1000]) g.fillRect(Math.round(W * slX(hz)), y0, 1, CH);   // 100 Hz、1,000 Hz 各一條
-    g.fillRect(0, Math.round(Y(top - 40)), W, 1);   // 判定只看這條線以上
-    if (c === C - 1) { g.fillStyle = dim; g.fillText('100', W * slX(100) + 4, y0 + CH - 2); g.fillText('1k', W * slX(1000) + 4, y0 + CH - 2); }
-    if (diff) {
-      if (S) for (let k = k0; k < K; k++) { const fl = top - 40, e = Math.abs(Math.max(S[c][k], fl) - Math.max(R[c][k], fl)); if (e > .5) { const col = HEAT(Math.min(255, e * 8)); g.fillStyle = `rgb(${col})`; const h = Math.min(CH - 16, (CH - 16) * e / 40), x0 = X(k - .5); g.fillRect(Math.floor(x0), y0 + CH - 8 - h, Math.max(1, Math.ceil(X(k + .5) - x0)), h); } }
+    for (const [hz] of ticks) g.fillRect(Math.round(W * slX(hz)), y0, 1, CH);
+    g.fillRect(0, Math.round(Y(top - 40)), W, 1);   // 判定只看這條線以上（最大聲以下 40 dB）
+    if (c === C - 1) { g.fillStyle = dim; for (const [hz, t] of ticks) g.fillText(t, W * slX(hz) + 4, y0 + CH - 2); }
+    if (c === 0) { g.fillStyle = dim; g.fillText('−40 dB', W - g.measureText('−40 dB').width - 4, Y(top - 40) - 2); }
+    if (diff) {   // 每個頻率差幾 dB（和判定一樣，比 −40 dB 還小聲的當成 −40）
+      if (S) for (let k = k0; k < K; k++) { const fl = top - 40, e = Math.abs(Math.max(S[c].db[k], fl) - Math.max(R[c].db[k], fl)); if (e > .5) { const col = HEAT(Math.min(255, e * 8)); g.fillStyle = `rgb(${col})`; const h = Math.min(CH - TOPM - 8, (CH - TOPM - 8) * e / 40), x0 = X(k - .5); g.fillRect(Math.floor(x0), y0 + CH - 8 - h, Math.max(1, Math.ceil(X(k + .5) - x0)), h); } }
       continue;
     }
-    const curve = (A, color, width) => { g.beginPath(); g.lineWidth = width; g.strokeStyle = color; for (let k = k0; k < K; k++) k === k0 ? g.moveTo(X(k), Y(A[k])) : g.lineTo(X(k), Y(A[k])); g.stroke(); };
+    const curve = (A, color, width) => { g.beginPath(); g.lineWidth = width; g.strokeStyle = color; for (let k = k0; k < K; k++) k === k0 ? g.moveTo(X(k), Y(A.db[k])) : g.lineTo(X(k), Y(A.db[k])); g.stroke(); };
     if (ref) { g.globalAlpha = .35; curve(ref[c], fg, 1); g.globalAlpha = 1; }
     if (!S) continue;
     curve(S[c], ref ? gold : fg, 1.5);
-    if (!ref) {   // 目標那格：標出最大聲的幾個頻率，字不疊在一起
+    if (!ref) {   // 目標那格：標出最大聲的幾個頻率（字放在峰的上面，不疊在一起）
       g.fillStyle = fg; const used = [];
       for (const p of slicePeaks(S[c], top)) {
-        if (p.f < SL_LO || used.length >= 6) continue;
-        const x = W * slX(p.f), t = `${Math.round(p.f)} ${noteOf(p.f)}`, w = g.measureText(t).width, lx = Math.min(W - w - 2, Math.max(2, x - w / 2)), ly = Math.max(y0 + fs + 2, Y(p.db) - 4);
-        if (used.some(u => lx < u[0] + u[2] + 6 && u[0] < lx + w + 6 && Math.abs(u[1] - ly) < fs)) continue;
+        if (p.f < (sliceLog ? SL_LO : 20) || used.length >= 8) continue;
+        const x = W * slX(p.f), t = `${Math.round(p.f)} ${noteOf(p.f)}`, w = g.measureText(t).width, lx = Math.min(W - w - 2, Math.max(2, x - w / 2));
+        let ly = null;   // 從峰的正上方往上找一列空的
+        for (let r = 0; r < 10 && ly == null; r++) { const y = Y(p.db) - 8 - r * (fs + 2); if (y < y0 + fs + 4) break; if (!used.some(u => lx < u[0] + u[2] + 6 && u[0] < lx + w + 6 && Math.abs(u[1] - y) < fs + 2)) ly = y; }
+        if (ly == null) continue;
         used.push([lx, ly, w]); g.fillText(t, lx, ly);
       }
     }
@@ -1479,13 +1498,15 @@ function waveMove(e, r) {
   showSample(Math.max(0, Math.min(lv.image.w - 1, Math.floor(a + x * (b - a)))), (e.clientY - r.top) / r.height);
 }
 function showSlice(x, fy) {   // 切面：滑鼠所在的頻率、音名、target → output 幾 dB（以目標最大聲為 0）
-  const spec = lv.image, info = $('imgInfo'), tgt = lv.px?.[caseIx], out = outBytes(caseIx), n = spec.w, K = SPEC_N / 2 + 1; if (!tgt) return;
+  const spec = lv.image, info = $('imgInfo'), tgt = lv.px?.[caseIx], out = outBytes(caseIx), n = spec.w; if (!tgt) return;
   document.querySelectorAll('#imgView .mark').forEach(m => m.hidden = true);
-  const c = Math.min(spec.h - 1, Math.floor(fy * spec.h)), k = Math.max(1, Math.min(K - 1, Math.round(SL_LO * (SL_HI / SL_LO) ** Math.max(0, x) / (SND_RATE / SPEC_N)))), T = sliceOf(tgt, c * n, n), O = out ? sliceOf(out, c * n, n) : null, top = Math.max(...T), f = k * SND_RATE / SPEC_N;
-  const v = A => A ? String(Math.round(A[k] - top)).padStart(4) : '   —';
+  const c = Math.min(spec.h - 1, Math.floor(fy * spec.h)), T = sliceOf(tgt, c * n, n), O = out ? sliceOf(out, c * n, n) : null, top = Math.max(...T.db);
+  const k = Math.max(1, Math.min(T.db.length - 1, Math.round(slF(x) / T.bin))), f = k * T.bin;
+  const v = A => A ? String(Math.round(A.db[k] - top)).padStart(4) : '   —';
   info.innerHTML = `${String(Math.round(f)).padStart(4)} Hz ${noteOf(f).padEnd(3)}  <b>${v(T)}</b> → <b>${v(O)}</b> dB`;
 }
 document.querySelectorAll('#sndView button').forEach(bt => bt.onclick = () => {
+  if (bt.dataset.v === 'slice' && waveMode === 'slice') sliceLog = !sliceLog;   // 已經在 Hz：再按一次切換對數／線性
   waveMode = bt.dataset.v; document.querySelectorAll('#sndView button').forEach(x => x.setAttribute('aria-pressed', x === bt)); if (lv?.image?.sound && Array.isArray(lv.px)) drawWaves();
 });
 for (const id of ['imgT', 'imgO', 'imgD']) {

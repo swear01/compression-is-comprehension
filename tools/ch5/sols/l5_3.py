@@ -1,4 +1,4 @@
-# 5-3 風扇（一星是轉換編碼，見 tc.py；下面的一星、三星是二星、三星）：一星把頻譜上的 17 條線各存頻率（Hz）和強度；二星發現每台是基頻的整數倍，只存兩個基頻和每個泛音的強度；
+# 5-3 風扇（一星是轉換編碼，見 tc.py；下面的一星、三星是二星、三星）：一星把頻譜上的 17 條線各存頻率（Hz）和強度；二星發現每台是基頻的整數倍，只存三個基頻和每個泛音的強度；
 # 三星強度只存最接近的 2 的次方（耳朵聽大小是看倍數）。decoder 都是一條線一個正弦波，相位一直往前加。
 import sys, os; sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'ch3'))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
