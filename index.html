@@ -389,8 +389,12 @@ const CHAPTERS = [
     en:{ num:'Chapter 6', name:'Outward',
       intro:'21 billion km from Earth\n48 bits/day\n1/20,000 sunlight' } },
 ];
-// 快速體驗：從標題畫面進，章節全部開放，每題開的是「核心那幾行自己寫」的版本（easy.js）；星數和正式的分開算
-let quickMode = false, godMode = false;   // 上帝模式：正式題目，章節、題目、說明頁全部開放；解鎖狀態不存，但寫的程式和過關紀錄照常存
+// 三種玩法用同一份章節、同一份題目清單、同一套開放規則，只差在內容：
+//   正式：照進度開章節、題目、說明頁
+//   上帝模式：全部開放，題目是正式的
+//   快速體驗：全部開放（和上帝模式一樣），有快速版（easy.js，核心那幾行自己寫）的題目換成快速版，沒有的（劇情題…）就是正式那一題
+let quickMode = false, godMode = false;   // 上帝模式：解鎖狀態不存，但寫的程式和過關紀錄照常存
+const allOpen = () => quickMode || godMode;
 const QUICK = { id:'quick', name:'快速體驗',
     intro:'補完框裡的程式',
     en:{ name:'Quick Play',
@@ -406,7 +410,8 @@ function easyLevels() {   // 快速體驗的題目借正式題目的資料
 }
 const realLevels = ch => (typeof LEVELS !== 'undefined' && LEVELS[ch.id]) || [];
 const HEARD = Object.values(LEVELS).flat().find(L => L.heard)?.heard ?? '';   // 第六章節點的狀態（存在 6-1）
-const levelsOf = ch => quickMode ? realLevels(ch).map(L => easyLevels().find(E => E.from === L.id)).filter(Boolean) : realLevels(ch);
+const quickOf = L => easyLevels().find(E => E.from === L.id);
+const levelsOf = ch => realLevels(ch).map(L => quickMode && quickOf(L) || L);   // 題目清單只有一份：快速體驗只是把有快速版的題目換掉
 const $ = id => document.getElementById(id);
 const plain = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {};
 const readSave = () => { try { return plain(JSON.parse(localStorage.getItem('cii') || '{}')); } catch { return {}; } };   // 存檔讀不到或壞掉就當全新
@@ -753,7 +758,7 @@ const doneText = ch => { const ls = mainOf(ch); return `<span class="stars">✓<
 // 計分章節同時列 ✓（過了幾題）和 ★；第零章是練習、快速體驗只看通關，只列 ✓
 const progHTML = (ch, sep = '　　') => { const [s, n] = chapterStars(ch); return ch.free || quickMode ? doneText(ch) : `${doneText(ch)}${sep}<span class="stars">★</span> ${s} / ${n}`; };
 function gateOf(ch) {   // 還沒開放時回傳 [要幾個 ✓, 現在有幾個]；✓ 是所有計分題累積過關的題數
-  const g = ch.need; if (!g || quickMode || godMode) return null;   // 章節門檻只用 cleared（累積幾個 ✓）
+  const g = ch.need; if (!g || allOpen()) return null;   // 章節門檻只用 cleared（累積幾個 ✓）
   const have = progress().cleared;
   return have >= g.cleared ? null : [g.cleared, have];
 }
@@ -783,7 +788,7 @@ function renderChapters() {
     b.onclick = () => openChapter(ch);
     grid.append(b);
   }
-  const qs = quickMode ? CHAPTERS.filter(ch => !ch.free).flatMap(ch => levelsOf(ch).filter(L => !L.challenge)) : [];   // 快速體驗沒有星，總數列 ✓
+  const qs = quickMode ? CHAPTERS.filter(ch => !ch.free).flatMap(mainOf) : [];   // 快速體驗沒有星，總數列 ✓（和章節上的 ✓ 同一套算法）
   $('allStars').innerHTML = quickMode ? `<span class="stars">✓</span> ${qs.filter(done).length} / ${qs.length}` : `<span class="stars">★</span> ${got} / ${all}`;
 }
 let chap = null;
@@ -798,7 +803,7 @@ function openChapter(ch) {
   // 題目照順序開：一開始開 OPEN 題，每過一題多開 2 題（挑戰題排在最後）；快速體驗全開
   const order = groups.flatMap(g => g[1]), main = order.filter(L => !L.challenge && (ch.free || !L.free));
   const seq = order.filter(L => ch.free || !L.free);   // 開題的順序不算劇情題，章節中間插一題劇情題（2-23）也不會少開一題
-  const open = quickMode || godMode ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12、2-24）是整章的獎勵：主線全過才開；有 after 的（2-23）主線過 after 題就開；有 prev 的（第六章）前一題過了就開
+  const open = allOpen() ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12、2-24）是整章的獎勵：主線全過才開；有 after 的（2-23）主線過 after 題就開；有 prev 的（第六章）前一題過了就開
   for (const [label, ls] of groups) {
     if (!ls.length) continue;
     if (label) { const h = document.createElement('h3'); h.className = 'label'; h.textContent = label; list.append(h); }
@@ -812,7 +817,7 @@ function openChapter(ch) {
       if (!L.free && !L.holes) b.children[2].innerHTML = starHTML(starCount(L, best));
       else if (best !== null) b.children[2].textContent = '✓';
       b.children[3].textContent = best == null || L.free || L.holes ? '' : fmt(best);
-      if (!quickMode && !godMode && !done(L) && (L.free && !ch.free ? (L.prev ? !done(order.find(P => P.id === L.prev) ?? L) : L.after ? main.filter(done).length < L.after : !reward) : seq.indexOf(L) >= open)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
+      if (!allOpen() && !done(L) && (L.free && !ch.free ? (L.prev ? !done(order.find(P => P.id === L.prev) ?? L) : L.after ? main.filter(done).length < L.after : !reward) : seq.indexOf(L) >= open)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
       else b.onclick = () => openLevel(L);
       b.dataset.id = L.id;
       li.append(b); ol.append(li);
@@ -1087,7 +1092,7 @@ function progress() {
 }
 function cleared(L) { return starCount(L, bestOf(L)) > 0; }
 function lockOf(g, p = progress()) {   // 還沒解鎖時回傳 [訊息, 替換值...]
-  if (quickMode || godMode) return null;   // 快速體驗、上帝模式全部開放，跟章節一樣
+  if (allOpen()) return null;   // 快速體驗、上帝模式全部開放，跟章節一樣
   if (g.open) { const gate = gateOf(CHAPTERS.find(c => c.id === g.open)); if (gate) return ['needClear', ...gate]; }   // 跟著章節的門檻一起開
   if ((g.stars ?? 0) > p.stars) return ['needStars', g.stars, p.stars];
   if ((g.cleared ?? 0) > p.cleared) return ['needClear', g.cleared, p.cleared];
@@ -1292,7 +1297,7 @@ function renderSizes() {
   const lib = Object.entries(src?.libs ?? {});
   const libBits = lib.reduce((a, [, v]) => a + v, 0);
   $('sprog').textContent = fmt(prog == null ? null : prog - libBits); $('spack').textContent = fmt(pack);
-  const libRow = !!lib.length || quickMode || godMode || GUIDE.some(g => g.id.startsWith('lib-') && !lockOf(g));   // 用得到函式庫以後一直留著這一行，不會用了才冒出來
+  const libRow = !!lib.length || allOpen() || GUIDE.some(g => g.id.startsWith('lib-') && !lockOf(g));   // 用得到函式庫以後一直留著這一行，不會用了才冒出來
   document.querySelectorAll('.lib').forEach(el => el.hidden = !libRow);
   $('slib').textContent = lib.length ? fmt(libBits) : '—'; $('slib').title = lib.map(([k, v]) => `${k} ${v}`).join('\n');
   $('total').innerHTML = total == null ? '—' : `${fmt(total)} <small>bits</small>`;
