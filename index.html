@@ -1889,7 +1889,7 @@ vec3 l=vec3(11,11,10)*(.5+.5*(1.-.65*r)*lift)+n;o=vec4((l+248.*(1.-exp(-v*1.107*
 // 6-5 從 draw.beat 起，N 照固定節拍跳，跳完切黑。
 const talk = (() => {
   const cv = $('draw'), g = cv.getContext('2d'), RATE = 45, SENT = 6, BEAT = .6, BEATS = 18, COLS = 64;
-  let cells, rows, shown, t0, raf, beat, end, black, beatEnd;
+  let cells, rows, shown, t0, raf, beat, end, black, beatEnd, colors;
   function layout(text, cost) {   // 每個字的行、欄、顏色、出現的時間
     cells = []; rows = 0; let col = 0, at = .4, run = false, beats = 0; beatEnd = null;
     [...text].forEach((c, i) => {
@@ -1909,17 +1909,16 @@ const talk = (() => {
     if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
     g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
     if (black) return;
-    const css = getComputedStyle(document.documentElement), color = v => css.getPropertyValue(v);
     const fs = Math.max(9, Math.min(15, (w - 32) / (COLS * .62))), lh = fs * 1.45, fit = Math.max(1, Math.floor((h - 56) / lh));
     const vis = cells.filter(q => q.at <= shown), last = vis.length ? vis[vis.length - 1].r : 0, top = Math.max(0, last - fit + 1);
     g.font = `${fs}px ui-monospace, monospace`; g.textBaseline = 'top';
     for (const q of vis) {
       if (q.r < top) continue;
-      g.fillStyle = color('--' + q.kind); g.fillText(q.c, 16 + q.x * fs * .62, 16 + (q.r - top) * lh);
+      g.fillStyle = colors[q.kind]; g.fillText(q.c, 16 + q.x * fs * .62, 16 + (q.r - top) * lh);
     }
     const bits = vis.reduce((a, q) => a + q.bits, 0), got = vis.filter(q => q.kind !== 'dim').length;
     if (cells.some(q => q.kind !== 'dim' && q.bits)) {   // 左下角：節點接的字一共花了幾 bits
-      g.font = '13px ui-monospace, monospace'; g.fillStyle = color('--dim'); g.textBaseline = 'alphabetic';
+      g.font = '13px ui-monospace, monospace'; g.fillStyle = colors.dim; g.textBaseline = 'alphabetic';
       g.fillText(`${got} ${save.opts.lang === 'en' ? 'chars' : '字'}  ${Math.round(bits)} bits`, 16, h - 14);
     }
   }
@@ -1932,6 +1931,8 @@ const talk = (() => {
     paint,
     start(L, out) {
       cancelAnimationFrame(raf); t0 = undefined; black = false;
+      const css = getComputedStyle(document.documentElement);   // 顏色每次開始時讀一次，不在每一幀讀
+      colors = Object.fromEntries(['dim', 'gold', 'fg'].map(k => [k, css.getPropertyValue('--' + k)]));
       beat = L.draw.beat; layout(String(out), last?.cost?.[0]);
       cv.setAttribute('aria-label', L.draw[save.opts.lang]);
       if (save.opts.anim && !matchMedia('(prefers-reduced-motion: reduce)').matches) { shown = 0; $('msg').style.visibility = 'hidden'; raf = requestAnimationFrame(frame); }
