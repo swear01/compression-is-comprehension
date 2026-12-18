@@ -73,6 +73,51 @@ def lv_5_4():
     return dict(id='5-4', name='新歌', en='The New Song', image=snd(n), tol='lsd:3', data=[clip(128 + a + b) for a, b in zip(mel, bass)], limit=20_000_000)
 
 
-LEVELS = [lv_5_1, lv_5_2, lv_5_3, lv_5_4]
+# ---------------- 5-5 吉他（撥弦：泛音一起變小） ----------------
+# 子睿學吉他，彈的是星璃在 2-23 練過的那首（小星星，公共領域）。彈到第五個音按錯，停一下，從頭再彈一次，這次彈完第一段。
+# 一個音 3,200 個取樣（0.4 秒），句尾的音兩倍長；每個音是基頻加五個泛音，越高的泛音越小、也消失得越快（撥弦的樣子），下一個音一撥就停掉上一個。
+PLUCK_AMP = (40, 22, 14, 9, 6, 4)
+def pluck_tau(k): return .6 / (k + 1) ** .7   # 第 k 個泛音（0 是基頻）幾秒小到 1/e
+TWINKLE = [60, 60, 67, 67, 69, 69, 67, 65, 65, 64, 64, 62, 62, 60]
+GUITAR = [(60, 1), (60, 1), (67, 1), (67, 1), (71, 1), (None, 1)] + [(m, 2 if i in (6, 13) else 1) for i, m in enumerate(TWINKLE)]   # 按錯（71），停一下，從頭
+def lv_5_5():
+    n = sum(d for _, d in GUITAR) * 3200; out = [128] * n; t0 = 0
+    for m, d in GUITAR:
+        L = d * 3200
+        if m is not None:
+            f = 440 * 2 ** ((m - 69) / 12)
+            for i in range(L):
+                t = i / RATE
+                out[t0 + i] = clip(128 + sum(a * math.exp(-t / pluck_tau(k)) * math.sin(2 * math.pi * f * (k + 1) * t) for k, a in enumerate(PLUCK_AMP)))
+        t0 += L
+    return dict(id='5-5', name='吉他', en='The Guitar', image=snd(n), tol='lsd:2', data=out, limit=40_000_000)
+
+
+# ---------------- 5-6 兩段雜訊（各自壓不動，合起來壓掉一半） ----------------
+# 隔壁兩個頻道的嘶嘶聲。每個取樣是兩個 0–31 的亂數加起來（97–159，中間多、兩邊少），頻譜一片平。
+# 第二個頻道是第一個晚了 DELAY 個取樣的樣子，前面接一段自己的檔頭（也是同樣的雜訊）：同一段資料被轉送了一次。
+HISS_N, DELAY = 12000, 1733
+def hiss(r, n): return [97 + r.randrange(32) + r.randrange(32) for _ in range(n)]
+def lv_5_6():
+    r = random.Random(56); a = hiss(r, HISS_N); b = hiss(r, DELAY) + a[:HISS_N - DELAY]
+    return dict(id='5-6', name='兩段雜訊', en='Two Hisses', image=snd(HISS_N, 2), tol=0, data=a + b, limit=20_000_000)
+
+
+# ---------------- 5-7 好幾座站（封包轉送） ----------------
+# 四個頻道，每個頻道一個接一個的封包，一個封包 500 個取樣：8 個取樣的檔頭（站號、序號、兩個不知道是什麼的值）加 492 個取樣的資料塊。
+# 資料塊是同一批，被不同的站在不同的時間轉送：同一塊會在好幾個頻道、好幾個時間出現，每次檔頭不一樣。每個頻道 12 個封包。
+PKT, HDR, NPK = 500, 8, 12
+def lv_5_7():
+    r = random.Random(57); blocks = [hiss(r, PKT - HDR) for _ in range(15)]; out = []
+    for c in range(4):
+        st = 140 + 3 * c   # 站號
+        for k in range(NPK):
+            b = r.randrange(len(blocks)) if r.random() < .5 or c == 0 else (c * 5 + k * 2) % len(blocks)
+            hdr = [97, st, 100 + k + 4 * c, 97 + r.randrange(63), 97 + r.randrange(63), 159, 128, 128]
+            out += hdr + blocks[b]
+    return dict(id='5-7', name='好幾座站', en='Many Stations', image=snd(PKT * NPK, 4), tol=0, data=out, limit=20_000_000)
+
+
+LEVELS = [lv_5_1, lv_5_2, lv_5_3, lv_5_4, lv_5_5, lv_5_6, lv_5_7]
 def build(ids=None):
     return [f() for f in LEVELS if ids is None or f.__name__[3:].replace('_', '-') in ids]
