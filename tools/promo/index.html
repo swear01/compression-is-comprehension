@@ -793,7 +793,7 @@ async function launch() {
       // 程式輸出的樣子：延遲一天比一天長
       g.globalAlpha = ca; g.font = `40px ${MONO}`; const lx = 640, ly = 900;
       g.fillStyle = GOLD; g.fillText('LATENCY', lx, ly); g.fillStyle = DIM; g.fillText('yesterday', lx + 240, ly); g.fillText('today', lx + 240, ly + 54);
-      g.fillStyle = FG; g.textAlign = 'right'; g.fillText('42 min', lx + 700, ly); g.fillText('43 min', lx + 700, ly + 54); g.textAlign = 'left'; g.globalAlpha = 1;
+      g.fillStyle = FG; g.textAlign = 'right'; g.fillText('1.3 s', lx + 700, ly); g.fillText('2.6 s', lx + 700, ly + 54);   // 剛離開地球：月球那麼遠是 1.3 秒，一天後兩倍 g.textAlign = 'left'; g.globalAlpha = 1;
     }
     // 倒數和字幕
     const ci = Math.floor((t - .2) / .55);
