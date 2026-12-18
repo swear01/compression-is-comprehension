@@ -434,7 +434,9 @@ async function loadGame(status) {
     await sleep(100);
   }
   GE('(' + driver.toString() + ')()');
-  G.addEventListener('keydown', onKey);   // 遊戲的編輯器拿著焦點時，Esc 也要停得下來
+  G.addEventListener('keydown', onKey);
+  // 片裡的設定固定下來，不看玩家自己的偏好（動畫開、中文、音量照預設）；只改記憶體裡的影子存檔，玩家的設定不動
+  GE(`Object.assign(save.opts, { anim: true, lang: 'zh', music: .7, sfx: .7 }); applyLang(); Sound.setVolume()`);   // 遊戲的編輯器拿著焦點時，Esc 也要停得下來
   GE('Sound.unlock()');
   const used = ['1-1', '3-7', '3-4', '3-9', '3-14', '4-3', '4-8', '1-12', '2-24', '4-10', '2-23', '3-19'];
   for (const [i, id] of used.entries()) { status(`準備關卡資料 ${i + 1} / ${used.length}…`); GE(`D.open('${id}')`); await G.D.waitReady(); }
