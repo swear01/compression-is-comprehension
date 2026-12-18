@@ -167,12 +167,36 @@ textarea[readonly] { color:var(--dim); }
 #frameNav[hidden] { display:none; }
 #frameNav button { color:var(--gold); letter-spacing:0; padding:0 calc(6 * var(--u)); }
 #frameLabel { color:var(--dim); font-variant-numeric:tabular-nums; white-space:pre; }
+/* 回放：出錯前的那幾步。左欄一個分頁：上一步、下一步、拉桿，底下是這一步的變數（變了的亮金色） */
+#replayView { flex:1; min-height:0; display:flex; flex-direction:column; }
+#replayView[hidden] { display:none; }
+#replayNav { display:flex; align-items:center; gap:calc(8 * var(--u)); padding:calc(6 * var(--u)) calc(10 * var(--u)); border-bottom:1px solid var(--line); }
+#replayNav button { color:var(--gold); letter-spacing:0; padding:0 calc(6 * var(--u)); }
+#replaySlider { flex:1; min-width:0; margin:0; accent-color:var(--gold); cursor:pointer; }
+#replayInfo { flex:none; box-sizing:content-box; height:3em; line-height:1.5; padding:calc(6 * var(--u)) calc(10 * var(--u)); color:var(--dim); font-variant-numeric:tabular-nums; overflow:hidden; border-bottom:1px solid var(--line); }   /* 固定兩行高：換步時下面的變數不會跳 */
+#replayInfo b { color:var(--fg); font-weight:normal; } #replayInfo .bad { color:var(--bad); }
+#replayVars { color:var(--dim); word-break:break-all; }
+#replayVars b { color:var(--gold); font-weight:normal; } #replayVars i { font-style:normal; color:var(--fg); }
+#replayVars h3 { margin:calc(10 * var(--u)) 0 calc(4 * var(--u)); font-size:calc(11 * var(--u)); font-weight:normal; letter-spacing:.12em; color:var(--dim); }
+#replayVars h3:first-child { margin-top:0; }
+#replayBtn { min-width:calc(86 * var(--u)); }
+.editor > .gutter, .editor > textarea { position:relative; }   /* 蓋在回放的底色上面 */
+#curBand { position:absolute; left:0; right:0; background:#2a2720; pointer-events:none; }   /* 回放中正在跑的那一行：文字底下一條底色 */
+.gutter .cur { color:var(--gold); }
+#easyCode .cur { color:var(--gold); box-shadow:inset 3px 0 var(--gold); }   /* 回放中正在跑的那一行（框就是框裡的某一行） */
 /* 第二格：輸出和差異共用一格，點標籤切換 */
 .imgPick { display:flex; gap:calc(12 * var(--u)); }
 .imgPick button { font:inherit; letter-spacing:inherit; color:var(--dim); opacity:.5; padding:0; }   /* 沒選到的暗一點，但看得出可以點 */
 .imgPick button:not([aria-pressed=true]):hover { opacity:.8; }
 .imgPick button[aria-pressed=true] { opacity:1; }
 .sq canvas[hidden] { display:none; }
+/* 聲音題（第五章）：波形。滾輪放大、拖曳平移、點兩下回到全部；兩格共用同一段時間 */
+#game.sound .sq canvas { image-rendering:auto; cursor:ew-resize; }
+#game.sound .sq .mark { top:0 !important; height:100% !important; width:1px !important; min-width:1px; border:none; background:var(--gold); outline:none; }
+#game.sound .sq .head { position:absolute; top:0; bottom:0; width:1px; background:var(--fg); pointer-events:none; }
+#frameNav .play { min-width:calc(64 * var(--u)); text-align:left; }
+#sndView { margin-left:auto; }
+#sndView button { color:var(--dim); }
 #toc { overflow:auto; border-right:1px solid var(--line); padding:calc(8 * var(--u)) 0; display:flex; flex-direction:column; }
 #toc button { text-align:left; letter-spacing:0; color:var(--dim); padding:calc(7 * var(--u)) calc(14 * var(--u)); }
 #toc button[aria-current=true] { color:var(--fg); }
@@ -301,16 +325,22 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
     <div class="tabs" role="tablist">
       <button role="tab" data-ltab="data">data</button>
       <button role="tab" data-ltab="symbols">symbols</button>
+      <button role="tab" data-ltab="replay" hidden>replay</button>
     </div>
     <div id="caseNav" hidden></div>
     <pre id="target" class="dim"></pre>
     <div id="imgView" hidden>
-      <div id="frameNav" hidden><button id="framePlay" aria-label="play">▶</button><button id="framePrev" aria-label="previous">‹</button><span id="frameLabel"></span><button id="frameNext" aria-label="next">›</button></div>
-      <div class="imgcell"><span class="label">target</span><div class="imgbox"><div class="sq"><canvas id="imgT"></canvas><i class="mark" hidden></i></div></div></div>
-      <div class="imgcell"><span class="label imgPick"><button data-img="O" aria-pressed="true">output</button><button data-img="D" aria-pressed="false">difference</button></span><div class="imgbox"><div class="sq"><canvas id="imgO"></canvas><canvas id="imgD" hidden></canvas><i class="mark" hidden></i></div></div></div>
+      <div id="frameNav" hidden><button id="framePlay" aria-label="play">▶</button><button id="framePrev" aria-label="previous">‹</button><span id="frameLabel"></span><button id="frameNext" aria-label="next">›</button><button id="sndT" class="play" hidden>▶ target</button><button id="sndO" class="play" hidden>▶ output</button><span id="sndView" class="imgPick sndPick" hidden><button data-v="wave" aria-pressed="true">wave</button><button data-v="spec" aria-pressed="false">spectrum</button></span></div>
+      <div class="imgcell"><span class="label">target</span><div class="imgbox"><div class="sq"><canvas id="imgT"></canvas><i class="mark" hidden></i><i class="head" hidden></i></div></div></div>
+      <div class="imgcell"><span class="label imgPick"><button data-img="O" aria-pressed="true">output</button><button data-img="D" aria-pressed="false">difference</button></span><div class="imgbox"><div class="sq"><canvas id="imgO"></canvas><canvas id="imgD" hidden></canvas><i class="mark" hidden></i><i class="head" hidden></i></div></div></div>
       <div id="imgInfo"></div>
     </div>
     <pre id="symList" hidden></pre>
+    <div id="replayView" hidden>
+      <div id="replayNav"><button id="replayPrev" aria-label="previous">‹</button><input type="range" id="replaySlider" min="0" max="0" step="1" aria-label="step"><button id="replayNext" aria-label="next">›</button></div>
+      <div id="replayInfo"></div>
+      <pre id="replayVars"></pre>
+    </div>
   </section>
   <section class="mid">
     <div class="tabs" role="tablist">
@@ -320,6 +350,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
     </div>
     <div id="easy" hidden><pre id="easyCode"></pre></div>
     <div class="editor">
+      <div id="curBand" hidden></div>
       <div class="gutter" id="gutter"></div>
       <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" data-ia="code"></textarea>
       <div class="gutter bits" id="bits"></div>
@@ -331,7 +362,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
   <section class="right">
     <h2>size</h2>
     <div class="total" id="total">—</div>
-    <dl><dt>decoder</dt><dd id="sprog">—</dd><dt class="lib" hidden>library</dt><dd class="lib" id="slib" hidden></dd><dt>pack</dt><dd id="spack">—</dd><dt class="img" hidden>psnr</dt><dd class="img" id="spsnr" hidden>—</dd><dt class="img" hidden>maxerr</dt><dd class="img" id="smaxerr" hidden>—</dd></dl>
+    <dl><dt>decoder</dt><dd id="sprog">—</dd><dt class="lib" hidden>library</dt><dd class="lib" id="slib" hidden></dd><dt>pack</dt><dd id="spack">—</dd><dt class="img pic" hidden>psnr</dt><dd class="img pic" id="spsnr" hidden>—</dd><dt class="img snd" hidden>lsd</dt><dd class="img snd" id="slsd" hidden>—</dd><dt class="img" hidden>maxerr</dt><dd class="img" id="smaxerr" hidden>—</dd></dl>
     <h2>targets</h2>
     <dl id="stars"></dl>
     <h2>steps</h2>
@@ -339,6 +370,7 @@ dt { color:var(--dim); } dd { margin:0; text-align:right; font-variant-numeric:t
   </section>
   <div class="bar">
     <span id="msg"></span>
+    <button id="replayBtn" style="visibility:hidden">replay</button>
     <button id="loadBest">best</button>
     <button id="run" disabled>run</button>
   </div>
@@ -383,14 +415,21 @@ const CHAPTERS = [
     intro:'離地球 52 億公里\n每秒 20 bits\n陽光 1/1200',
     en:{ num:'Chapter 4', name:'Recordings',
       intro:'5.2 billion km from Earth\n20 bits/s\n1/1200 sunlight' } },
-  { id:'5', num:'第五章', name:'船上的聲音', soon:true, en:{ num:'Chapter 5', name:'Sounds of the Ship' } },
-  { id:'6', num:'第六章', name:'往外', need:{ cleared:40 },   // 劇情章：6-1 到 6-6 一題接一題開，只有挑戰題「百科」計分
+  { id:'5', num:'第五章', name:'船上的聲音', need:{ cleared:40 },
+    intro:'離地球 180 億公里\n每秒 1 bit\n陽光 1/14,000',
+    en:{ num:'Chapter 5', name:'Sounds of the Ship',
+      intro:'18 billion km from Earth\n1 bit/s\n1/14,000 sunlight' } },
+  { id:'6', num:'第六章', name:'往外', need:{ cleared:47 },   // 劇情章：6-1 到 6-6 一題接一題開，只有挑戰題「百科」計分
     intro:'離地球 210 億公里\n每天 48 bits\n陽光 1/20,000',
     en:{ num:'Chapter 6', name:'Outward',
       intro:'21 billion km from Earth\n48 bits/day\n1/20,000 sunlight' } },
 ];
-// 快速體驗：從標題畫面進，章節全部開放，每題開的是「核心那幾行自己寫」的版本（easy.js）；星數和正式的分開算
-let quickMode = false, godMode = false;   // 上帝模式：正式題目，章節、題目、說明頁全部開放；解鎖狀態不存，但寫的程式和過關紀錄照常存
+// 三種玩法用同一份章節、同一份題目清單、同一套開放規則，只差在內容：
+//   正式：照進度開章節、題目、說明頁
+//   上帝模式：全部開放，題目是正式的
+//   快速體驗：全部開放（和上帝模式一樣），有快速版（easy.js，核心那幾行自己寫）的題目換成快速版，沒有的（劇情題…）就是正式那一題
+let quickMode = false, godMode = false;   // 上帝模式：解鎖狀態不存，但寫的程式和過關紀錄照常存
+const allOpen = () => quickMode || godMode;
 const QUICK = { id:'quick', name:'快速體驗',
     intro:'補完框裡的程式',
     en:{ name:'Quick Play',
@@ -399,14 +438,15 @@ let easyReady = false;
 function easyLevels() {   // 快速體驗的題目借正式題目的資料
   if (!easyReady && typeof EASY !== 'undefined' && typeof LEVELS !== 'undefined') {
     const all = Object.values(LEVELS).flat();
-    for (const L of EASY) { const src = all.find(x => x.id === L.from); if (src) Object.assign(L, { sym:src.sym, cases:src.cases, data:src.data, image:src.image, tol:src.tol, elimit:src.elimit, challenge:src.challenge, ver:src.ver, free:src.free, outro:src.outro, outroEn:src.outroEn, gen:src.gen, found:true }); }   // 第零章的快速版也不算 bits；第三章借圖片的尺寸、格式、容許值
+    for (const L of EASY) { const src = all.find(x => x.id === L.from); if (src) Object.assign(L, { sym:src.sym, cases:src.cases, data:src.data, image:src.image, tol:src.tol, elimit:src.elimit, challenge:src.challenge, ver:src.ver, free:src.free, outro:src.outro, outroEn:src.outroEn, gen:src.gen, info:src.info, found:true }); }   // 第零章的快速版也不算 bits；第三章借圖片的尺寸、格式、容許值
     easyReady = true;
   }
   return easyReady ? EASY.filter(L => L.found) : [];
 }
 const realLevels = ch => (typeof LEVELS !== 'undefined' && LEVELS[ch.id]) || [];
 const HEARD = Object.values(LEVELS).flat().find(L => L.heard)?.heard ?? '';   // 第六章節點的狀態（存在 6-1）
-const levelsOf = ch => quickMode ? realLevels(ch).map(L => easyLevels().find(E => E.from === L.id)).filter(Boolean) : realLevels(ch);
+const quickOf = L => easyLevels().find(E => E.from === L.id);
+const levelsOf = ch => realLevels(ch).map(L => quickMode && quickOf(L) || L);   // 題目清單只有一份：快速體驗只是把有快速版的題目換掉
 const $ = id => document.getElementById(id);
 const plain = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {};
 const readSave = () => { try { return plain(JSON.parse(localStorage.getItem('cii') || '{}')); } catch { return {}; } };   // 存檔讀不到或壞掉就當全新
@@ -436,7 +476,7 @@ const STR = {
     lang:'Language', fontSize:'Text size', anim:'Title animation', music:'Music', sfx:'Sound effects', wipeLabel:'Erase all progress and code',
     wipe:'Erase', wiped:'Erased', cancel:'Cancel', wipeTitle:'Erase everything?',
     wipeBody:'Every star, every best score, and every encoder, decoder and pack you have written will be deleted. This cannot be undone. Type ERASE to confirm.', wipeWord:'ERASE', small:'S', medium:'M', large:'L', on:'On', off:'Off',
-    code:'Program', running:'Running', loadingPy:'Loading Python', stopped:'Stopped', soon:'Coming soon', challenge:'Challenge',
+    code:'Program', replayAt:'Step {n}', replayWrote:'This line wrote character {i}', replayCrash:'Stopped here: ', replayNear:'Around here: ', replayPixel:'This line wrote the value at {f}{xy}', replayFrame:'frame {f}, ', replayWorst:' (the biggest error)', replayEnd:'The program ended here: ', replayLoading:'Replaying', replayFn:'in {f}()', replayGlobals:'outside', replayHint:'Replay the steps right before it went wrong', replayNone:'Nothing to replay', running:'Running', loadingPy:'Loading Python', stopped:'Stopped', soon:'Coming soon', challenge:'Challenge',
     saveFail:'Progress is NOT being saved: browser storage is full or blocked. Clearing old levels in Settings frees space.', correct:'Output correct', shared:'S', symbols:'symbols', needStars:'Unlocks at {n} ★. You have {have}.', needChapter:'Unlocks when every level of chapter {n} is cleared.', needLevel:'Unlocks when you clear “{n}”.', needClear:'Unlocks at ✓ {n}. You have ✓ {have}.', needCh:'Opens at ✓ {n} (✓ {have} so far)',
     aboutText:`Each level gives you some data. Write a decoder that rebuilds it. Your score is the decoder's size plus the pack it reads; smaller is better.
 
@@ -456,7 +496,7 @@ Created by swear` },
     lang:'語言', fontSize:'文字大小', anim:'標題動畫', music:'音樂', sfx:'音效', wipeLabel:'清除所有進度與程式',
     wipe:'清除', wiped:'已清除', cancel:'取消', wipeTitle:'全部清除？',
     wipeBody:'所有星星、最佳紀錄，還有你寫過的每一份 encoder、decoder、pack 都會刪掉，無法復原。輸入「清除」確認。', wipeWord:'清除', small:'小', medium:'中', large:'大', on:'開', off:'關',
-    code:'程式', running:'執行中', loadingPy:'載入 Python 中', stopped:'已停止', soon:'製作中', challenge:'挑戰',
+    code:'程式', replayAt:'第 {n} 步', replayWrote:'這一行寫出了第 {i} 個字', replayCrash:'停在這裡：', replayNear:'大約在這附近：', replayPixel:'這一行寫出了{f} {xy} 的值', replayFrame:'第 {f} 幀', replayWorst:'（誤差最大的那個）', replayEnd:'程式跑到這裡就結束了：', replayLoading:'回放中', replayFn:'在 {f}() 裡', replayGlobals:'外面', replayHint:'回放出錯前的那幾步', replayNone:'沒有可以回放的', running:'執行中', loadingPy:'載入 Python 中', stopped:'已停止', soon:'製作中', challenge:'挑戰',
     saveFail:'進度沒有存進去：瀏覽器的儲存空間滿了或被擋住。到設定清除進度可以騰出空間。', correct:'輸出正確', shared:'共', symbols:'個符號', needStars:'要 {n} 顆星才會打開，你現在有 {have} 顆。', needChapter:'第 {n} 章的題目全部過關就會打開。', needLevel:'過了「{n}」就會打開。', needClear:'累積 ✓ {n} 才會打開，你現在有 ✓ {have}。', needCh:'累積 ✓ {n} 後打開（現在 ✓ {have}）',
     aboutText:`每一題給一份資料。寫一支 decoder 把它還原出來；decoder 的大小加上它讀的 pack，越小越好。
 
@@ -572,7 +612,7 @@ function syncedUI({ changed, opts, was }) {
   else if (current === 'settings') renderSettings();
   else if (current === 'guide') renderGuide();
   if (lv && (opts || JSON.stringify(save.levels[lv.id]) !== was)) {   // 開著的這題在別的分頁改過
-    if (JSON.stringify(save.levels[lv.id]) !== was) { editRev++; last = null; live = null; renderResult(); }   // 程式換了：還在跑的舊結果不能蓋上來
+    if (JSON.stringify(save.levels[lv.id]) !== was) { editRev++; clearReplay(); last = null; live = null; renderResult(); }   // 程式換了：還在跑的舊結果不能蓋上來
     if (lv.holes) { const k = document.activeElement?.dataset?.k; easyRender(); if (k != null) $('easyCode').querySelector(`[data-k="${k}"]`)?.focus(); } else { renderEditor(); measureSoon(); }   // 重畫框時游標留在原本那一格
   }
 }
@@ -598,7 +638,7 @@ const bestOf = L => save.levels[L.id]?.best ?? null;
 const focusCode = () => lv?.holes ? $('easyCode').querySelector('textarea') ?? $('run') : $('code');
 const SCREENS = ['title', 'chapters', 'chapter', 'settings', 'about', 'guide', 'game'];
 let current = 'title';
-const onLeaveGame = [];   // 離開遊戲畫面時要停的東西（2-23 的琴聲、2-24 的提示音）
+const onLeaveGame = [() => sndStop()];   // 離開遊戲畫面時要停的東西（2-23 的琴聲、2-24 的提示音、第五章播到一半的聲音）
 function go(id) {
   if (openLevel.wait) { openLevel.wait = null; document.body.style.cursor = ''; }   // 等資料解好才開的那一題：換畫面就不開了
   current = id; SCREENS.forEach(k => $(k).hidden = k !== id);
@@ -746,14 +786,16 @@ const anim = (() => {
 })();
 
 // ---------- 章節選單 ----------
-function chapterStars(ch) { const ls = levelsOf(ch); return [ls.reduce((s, L) => s + starCount(L, bestOf(L)), 0), ls.filter(L => !L.free && !L.holes).length * 3]; }
-const done = L => L.free || L.holes ? bestOf(L) !== null : starCount(L, bestOf(L)) > 0;   // 第零章和快速體驗不計分：輸出對過就算過
+// 不計分的題目：只看通關、沒有星數門檻。劇情題、第零章、快速版，還有快速體驗裡直接放的正式題（沒有快速版的那些）
+const noStars = L => !!(L.free || L.holes || quickMode);
+function chapterStars(ch) { const ls = levelsOf(ch); return [ls.reduce((s, L) => s + (noStars(L) ? 0 : starCount(L, bestOf(L))), 0), ls.filter(L => !noStars(L)).length * 3]; }
+const done = L => noStars(L) ? bestOf(L) !== null : starCount(L, bestOf(L)) > 0;   // 不計分的題目：輸出對過就算過
 const mainOf = ch => { const ls = levelsOf(ch).filter(L => !L.challenge && (ch.free || !L.free)); return ls.length ? ls : levelsOf(ch).filter(L => !L.challenge); };   // 第六章幾乎全是劇情題：✓ 改數劇情題
 const doneText = ch => { const ls = mainOf(ch); return `<span class="stars">✓</span> ${ls.filter(done).length} / ${ls.length}`; };
 // 計分章節同時列 ✓（過了幾題）和 ★；第零章是練習、快速體驗只看通關，只列 ✓
 const progHTML = (ch, sep = '　　') => { const [s, n] = chapterStars(ch); return ch.free || quickMode ? doneText(ch) : `${doneText(ch)}${sep}<span class="stars">★</span> ${s} / ${n}`; };
 function gateOf(ch) {   // 還沒開放時回傳 [要幾個 ✓, 現在有幾個]；✓ 是所有計分題累積過關的題數
-  const g = ch.need; if (!g || quickMode || godMode) return null;   // 章節門檻只用 cleared（累積幾個 ✓）
+  const g = ch.need; if (!g || allOpen()) return null;   // 章節門檻只用 cleared（累積幾個 ✓）
   const have = progress().cleared;
   return have >= g.cleared ? null : [g.cleared, have];
 }
@@ -783,7 +825,7 @@ function renderChapters() {
     b.onclick = () => openChapter(ch);
     grid.append(b);
   }
-  const qs = quickMode ? CHAPTERS.filter(ch => !ch.free).flatMap(ch => levelsOf(ch).filter(L => !L.challenge)) : [];   // 快速體驗沒有星，總數列 ✓
+  const qs = quickMode ? CHAPTERS.filter(ch => !ch.free).flatMap(mainOf) : [];   // 快速體驗沒有星，總數列 ✓（和章節上的 ✓ 同一套算法）
   $('allStars').innerHTML = quickMode ? `<span class="stars">✓</span> ${qs.filter(done).length} / ${qs.length}` : `<span class="stars">★</span> ${got} / ${all}`;
 }
 let chap = null;
@@ -798,7 +840,7 @@ function openChapter(ch) {
   // 題目照順序開：一開始開 OPEN 題，每過一題多開 2 題（挑戰題排在最後）；快速體驗全開
   const order = groups.flatMap(g => g[1]), main = order.filter(L => !L.challenge && (ch.free || !L.free));
   const seq = order.filter(L => ch.free || !L.free);   // 開題的順序不算劇情題，章節中間插一題劇情題（2-23）也不會少開一題
-  const open = quickMode || godMode ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12、2-24）是整章的獎勵：主線全過才開；有 after 的（2-23）主線過 after 題就開；有 prev 的（第六章）前一題過了就開
+  const open = allOpen() ? order.length : OPEN + 2 * main.filter(done).length, reward = main.every(done);   // 劇情題（1-12、2-24）是整章的獎勵：主線全過才開；有 after 的（2-23）主線過 after 題就開；有 prev 的（第六章）前一題過了就開
   for (const [label, ls] of groups) {
     if (!ls.length) continue;
     if (label) { const h = document.createElement('h3'); h.className = 'label'; h.textContent = label; list.append(h); }
@@ -809,10 +851,10 @@ function openChapter(ch) {
       b.innerHTML = '<span class="n"></span><span></span><span class="stars"></span><span class="bits"></span>';
       b.children[0].textContent = label || (L.free && !ch.free) ? '' : ++num;   // 劇情題（1-12、2-23）不編號，和 ✓ 的總數對得上
       b.children[1].textContent = levelName(L);
-      if (!L.free && !L.holes) b.children[2].innerHTML = starHTML(starCount(L, best));
+      if (!noStars(L)) b.children[2].innerHTML = starHTML(starCount(L, best));
       else if (best !== null) b.children[2].textContent = '✓';
-      b.children[3].textContent = best == null || L.free || L.holes ? '' : fmt(best);
-      if (!quickMode && !godMode && !done(L) && (L.free && !ch.free ? (L.prev ? !done(order.find(P => P.id === L.prev) ?? L) : L.after ? main.filter(done).length < L.after : !reward) : seq.indexOf(L) >= open)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
+      b.children[3].textContent = best == null || noStars(L) ? '' : fmt(best);
+      if (!allOpen() && !done(L) && (L.free && !ch.free ? (L.prev ? !done(order.find(P => P.id === L.prev) ?? L) : L.after ? main.filter(done).length < L.after : !reward) : seq.indexOf(L) >= open)) { b.disabled = true; b.children[2].innerHTML = LOCK; b.children[3].textContent = ''; }
       else b.onclick = () => openLevel(L);
       b.dataset.id = L.id;
       li.append(b); ol.append(li);
@@ -859,7 +901,7 @@ $('wipeYes').onclick = () => {
 applyOpts(); applyLang();
 
 // ---------- 關卡 ----------
-let lv = null, tab = 'decoder', judge = null, measure = null, live = null, last = null, caseIx = 0, frameIx = 0, playTimer = null;
+let lv = null, tab = 'decoder', judge = null, measure = null, live = null, last = null, caseIx = 0, frameIx = 0, playTimer = null, rp = null;   // rp：回放
 const isMulti = () => !!lv.cases;
 const STEP_LIMIT = 5_000_000;   // 和 engine.py 一樣：decode 全部筆數的合計；題目可以用 limit 另訂
 const caseData = k => isMulti() ? lv.cases[k] : lv.data;
@@ -878,7 +920,7 @@ const imgValues = () => lv.image.w * lv.image.h * IMG_SPP[lv.image.fmt];   // �
 const nFrames = () => lv?.image?.frames ?? 1;   // 影片題（第四章）：所有幀攤平接起來，一幀接一幀
 const rawBits = () => lv.image ? 8 * imgValues() * nFrames() * (isMulti() ? lv.cases.length : 1) : (isMulti() ? lv.cases.reduce((s, d) => s + d.length, 0) : lv.data.length) * symBits();
 const encLimit = () => Math.max(lv.elimit ?? STEP_LIMIT * 4, lv.limit ?? STEP_LIMIT);   // encoder 的上限跟著每一題走，不低於 decoder 的
-const tolText = () => { const t = lv.tol; return !t ? 'lossless' : typeof t === 'string' ? t.replace('maxerr:', 'maxerr ≤ ').replace('psnr:', 'psnr ≥ ') : `psnr ≥ ${t}`; };
+const tolText = () => { const t = lv.tol; return !t ? 'lossless' : typeof t === 'string' ? t.replace('maxerr:', 'maxerr ≤ ').replace('psnr:', 'psnr ≥ ').replace(/^lsd:(.*)$/, 'lsd ≤ $1 dB') : `psnr ≥ ${t}`; };
 const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const inflate = async s => new Uint8Array(await new Response(new Blob([b64bytes(s)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());   // 題目檔裡的像素是 base64(zlib)
 // 第三、四章的圖片和影片不存在 levels.js 裡：瀏覽器的 Python 跑 tools/levelgen.py（產生器 ch3/gen.py、ch4/gen.py）即時算，
@@ -888,7 +930,7 @@ const inflate = async s => new Uint8Array(await new Response(new Blob([b64bytes(
 // 文字題要等資料好了才開得了（openLevel），Python 載好後就先在背景把它們全解好（genPrefetch）。
 let pyResolve; const pyReady = new Promise(r => pyResolve = r);
 const GEN = {};
-const GEN_FILES = ['engine.py', 'tools/levelgen.py', 'tools/ch3/gen.py', 'tools/ch3/font.py', 'tools/ch4/gen.py'];   // 和 gen-worker.js 一樣
+const GEN_FILES = ['engine.py', 'tools/levelgen.py', 'tools/ch3/gen.py', 'tools/ch3/font.py', 'tools/ch4/gen.py', 'tools/ch5/gen.py'];   // 和 gen-worker.js 一樣
 let genSetup, genWorker, genWait = {}, genKey = 0;
 async function genHere(fn, args) {   // 在畫面上這份 Pyodide 算（會凍住一下）：開不了 worker 時才用
   const py = await pyReady;
@@ -925,7 +967,7 @@ const srcLevel = L => L.from ? Object.values(LEVELS).flat().find(x => x.id === L
 const genPacked = L => GEN[L.from ?? L.id] ??= (async () => {
   const S = srcLevel(L), out = JSON.parse(S.image
     ? await genCall('make', S.id, S.gen.dec ? S.dec : null, S.gen.dec ? S.blob : null)
-    : await genCall('make_text', JSON.stringify(S.src ?? { dec:S.dec, blob:S.blob }), JSON.stringify(S.sym)));
+    : await genCall('make_text', JSON.stringify(S.src ?? { dec:S.dec, blob:S.blob, ...(S.relay ? { relay:HEARD + (S.taught ?? '') } : {}) }), JSON.stringify(S.sym)));   // 第六章：解的時候要節點
   if (JSON.stringify(out.sha) !== JSON.stringify(S.gen.sha)) throw new Error(`${S.id}: generated data does not match (${out.sha} ≠ ${S.gen.sha})`);
   return out.packed ?? out.texts;
 })();
@@ -937,9 +979,9 @@ for (const L of Object.values(LEVELS).flat()) {
   if (L.blob64) { L.blob = blobText(L.blob64, L.blobN); delete L.blob64; }
   if (L.gen && L.image) { if (L.gen.multi) L.cases = L.gen.sha.map(() => ''); else L.data = ''; }   // 圖片還沒算之前先放空的，筆數照舊（isMulti、rawBits 用得到）；文字題等解好才開
 }
-// 快速體驗第三章：題目給的 pack 由 encoder 分頁那份 encoder（encView）跑這一題的圖片產生（gen-worker 裡，不計步），和 easy.js 記下的 packSha 比對
+// 快速體驗第三、四章：題目給的 pack 由 encoder 分頁那份 encoder（encView）跑這一題的圖片產生（gen-worker 裡，不計步），和 easy.js 記下的 packSha 比對
 const easyGiven = L => L.givenP ??= loadPixels(L).then(async () => {
-  const multi = !!L.cases, out = JSON.parse(await genCall('easy_pack', L.encView, JSON.stringify(multi ? L.cases : [L.data]), multi));
+  const multi = !!L.cases, out = JSON.parse(await genCall('easy_pack', L.encView, JSON.stringify(multi ? L.cases : [L.data]), multi, JSON.stringify(L.image ?? {})));
   if (out.sha !== L.packSha) throw new Error(`${L.id}: generated pack does not match (${out.sha} ≠ ${L.packSha})`);
   return L.given = out.given;
 });
@@ -954,17 +996,19 @@ function openLevel(L) {
   }
   openLevel.wait = null; document.body.style.cursor = '';
   if (current === 'chapter') chapY = [chap, $('chapter').scrollTop];
-  clearTimeout(easyTimer); lv = L; openId = L.id; last = null; live = null; tab = 'decoder'; caseIx = 0; frameIx = 0; playFrames(false);
-  showDraw(false); $('game').classList.toggle('story', !!L.draw); $('game').classList.toggle('image', !!L.image);
+  clearTimeout(easyTimer); clearReplay(); lv = L; openId = L.id; last = null; live = null; tab = 'decoder'; caseIx = 0; frameIx = 0; playFrames(false);
+  showDraw(false); $('game').classList.toggle('story', !!L.draw); $('game').classList.toggle('image', !!L.image); $('game').classList.toggle('sound', !!L.image?.sound); sndStop(); wave = null;
   document.querySelector('[data-ltab=symbols]').textContent = L.id === '4-9' ? 'format + infer' : L.image ? 'format' : 'symbols';
-  $('frameNav').hidden = !(L.image?.frames > 1);   // 換題時馬上換掉上一題的播放列和畫面，不等像素載完
+  $('frameNav').hidden = !(L.image?.frames > 1 || L.image?.sound);
+  for (const id of ['framePlay', 'framePrev', 'frameNext', 'frameLabel']) $(id).hidden = !!L.image?.sound;
+  for (const id of ['sndT', 'sndO', 'sndView']) $(id).hidden = !L.image?.sound;   // 換題時馬上換掉上一題的播放列和畫面，不等像素載完
   ['imgT', 'imgO', 'imgD'].forEach(id => { const c = $(id); c.getContext('2d')?.clearRect(0, 0, c.width, c.height); });
   if (L.image) loadPixels(L).then(() => { if (lv === L) drawImages(); }, e => { $('msg').className = 'bad'; $('msg').textContent = String(e.message ?? e); });
   drawSlot(L);
   measureNow();
   $('lname').textContent = levelName(L);
   $('game').classList.toggle('free', !!L.free && !L.draw);   // 第零章：不顯示大小和星
-  $('game').classList.toggle('quick', !!L.holes);   // 快速體驗：只看通關，不列星數門檻
+  $('game').classList.toggle('quick', !!L.holes || quickMode);   // 快速體驗：只看通關，不列星數門檻（直接放的正式題也一樣）
   ltab = 'data'; go('game'); renderSym(); renderLeftTab(); renderCase(); renderEditor(); renderResult();
   const easy = !!L.holes;
   $('easy').hidden = !easy; document.querySelector('.mid .tabs').hidden = easy && !(L.enc || L.encView); document.querySelector('.mid .editor').hidden = easy;
@@ -982,9 +1026,12 @@ const HOLE = /^( *)\{(\d)\}$/;
 function easyRender() {
   const s = slot(); s.fill = lv.holes.map((_, k) => typeof s.fill?.[k] === 'string' ? s.fill[k] : '');
   const pre = $('easyCode'); pre.textContent = '';
-  const lines = lv.dec.trimEnd().split('\n').filter(l => !/^ *#(zh|en) /.test(l) || l.includes(`#${save.opts.lang} `));   // 提示註解只留目前語言的
-  const row = (cls, ind) => { const d = document.createElement('div'); d.className = cls; d.style.setProperty('--ind', ind); pre.append(d); return d; };   // 一行一格，換行時接續的部分才縮得進去
+  const lines = lv.dec.trimEnd().split('\n'), keep = l => !/^ *#(zh|en) /.test(l) || l.includes(`#${save.opts.lang} `);   // 提示註解只留目前語言的
+  easyRows = [];   // 範本第幾行畫在哪一格（回放、每行步數用）
+  const row = (cls, ind) => { const d = document.createElement('div'); d.className = cls; d.style.setProperty('--ind', ind); pre.append(d); return easyRows[idx] = d; };   // 一行一格，換行時接續的部分才縮得進去
+  let idx = -1;
   lines.forEach(line => {
+    idx++; if (!keep(line)) return;
     const m = line.match(HOLE), cm = line.match(/^( *)#(?:zh|en) (.*)$/), ind = line.match(/^ */)[0].length;
     if (cm) { row('ln', ind).append(cm[1], Object.assign(document.createElement('span'), { className:'cm', textContent:'# ' + cm[2] })); return; }
     if (!m) { row('ln', ind).textContent = line || '\u00a0'; return; }
@@ -999,7 +1046,7 @@ function easyRender() {
     };
     box.fit = fit;
     fit();
-    box.oninput = () => { editRev++; s.fill[k] = box.value; persist(); fit(); clearTimeout(easyTimer); easyTimer = setTimeout(() => { loud = 1; easyRun(); }, 900); };
+    box.oninput = () => { editRev++; clearReplay(); s.fill[k] = box.value; persist(); fit(); clearTimeout(easyTimer); easyTimer = setTimeout(() => { loud = 1; easyRun(); }, 900); };
     box.onkeydown = e => codeKeys(box, e, () => { clearTimeout(easyTimer); loud = 2; Sound.sfx('run'); easyRun(); });
     const guide = document.createElement('div'); guide.className = 'guide'; guide.setAttribute('aria-hidden', 'true');   // 底線：作者寫了幾行、每行多長，只是提示，不限制
     for (const a of lv.holes[k].answer.replace(/\s+$/, '').split('\n')) {
@@ -1011,7 +1058,7 @@ function easyRender() {
   pre.querySelectorAll('textarea').forEach(b => b.fit());
 }
 new ResizeObserver(() => { const y = $('easy').scrollTop; $('easyCode').querySelectorAll('textarea').forEach(b => b.fit()); $('easy').scrollTop = y; }).observe($('easyCode'));   // 量高度時框會先縮成一行：捲動位置要放回去   // 視窗或字級變了、從隱藏變成看得到，換行的位置跟著變
-let easyTimer, easyMap = [];
+let easyTimer, easyMap = [], easyRows = [], easyDec = [];   // easyDec：完整程式的第幾行是範本的第幾行
 function easyTab() {   // 快速體驗的 encoder 分頁：寫好的 encoder，唯讀；decoder 分頁是有洞的範本
   const src = lv.enc || lv.encView || '', enc = tab === 'encoder' && !!src;   // 第三章的 encView 只給人看，不在瀏覽器裡跑
   $('easy').hidden = enc; document.querySelector('.mid .editor').hidden = !enc;
@@ -1030,12 +1077,12 @@ function easyRun() {
     return;
   }
   // 記下完整程式的每一行是哪個洞的第幾行（範本的行是 null），出錯時才對得回玩家看到的地方
-  easyMap = [null];
-  for (const line of lv.dec.trimEnd().split('\n')) {
+  easyMap = [null]; easyDec = [null];
+  lv.dec.trimEnd().split('\n').forEach((line, i) => {
     const m = line.match(HOLE);
-    if (!m) { easyMap.push(null); continue; }
-    s.fill[+m[2]].replace(/\s+$/, '').split('\n').forEach((_, j) => easyMap.push([+m[2], j + 1]));
-  }
+    if (!m) { easyMap.push(null); easyDec.push(i); return; }
+    s.fill[+m[2]].replace(/\s+$/, '').split('\n').forEach((_, j) => { easyMap.push([+m[2], j + 1]); easyDec.push(i); });
+  });
   s.decoder = easyFill(lv, s.fill, 'dec'); s.encoder = lv.enc; s.pack = ''; persist();
   run();
 }
@@ -1058,7 +1105,9 @@ function renderSym() {   // 題目免費給的符號表：總數和範圍；圖�
   if (lv.image) {
     // 只寫每一題不一樣的：尺寸、幀數、格式。img 的排法、img[t]、讀 pack 留 img 每題都一樣，寫在說明的「圖片題」「影片題」；容許值在右邊
     const f = { rgb332:'RGB332', gray:'gray', rgb24:'RGB' }[lv.image.fmt];   // 每種格式怎麼存，寫在說明
-    $('symList').textContent = `${lv.image.w} × ${lv.image.h}${nFrames() > 1 ? ` · ${nFrames()} frames` : ''}\n${f}`;
+    $('symList').textContent = lv.image.sound ? `${fmt(lv.image.w)} samples${lv.image.h > 1 ? ` × ${lv.image.h} channels` : ''}\n8 kHz · 8-bit`
+      : `${lv.image.w} × ${lv.image.h}${nFrames() > 1 ? ` · ${nFrames()} frames` : ''}\n${f}`;
+    if (lv.info) $('symList').append(`\n\n${lv.info}`);   // 錄音檔附帶的標籤（第五章）
     if (lv.id === '4-9') {
       const zh = save.opts.lang === 'zh';
       $('symList').append(`\n\nWebGPU ${zh ? '推論卡' : 'inference card'} · 4,096 bits
@@ -1087,7 +1136,7 @@ function progress() {
 }
 function cleared(L) { return starCount(L, bestOf(L)) > 0; }
 function lockOf(g, p = progress()) {   // 還沒解鎖時回傳 [訊息, 替換值...]
-  if (quickMode || godMode) return null;   // 快速體驗、上帝模式全部開放，跟章節一樣
+  if (allOpen()) return null;   // 快速體驗、上帝模式全部開放，跟章節一樣
   if (g.open) { const gate = gateOf(CHAPTERS.find(c => c.id === g.open)); if (gate) return ['needClear', ...gate]; }   // 跟著章節的門檻一起開
   if ((g.stars ?? 0) > p.stars) return ['needStars', g.stars, p.stars];
   if ((g.cleared ?? 0) > p.cleared) return ['needClear', g.cleared, p.cleared];
@@ -1123,7 +1172,9 @@ function showGuide(on) {
 $('guideBtn').onclick = () => showGuide($('manual').hidden);
 let ltab = 'data';
 function renderLeftTab() {
+  if (ltab === 'replay' && !rp) ltab = 'data';
   $('target').hidden = ltab !== 'data' || !!lv?.image; $('imgView').hidden = ltab !== 'data' || !lv?.image; $('symList').hidden = ltab !== 'symbols'; if (lv) $('caseNav').hidden = !isMulti() || ltab !== 'data';
+  $('replayView').hidden = ltab !== 'replay'; document.querySelector('[data-ltab=replay]').hidden = !rp;
   document.querySelectorAll('[data-ltab]').forEach(b => b.setAttribute('aria-selected', b.dataset.ltab === ltab));
 }
 document.querySelectorAll('[data-ltab]').forEach(b => b.onclick = () => { ltab = b.dataset.ltab; renderLeftTab(); });
@@ -1147,11 +1198,12 @@ function renderEditor() {
 }
 function renderGutter() {
   const n = $('code').value.split('\n').length, per = tab === 'decoder' && (live?.per ?? last?.per), caseLabels = tab === 'pack' && isMulti();
-  const h = lineHeights();
+  const h = lineHeights(), heat = tab === 'decoder' && !lv?.holes ? lineHeat() : null, cur = tab === 'decoder' && !lv?.holes ? replayLine() : null;
   let g = '', b = '';
   for (let i = 1; i <= n; i++) {
-    const label = caseLabels ? (i === 1 ? t('shared') : i - 1) : i, st = h ? ` style="height:${h[i - 1]}px"` : '';
-    g += `<div${st}>${last?.line === i && last.stage === tab ? `<span class="err">${label}</span>` : label}</div>`;
+    const label = caseLabels ? (i === 1 ? t('shared') : i - 1) : i, st = h || heat?.[i] ? ` style="${h ? `height:${h[i - 1]}px;` : ''}${heat?.[i] ? heat[i].css : ''}"` : '';
+    const tip = heat?.[i] ? ` title="${heat[i].tip}"` : '', cls = cur === i ? ' class="cur"' : '';
+    g += `<div${st}${tip}${cls}>${last?.line === i && last.stage === tab ? `<span class="err">${label}</span>` : cur === i ? '▸ ' + label : label}</div>`;
     b += `<div${st}>${per && per[i] ? per[i] : ''}</div>`;
   }
   $('gutter').innerHTML = g; $('bits').innerHTML = b; $('bits').style.visibility = per ? '' : 'hidden';   // 欄位一直留著，只藏數字：打字打到一半時編輯區寬度不變
@@ -1169,7 +1221,20 @@ function lineHeights() {
   return h;
 }
 new ResizeObserver(() => { if (lv && !lv.holes) renderGutter(); }).observe($('code'));   // 視窗、字級、捲動條出現，折行的位置跟著變
-function syncScroll() { $('gutter').scrollTop = $('bits').scrollTop = $('code').scrollTop; }
+function syncScroll() { $('gutter').scrollTop = $('bits').scrollTop = $('code').scrollTop; placeBand(); }
+// 每一行花了幾步：上一次執行（程式沒改過）各筆加總，行號底色越亮花越多，指著看數字。函式庫花的步數算在呼叫它的那一行
+function lineHeat() {
+  const L = last?.lines; if (!L || last.rev !== editRev) return null;
+  const max = Math.max(0, ...L.slice(1)), sum = L.reduce((a, b) => a + b, 0); if (!max) return null;
+  const zh = save.opts.lang === 'zh', out = [];
+  L.forEach((v, i) => { if (i && v) out[i] = { css:`background:rgba(228,207,160,${(0.05 + 0.3 * Math.log1p(v) / Math.log1p(max)).toFixed(3)});color:var(--dim);`, tip:zh ? `${fmt(v)} 步（${(100 * v / sum).toFixed(1)}%）` : `${fmt(v)} steps (${(100 * v / sum).toFixed(1)}%)` }; });
+  return out;
+}
+function placeBand() {   // 回放中正在跑的那一行：編輯區畫一條底色，跟著捲動
+  const band = $('curBand'), row = tab === 'decoder' && !lv?.holes && rp && $('gutter').querySelector('.cur');
+  band.hidden = !row; if (!row) return;
+  band.style.top = row.offsetTop - $('gutter').scrollTop + 'px'; band.style.height = row.offsetHeight + 'px';
+}
 // 輸出和 data 做 diff（Myers）：一樣的亮金色；data 有輸出沒有的紅字劃線，輸出多出來的紅底
 function myers(A, B, maxD) {
   const N = A.length, M = B.length, off = maxD + 1, trace = [];
@@ -1227,6 +1292,7 @@ const HEAT = e => { const t = Math.min(1, Math.sqrt(e / 64));   // 0 是暗底�
 const outBytes = k => { const b = last?.outputs?.[k]; if (!b) return null; last.ob ??= []; return last.ob[k] ??= b64bytes(b); };   // 輸出（base64）只解一次
 function drawImages() {
   const spec = lv?.image, px = lv?.px; if (!spec || !Array.isArray(px)) return;
+  if (spec.sound) { drawWaves(); return; }
   const tgt = px[caseIx], out = outBytes(caseIx), T = nFrames(), o = frameIx * spec.w * spec.h;   // o：這一幀的第一個像素
   $('frameNav').hidden = T < 2;
   $('frameLabel').textContent = `${String(frameIx).padStart(String(T - 1).length)} / ${T - 1}`;   // 幀從 0 數
@@ -1239,6 +1305,7 @@ function drawImages() {
   showPixel(null);
 }
 function showPixel(at) {   // at = [x, y] 或 null（滑鼠離開）
+  if (lv.image?.sound) { showSample(at && at[0]); return; }
   const spec = lv.image, info = $('imgInfo'), px = lv.px?.[caseIx];
   document.querySelectorAll('#imgView .mark').forEach(m => { m.hidden = !at; if (at) Object.assign(m.style, { left:`${100 * at[0] / spec.w}%`, top:`${100 * at[1] / spec.h}%`, width:`${100 / spec.w}%`, height:`${100 / spec.h}%` }); });
   if (!at || !px) { info.textContent = ''; return; }   // 尺寸、格式在 format，容許值在右邊，這裡只在指著像素時寫數值
@@ -1250,9 +1317,143 @@ function showPixel(at) {   // at = [x, y] 或 null（滑鼠離開）
 }
 for (const id of ['imgT', 'imgO', 'imgD']) {   // 指著哪一格都一樣：標同一個像素
   const cv = $(id);
-  cv.onpointermove = e => { const r = cv.getBoundingClientRect(), sp = lv?.image; if (!sp) return; showPixel([Math.max(0, Math.min(sp.w - 1, Math.floor((e.clientX - r.left) / r.width * sp.w))), Math.max(0, Math.min(sp.h - 1, Math.floor((e.clientY - r.top) / r.height * sp.h)))]); };   // 邊緣的小數誤差會算出 -1
+  cv.onpointermove = e => { const r = cv.getBoundingClientRect(), sp = lv?.image; if (!sp) return; if (sp.sound) { waveMove(e, r); return; } showPixel([Math.max(0, Math.min(sp.w - 1, Math.floor((e.clientX - r.left) / r.width * sp.w))), Math.max(0, Math.min(sp.h - 1, Math.floor((e.clientY - r.top) / r.height * sp.h)))]); };   // 邊緣的小數誤差會算出 -1
   cv.onpointerleave = () => lv?.image && showPixel(null);
 }
+// ---------- 聲音題（第五章）：波形和播放 ----------
+// image.sound：w = 每個聲道的取樣數、h = 聲道數；值 0–255，128 是靜音，8 kHz。兩格（target、output／difference）共用同一段時間 wave = [a, b)。
+const SND_RATE = 8000, WAVE_W = 640, WAVE_H = 560;   // 畫布：一個聲道的高；多聲道時平分
+let wave = null, drag = null, sndPlay = null;
+const css = k => getComputedStyle(document.body).getPropertyValue(k).trim();
+function waveView() { const n = lv.image.w; if (!wave) wave = [0, n]; wave[0] = Math.max(0, Math.min(wave[0], n - 8)); wave[1] = Math.max(wave[0] + 8, Math.min(wave[1], n)); return wave; }
+function drawWave(id, get, color, diff) {   // get(c, i)：聲道 c 第 i 個取樣的值（沒有就是 null）；diff：畫 |差| 的長條
+  const spec = lv.image, C = spec.h, cv = $(id), H = WAVE_H, CH = Math.floor(H / C);
+  if (cv.width !== WAVE_W || cv.height !== H) { cv.width = WAVE_W; cv.height = H; }
+  cv.parentNode.style.setProperty('--ar', `${WAVE_W} / ${H}`);
+  const g = cv.getContext('2d'), [a, b] = waveView(), per = (b - a) / WAVE_W;
+  g.fillStyle = '#14130f'; g.fillRect(0, 0, WAVE_W, H);
+  for (let c = 0; c < C; c++) {
+    const y0 = c * CH, Y = v => y0 + CH - 6 - (CH - 12) * v / 255;
+    g.fillStyle = css('--line') || '#333'; g.fillRect(0, Math.round(Y(128)), WAVE_W, 1);   // 128：靜音
+    if (c) { g.fillRect(0, y0, WAVE_W, 1); }
+    g.fillStyle = color; g.strokeStyle = color;
+    if (per <= .5) {   // 放得夠大：取樣連成線；再大一點，每個取樣畫一個點
+      g.beginPath(); g.lineWidth = 1.5; g.lineJoin = 'round';
+      for (let i = Math.floor(a); i < Math.ceil(b); i++) { const v = get(c, i); if (v == null) continue; const x = (i + .5 - a) / per;
+        if (diff) { const hp = Math.max(1, (CH - 12) * v / 255); if (v) g.fillRect(Math.floor(x - .5 / per), Y(128) - hp / 2, Math.max(1, 1 / per - 1), hp); } else { i === Math.floor(a) ? g.moveTo(x, Y(v)) : g.lineTo(x, Y(v)); if (per <= 1 / 8) g.fillRect(x - 2, Y(v) - 2, 4, 4); } }
+      if (!diff) g.stroke();
+    } else for (let x = 0; x < WAVE_W; x++) {   // 一欄裡有好幾個取樣：畫最小到最大
+      let lo = 256, hi = -1; const i0 = Math.floor(a + x * per), i1 = Math.max(i0 + 1, Math.floor(a + (x + 1) * per));
+      for (let i = diff ? i0 : Math.max(0, i0 - 1); i < i1; i++) { const v = get(c, i); if (v == null) continue; if (v < lo) lo = v; if (v > hi) hi = v; }   // 波形多算前一個取樣，欄和欄之間才連得起來
+      if (hi < 0) continue;
+      if (diff) { if (hi) { const hp = Math.max(1, (CH - 12) * hi / 255); g.fillRect(x, Y(128) - hp / 2, 1, hp); } } else g.fillRect(x, Y(hi), 1, Math.max(1, Y(lo) - Y(hi)));
+    }
+  }
+}
+// 頻譜圖：和判定（engine.py 的 lsd）一樣，每 512 個取樣一段、每次往後 256，乘 Hann 窗；橫軸時間、縱軸 0–4,000 Hz，顏色是 dB
+const SPEC_N = 512, SPEC_HOP = 256, HANN = Float64Array.from({ length:SPEC_N }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / SPEC_N));
+let waveMode = 'wave';
+function specOf(buf, off, n) {   // 回傳一段一個 Float64Array（129 格，dB）；同一份 buffer 只算一次
+  const key = off; buf.spec ??= {}; if (buf.spec[key]) return buf.spec[key];
+  const out = [];
+  for (let s0 = 0; s0 <= Math.max(0, n - SPEC_N); s0 += SPEC_HOP) {
+    const re = new Float64Array(SPEC_N), im = new Float64Array(SPEC_N);
+    for (let i = 0; i < SPEC_N; i++) re[i] = s0 + i < n ? (buf[off + s0 + i] - 128) * HANN[i] : 0;
+    for (let i = 1, j = 0; i < SPEC_N; i++) { let b = SPEC_N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; } }
+    for (let m = 2; m <= SPEC_N; m <<= 1) for (let k = 0; k < m / 2; k++) { const a = -2 * Math.PI * k / m, wr = Math.cos(a), wi = Math.sin(a);
+      for (let x = k; x < SPEC_N; x += m) { const t = x + m / 2, xr = re[t] * wr - im[t] * wi, xi = re[t] * wi + im[t] * wr; re[t] = re[x] - xr; im[t] = im[x] - xi; re[x] += xr; im[x] += xi; } }
+    const db = new Float64Array(SPEC_N / 2 + 1); for (let k = 0; k <= SPEC_N / 2; k++) db[k] = 10 * Math.log10(re[k] * re[k] + im[k] * im[k] + 1e-9); out.push(db);
+  }
+  return buf.spec[key] = out;
+}
+const SPEC_COL = t => { t = Math.max(0, Math.min(1, t)); return [Math.round(20 + 225 * t ** 1.2), Math.round(19 + 200 * t ** 1.6), Math.round(15 + 160 * t ** 2.6)]; };   // 暗底 → 金 → 米白
+function drawSpec(id, frames, ref, diff) {   // ref：目標的頻譜，用它最大聲的那格當 0 dB，往下 60 dB 是黑
+  const spec = lv.image, C = spec.h, cv = $(id), W = WAVE_W, H = WAVE_H, CH = Math.floor(H / C), K = SPEC_N / 2 + 1;
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  cv.parentNode.style.setProperty('--ar', `${W} / ${H}`);
+  const g = cv.getContext('2d'), im = g.createImageData(W, H), d = im.data, [a, b] = waveView();
+  for (let c = 0; c < C; c++) {
+    const R = ref[c], top = Math.max(...R.map(f => Math.max(...f))), F = frames?.[c];
+    for (let x = 0; x < W; x++) {
+      const fi = Math.min(R.length - 1, Math.max(0, Math.floor((a + (x + .5) / W * (b - a) - SPEC_N / 2) / SPEC_HOP + .5)));
+      for (let y = 0; y < CH; y++) {
+        const k = Math.min(K - 1, Math.floor((CH - 1 - y) / CH * K)), o = 4 * ((c * CH + y) * W + x);
+        let col = [20, 19, 15];
+        if (diff) { if (F) { const fl = top - 40, e = Math.abs(Math.max(F[fi][k], fl) - Math.max(R[fi][k], fl)); col = HEAT(Math.min(255, e * 8)); } }
+        else if (F) col = SPEC_COL((F[fi][k] - top + 60) / 60);
+        d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
+      }
+    }
+  }
+  g.putImageData(im, 0, 0);
+}
+function drawWaves() {
+  const spec = lv.image, n = spec.w, tgt = lv.px[caseIx], out = outBytes(caseIx), fg = css('--fg') || '#e8dcc0', gold = css('--gold') || '#d4a84b';
+  if (waveMode === 'spec') {
+    const st = [...Array(spec.h).keys()].map(c => specOf(tgt, c * n, n)), so = out ? [...Array(spec.h).keys()].map(c => specOf(out, c * n, n)) : null;
+    drawSpec('imgT', st, st); drawSpec('imgO', so, st); drawSpec('imgD', so, st, true); showSample(null); return;
+  }
+  drawWave('imgT', (c, i) => tgt[c * n + i], fg);
+  drawWave('imgO', (c, i) => out ? out[c * n + i] : null, gold);
+  drawWave('imgD', (c, i) => out ? Math.abs(out[c * n + i] - tgt[c * n + i]) : null, '#e0603a', true);
+  showSample(null);
+}
+function showSample(i, fy) {   // 一行：第幾個取樣、幾秒、target → output（不同時標紅）；頻譜圖時是幾 Hz、幾 dB。固定高度，不會推動上面的波形
+  const spec = lv.image, info = $('imgInfo'), tgt = lv.px?.[caseIx], out = outBytes(caseIx), [a, b] = wave ?? [0, spec.w];
+  if (i != null && waveMode === 'spec' && tgt && fy != null) {
+    const c = Math.min(spec.h - 1, Math.floor(fy * spec.h)), k = Math.min(SPEC_N / 2, Math.floor((1 - (fy * spec.h - c)) * (SPEC_N / 2 + 1)));
+    const fi = Math.max(0, Math.floor((i - SPEC_N / 2) / SPEC_HOP + .5)), T = specOf(tgt, c * spec.w, spec.w), O = out ? specOf(out, c * spec.w, spec.w) : null, top = Math.max(...T.map(f => Math.max(...f)));
+    const v = F => F ? String(Math.round(F[Math.min(fi, F.length - 1)][k] - top)).padStart(4) : '   —';
+    document.querySelectorAll('#imgView .mark').forEach(m => { m.hidden = false; m.style.left = `${100 * (i + .5 - a) / (b - a)}%`; });
+    info.innerHTML = `${(i / SND_RATE).toFixed(3)} s  ${String(Math.round(k * SND_RATE / SPEC_N)).padStart(4)} Hz  <b>${v(T)}</b> → <b>${v(O)}</b> dB`;
+    return;
+  }
+  document.querySelectorAll('#imgView .mark').forEach(m => { m.hidden = i == null; if (i != null) m.style.left = `${100 * (i + .5 - a) / (b - a)}%`; });
+  if (i == null || !tgt) { info.textContent = b - a < spec.w ? `${fmt(Math.floor(a))} – ${fmt(Math.ceil(b))}` : ''; return; }
+  const vals = buf => buf ? [...Array(spec.h).keys()].map(c => String(buf[c * spec.w + i]).padStart(3)).join(' ') : '—';
+  const tv = vals(tgt), ov = vals(out);
+  info.innerHTML = `t ${String(i).padStart(String(spec.w).length)}  ${(i / SND_RATE).toFixed(4)} s  <b>${tv}</b> → <b${out && ov !== tv ? ' class="off"' : ''}>${ov}</b>`;
+}
+function waveMove(e, r) {
+  const [a, b] = waveView(), x = (e.clientX - r.left) / r.width;
+  if (drag) { const d = (drag.x - x) * (drag.b - drag.a); wave = [drag.a + d, drag.b + d]; if (wave[0] < 0) wave = [0, drag.b - drag.a]; if (wave[1] > lv.image.w) wave = [lv.image.w - (drag.b - drag.a), lv.image.w]; drawWaves(); return; }
+  showSample(Math.max(0, Math.min(lv.image.w - 1, Math.floor(a + x * (b - a)))), (e.clientY - r.top) / r.height);
+}
+document.querySelectorAll('#sndView button').forEach(bt => bt.onclick = () => {
+  waveMode = bt.dataset.v; document.querySelectorAll('#sndView button').forEach(x => x.setAttribute('aria-pressed', x === bt)); if (lv?.image?.sound && Array.isArray(lv.px)) drawWaves();
+});
+for (const id of ['imgT', 'imgO', 'imgD']) {
+  const cv = $(id);
+  cv.addEventListener('wheel', e => {
+    if (!lv?.image?.sound) return; e.preventDefault();
+    const r = cv.getBoundingClientRect(), [a, b] = waveView(), x = (e.clientX - r.left) / r.width, at = a + x * (b - a);
+    const k = Math.exp(Math.sign(e.deltaY) * Math.min(.5, Math.abs(e.deltaY) / 300)), w = Math.max(16, Math.min(lv.image.w, (b - a) * k));
+    wave = [at - x * w, at - x * w + w]; drawWaves(); waveMove(e, r);
+  }, { passive:false });
+  cv.addEventListener('pointerdown', e => { if (!lv?.image?.sound) return; const r = cv.getBoundingClientRect(), [a, b] = waveView(); drag = { x:(e.clientX - r.left) / r.width, a, b }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointerup', () => drag = null);
+  cv.addEventListener('dblclick', () => { if (lv?.image?.sound) { wave = null; drawWaves(); } });
+}
+function sndStop() {
+  if (!sndPlay) return; const p = sndPlay; sndPlay = null;
+  try { p.src.stop(); } catch {} cancelAnimationFrame(p.raf); p.h.close();
+  $('sndT').textContent = '▶ target'; $('sndO').textContent = '▶ output'; document.querySelectorAll('#imgView .head').forEach(m => m.hidden = true);
+}
+function sndStart(which) {   // 播 target 或 output；多聲道混成一聲道。走劇情題那條線：跟音樂音量，背景音樂讓開
+  const was = sndPlay?.which; sndStop(); if (was === which) return;
+  const spec = lv?.image, buf = which === 'T' ? lv?.px?.[caseIx] : outBytes(caseIx); if (!spec?.sound || !buf) return;
+  const h = Sound.story('music'); if (!h) return;
+  const [a, b] = waveView(), i0 = Math.floor(a), n = Math.ceil(b) - i0, ab = h.ac.createBuffer(1, n, SND_RATE), d = ab.getChannelData(0);
+  for (let i = 0; i < n; i++) { let v = 0; for (let c = 0; c < spec.h; c++) v += buf[c * spec.w + i0 + i] - 128; d[i] = v / spec.h / 128; }
+  const src = h.ac.createBufferSource(); src.buffer = ab; src.connect(h.out); const t0 = h.ac.currentTime + .02; src.start(t0);
+  const p = sndPlay = { which, src, h, raf:0 }; $(which === 'T' ? 'sndT' : 'sndO').textContent = which === 'T' ? '■ target' : '■ output';
+  src.onended = () => { if (sndPlay === p) sndStop(); };
+  const tick = () => { if (sndPlay !== p) return; const i = i0 + (h.ac.currentTime - t0) * SND_RATE, [a2, b2] = waveView();
+    document.querySelectorAll('#imgView .head').forEach(m => { m.hidden = i < a2 || i > b2; m.style.left = `${100 * (i - a2) / (b2 - a2)}%`; }); p.raf = requestAnimationFrame(tick); };
+  tick();
+}
+$('sndT').onclick = () => { Sound.unlock(); sndStart('T'); };
+$('sndO').onclick = () => { Sound.unlock(); sndStart('O'); };
 function setFrame(k) { frameIx = (k + nFrames()) % nFrames(); drawImages(); }
 function playFrames(on) {   // 播放：一秒 6 幀，循環；換題、按上一幀下一幀就停
   clearInterval(playTimer); playTimer = on ? setInterval(() => lv?.image ? setFrame(frameIx + 1) : playFrames(false), 1000 / 6) : null;
@@ -1260,8 +1461,8 @@ function playFrames(on) {   // 播放：一秒 6 幀，循環；換題、按上�
 }
 $('framePrev').onclick = () => { playFrames(false); setFrame(frameIx - 1); };
 $('frameNext').onclick = () => { playFrames(false); setFrame(frameIx + 1); };
-document.querySelectorAll('.imgPick button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('.imgPick button').forEach(x => x.setAttribute('aria-pressed', x === b));
+document.querySelectorAll('.imgPick:not(.sndPick) button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.imgPick:not(.sndPick) button').forEach(x => x.setAttribute('aria-pressed', x === b));
   $('imgO').hidden = b.dataset.img !== 'O'; $('imgD').hidden = b.dataset.img !== 'D';
 });
 $('framePlay').onclick = () => playFrames(!playTimer);
@@ -1292,12 +1493,13 @@ function renderSizes() {
   const lib = Object.entries(src?.libs ?? {});
   const libBits = lib.reduce((a, [, v]) => a + v, 0);
   $('sprog').textContent = fmt(prog == null ? null : prog - libBits); $('spack').textContent = fmt(pack);
-  const libRow = !!lib.length || quickMode || godMode || GUIDE.some(g => g.id.startsWith('lib-') && !lockOf(g));   // 用得到函式庫以後一直留著這一行，不會用了才冒出來
+  const libRow = !!lib.length || allOpen() || GUIDE.some(g => g.id.startsWith('lib-') && !lockOf(g));   // 用得到函式庫以後一直留著這一行，不會用了才冒出來
   document.querySelectorAll('.lib').forEach(el => el.hidden = !libRow);
   $('slib').textContent = lib.length ? fmt(libBits) : '—'; $('slib').title = lib.map(([k, v]) => `${k} ${v}`).join('\n');
   $('total').innerHTML = total == null ? '—' : `${fmt(total)} <small>bits</small>`;
-  document.querySelectorAll('.img').forEach(el => el.hidden = !lv?.image);   // psnr、maxerr：只是參考值，decoder 讀不到
+  document.querySelectorAll('.img').forEach(el => el.hidden = !lv?.image || (el.classList.contains('pic') && !!lv.image.sound) || (el.classList.contains('snd') && !lv.image.sound));   // psnr（聲音題是 lsd）、maxerr：只是參考值，decoder 讀不到
   if (lv?.image) {
+    const d = last?.lsd?.[caseIx]; $('slsd').textContent = d == null ? '—' : `${(Math.ceil(d * 100) / 100).toFixed(2)} dB`;
     const p = last?.psnr?.[caseIx], m = last?.maxerr?.[caseIx];
     $('spsnr').textContent = !last?.psnr || caseIx >= last.psnr.length ? '—' : p == null ? '∞' : `${(Math.floor(p * 100) / 100).toFixed(2)} dB`;
     $('smaxerr').textContent = m == null ? '—' : m;
@@ -1311,14 +1513,15 @@ function renderResult() {
   const rows = isMulti() ? lv.cases.map((_, k) => [k + 1, over && k === r.case ? over : r?.caseSteps?.[k]]).concat([['total', over ?? r?.steps]]) : [['steps', over ?? r?.steps]];
   $('stepList').innerHTML = rows.concat([['limit', lv.limit ?? STEP_LIMIT]], lv.image && !lv.packSha ? [['encoder', r?.esteps], ['enc limit', encLimit()]] : []).map(([k, v]) => `<dt>${k}</dt><dd>${typeof v === 'string' ? v : fmt(v)}</dd>`).join('');
   const ok = r?.ok ? total : null;
-  $('stars').innerHTML = (lv.holes ? [] : lv.stars ?? []).map((t, i) => {
+  $('stars').innerHTML = (noStars(lv) ? [] : lv.stars ?? []).map((t, i) => {
     const c = ok != null && t != null && ok <= t ? ' class="got"' : '';
     return `<dt${c}><span class="stars">${'★'.repeat(i + 1)}</span></dt><dd${c}>${t == null ? '?' : fmt(t)}</dd>`;
   }).join('') + (lv.holes ? '' : `<dt>raw</dt><dd>${fmt(rawBits())}</dd>`) + (lv.image ? `<dt>tolerance</dt><dd>${tolText()}</dd>` : '');
-  renderOutput();
+  renderOutput(); if (lv.holes) easyHeat();
+  const can = canReplay(r); $('replayBtn').style.visibility = can ? '' : 'hidden'; $('replayBtn').disabled = !can; $('replayBtn').title = t('replayHint');
   const msg = $('msg'); msg.className = ''; msg.textContent = ''; msg.style.visibility = '';   // 畫圖動畫只在 showDraw 時才藏起結尾句
   if (!r) return;
-  if (r.ok && (lv.free || lv.holes)) { msg.className = 'good'; msg.textContent = (save.opts.lang === 'en' ? lv.outroEn : lv.outro) ?? t('correct'); }   // 結尾句是空字串（2-23）就什麼都不說
+  if (r.ok && noStars(lv)) { msg.className = 'good'; msg.textContent = (save.opts.lang === 'en' ? lv.outroEn : lv.outro) ?? t('correct'); }   // 結尾句是空字串（2-23）就什麼都不說
   else if (r.ok) { const k = starCount(lv, total); msg.className = 'good'; if (k) msg.innerHTML = starHTML(k); else msg.textContent = t('correct'); }
   else { msg.className = 'bad'; msg.textContent = (lv.holes ? r.stage === 'decoder' && r.line ? easyLine(r.line) : '' : r.line ? `${r.line}: ` : '') + r.error; }
 }
@@ -1355,16 +1558,17 @@ const drawing = (() => {
     const t = ux * n;
     let [x, y] = o;
     if (u < 1) {
-      g.lineWidth = 1.5 / k; g.strokeStyle = color('--gold'); g.globalAlpha = .18;   // 對焦好的圖淡淡留著，筆尖在上面描
+      const fi = Math.max(0, Math.min(1, ux / .06));   // 對焦完到開始描線之間淡入淡出，不要一下子跳出一堆圓
+      g.lineWidth = 1.5 / k; g.strokeStyle = color('--gold'); g.globalAlpha = 1 - .82 * fi;   // 對焦好的圖淡淡留著，筆尖在上面描
       g.beginPath(); for (const p of pts) g.lineTo(...p); g.closePath(); g.stroke();
       const arm = new Path2D(); arm.moveTo(x, y);
       g.lineWidth = 1 / k; g.strokeStyle = color('--line');
       for (const [f, r, a] of circles) {
-        g.globalAlpha = Math.min(.5, r / 120);   // 圓圈只當背景：大圓淡，小圓更淡，疊在筆尖也不搶線
+        g.globalAlpha = Math.min(.5, r / 120) * fi;   // 圓圈只當背景：大圓淡，小圓更淡，疊在筆尖也不搶線
         if (r * k > .5) { g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.stroke(); }   // 畫面上不到半個像素的圓不畫
         const q = 2 * Math.PI * (f * t + a) / n; x += r * Math.cos(q); y += r * Math.sin(q); arm.lineTo(x, y);
       }
-      g.globalAlpha = .6; g.strokeStyle = color('--dim'); g.stroke(arm); g.globalAlpha = 1;
+      g.globalAlpha = .6 * fi; g.strokeStyle = color('--dim'); g.stroke(arm); g.globalAlpha = 1;
     }
     g.lineWidth = 2 / k; g.strokeStyle = color('--gold'); g.beginPath();
     for (let i = 0; i < Math.min(n, Math.floor(t) + 1); i++) g.lineTo(...pts[i]);
@@ -1972,7 +2176,7 @@ function startWorker() {
     if (e.data.fail) { workerFailed(); return; }
     if (!job || e.data.id !== job.id) return;
     const j = job; job = null; clearInterval(j.tick); runIdle();
-    finish(j, e.data.out, e.data.err);
+    (j.replay ? finishReplay : finish)(j, e.data.out, e.data.err);
     if (pending) { const p = pending; pending = null; loud = pendingLoud; pendingLoud = 0; if (p === lv) run(); else loud = 0; }
   };
   worker.onerror = e => { e.preventDefault?.(); workerFailed(); };   // worker 檔或 importScripts 載不到：不會走到 fail 訊息
@@ -1989,7 +2193,7 @@ function runningMsg() {   // 執行中：轉圈加秒數；worker 還在載 Pyth
   const ms = performance.now() - job.t0; if (ms < SHOW_AFTER) return;
   if (!job.shown) { job.shown = true; $('run').textContent = 'stop'; $('run').classList.add('stop'); }
   const msg = $('msg'), sec = (ms / 1000).toFixed(1);
-  msg.className = 'run'; msg.innerHTML = `${SPIN}${workerReady ? t('running') : t('loadingPy')}　${sec} s`;
+  msg.className = 'run'; msg.innerHTML = `${SPIN}${workerReady ? t(job.replay ? 'replayLoading' : 'running') : t('loadingPy')}　${sec} s`;
 }
 function runIdle() { $('run').textContent = 'run'; $('run').classList.remove('stop'); }
 function stopRun() {   // 停止：收掉 worker（Python 停不下來，只能整個關掉），馬上開一個新的
@@ -1998,6 +2202,11 @@ function stopRun() {   // 停止：收掉 worker（Python 停不下來，只能�
   $('msg').className = 'bad'; $('msg').textContent = t('stopped');
 }
 const busy = () => !!job?.shown;   // run 鍵已經變成 stop
+function judgeArgs() {
+  const s = slot(), level = { id:lv.id, sym:lv.sym, limit:lv.limit ?? STEP_LIMIT, elimit:lv.elimit, image:lv.image, tol:lv.tol, ...(isMulti() ? { cases:lv.cases } : { data:lv.data }), ...(lv.relay ? { relay:HEARD + (lv.taught ?? '') } : {}) };   // 第六章：relay 題帶上節點聽過的東西（6-6 再加上地球教它的）
+  const given = lv.packSha ? lv.given : '';   // 快速體驗第三章：題目給的 pack（easyGiven 產生的）
+  return [JSON.stringify(level), s.encoder, s.decoder, s.pack, save.opts.lang, given];
+}
 function run() {
   if (lv?.draw?.kind === 'song') song.prime();
   if (lv?.draw?.kind === 'targets') targets.prime();
@@ -2009,9 +2218,7 @@ function run() {
     if (performance.now() - job.t0 < 1000) { pending = lv; pendingLoud = Math.max(pendingLoud, noisy); return; }
     clearInterval(job.tick); job = null; worker?.terminate(); startWorker();
   }
-  const s = slot(), L = lv, level = { id:lv.id, sym:lv.sym, limit:lv.limit ?? STEP_LIMIT, elimit:lv.elimit, image:lv.image, tol:lv.tol, ...(isMulti() ? { cases:lv.cases } : { data:lv.data }), ...(lv.relay ? { relay:HEARD } : {}) };   // 第六章：relay 題帶上節點聽過的東西
-  const given = lv.packSha ? lv.given : '';   // 快速體驗第三章：題目給的 pack（easyGiven 產生的）
-  const args = [JSON.stringify(level), s.encoder, s.decoder, s.pack, save.opts.lang, given], code = { encoder:s.encoder, decoder:s.decoder, pack:s.pack };   // code：跑的那一份，破紀錄時存成最佳解
+  const s = slot(), L = lv, args = judgeArgs(), code = { encoder:s.encoder, decoder:s.decoder, pack:s.pack };   // code：跑的那一份，破紀錄時存成最佳解
   if (!worker) {   // 沒有 worker：在畫面上判定（會凍住）
     $('msg').className = ''; $('msg').textContent = '…';
     const rev = editRev; setTimeout(() => { let out, err; try { out = judge(...args); } catch (e) { err = String(e.message ?? e); } finish({ L, s, rev, code, loud:noisy }, out, err); }, 0);
@@ -2034,7 +2241,7 @@ function finish({ L, s, rev, code, loud:noisy = 0 }, out, err) {
   if (r.ok) { const size = r.program + r.pack; if (s.best == null || size < s.best) { s.best = size; if (!L.holes && !L.draw) s.bestCode = code; persist(); } }
   if (current === 'chapter' && chap) refreshChapter();   // 跑完時已經回到選關：勾勾跟著更新
   if (!here) return;   // 跑的時候換了題目或改了程式：紀錄照存（那份程式真的做到了），畫面不動
-  last = r;
+  last = r; last.rev = rev; clearReplay();
   if (last.stage === 'program') last.stage = 'decoder';
   if (last.per) last.per = Object.fromEntries(Object.entries(last.per).map(([k, v]) => [+k, v]));
   if (last.stage) tab = last.stage;
@@ -2043,11 +2250,109 @@ function finish({ L, s, rev, code, loud:noisy = 0 }, out, err) {
   measureNow(); renderEditor(); if (lv.holes) easyTab(); renderResult();
   const onScreen = current === 'game';   // 判完時玩家已經離開題目：紀錄照存，不出聲、不開劇情動畫
   if (onScreen && noisy && (r.ok || noisy > 1)) {   // 玩家按的才出聲；快速體驗打字時自動跑的，只有過關才出聲
-    const k = r.ok && !lv.free && !lv.holes ? starCount(lv, r.program + r.pack) : 0;
+    const k = r.ok && !noStars(lv) ? starCount(lv, r.program + r.pack) : 0;
     Sound.sfx(!r.ok ? (r.diff != null ? 'wrong' : 'error') : k ? 'stars' : 'pass', k);
     if (r.ok && (lv.free || lv.holes) && !lv.draw && (save.opts.lang === 'en' ? lv.outroEn : lv.outro)) setTimeout(() => Sound.sfx('quindar'), 450);   // 船長要說話了
   }
   if (lv.draw && onScreen) showDraw(last.ok);
+}
+
+// 回放：出錯前的那幾步（最多 300 個敘述）。程式和資料一樣，跑出來就一樣：在 worker 裡重跑，只記出事前那一段的行號和變數。
+// 挑戰題幾千萬步也一樣：前面照常全速跑，不記。輸出錯了要先多跑一次，找出錯的那個值是哪一步寫出來的。
+// rp = { events: [[行號, 步數, 變數, 函式名, 外面的變數]], k: 目前第幾個, mark: 出事的那一個, d, error, rev }
+const canReplay = r => !!r && !r.ok && r.rev === editRev && (r.at != null && r.stage === 'decoder' || r.diff != null) && !lv?.draw;
+function replayLine() { return rp && rp.rev === editRev ? rp.events[rp.k][0] : null; }
+function clearReplay() {
+  if (last && !canReplay(last)) { $('replayBtn').style.visibility = 'hidden'; $('replayBtn').disabled = true; }   // 程式改了：舊的失敗不能拿新程式回放
+  if (!rp) return;
+  rp = null; renderLeftTab(); $('curBand').hidden = true;
+  $('easyCode').querySelectorAll('.cur').forEach(el => el.classList.remove('cur'));
+  if (!lv?.holes) renderGutter();
+}
+function startReplay() {
+  const r = last; if (!canReplay(r) || job || !lv) return;
+  const k = r.case ?? 0, start = (r.caseSteps ?? []).slice(0, k).reduce((a, b) => a + b, 0);
+  let d;
+  if (r.at != null) d = { case:k, start, step:r.at };
+  else {   // 輸出錯了：錯的那個值是哪一步寫出來的。輸出太短（沒有那個值）就看最後幾步
+    const out = r.outputs?.[k], at = r.worst ?? r.diff; let val = null;
+    if (out != null && lv.image) { const b = atob(out); if (at < b.length) val = b.charCodeAt(at); }
+    else if (out != null) { const c = Array.from(out)[r.diff]; if (c != null && lv.sym.indexOf(c) >= 0) val = lv.sym.indexOf(c); }
+    d = val != null ? { case:k, start, at, val } : { case:k, start, step:start + (r.caseSteps?.[k] ?? 0), ended:true };
+  }
+  const args = judgeArgs(), dbg = JSON.stringify(d), j = { id:++jobId, L:lv, rev:editRev, t0:performance.now(), replay:true, d };
+  if (!worker) { setTimeout(() => { let out, err; try { out = judge(...args, null, dbg); } catch (e) { err = String(e.message ?? e); } finishReplay(j, out, err); }, 0); return; }
+  job = j; worker.postMessage({ id:j.id, args, dbg }); job.tick = setInterval(runningMsg, 100);
+}
+function finishReplay(j, out, err) {
+  if (j.L !== lv || j.rev !== editRev) { if ($('msg').className === 'run') { $('msg').className = ''; $('msg').textContent = ''; } return; }
+  renderResult();   // 訊息換回原本的錯誤
+  if (err != null) { $('msg').className = 'bad'; $('msg').textContent = err.trim().split('\n').pop(); return; }
+  const r = JSON.parse(out), ev = r.events ?? [];
+  if (!ev.length) { $('msg').className = 'bad'; $('msg').textContent = t('replayNone'); return; }
+  let k = ev.length - 1;
+  if (r.mark != null) k = r.mark;   // 寫出錯的值的那一行（引擎在這一段每一步都看過）
+  else if (j.d.at != null && r.back) { for (let i = ev.length - 1; i >= 0; i--) if (ev[i][1] < r.end) { k = i; break; } }
+  rp = { events:ev, k, mark:k, d:j.d, error:r.error, rev:editRev, near:j.d.at != null && r.mark == null };
+  ltab = 'replay'; renderLeftTab(); renderReplay(true);
+}
+function replayVars(vars, prev, line) {   // 這一行用到的變數排在最前面
+  const used = new Set((line ?? '').replace(/#.*$/, '').match(/[A-Za-z_]\w*/g) ?? []);
+  const es = Object.entries(vars); es.sort((a, b) => used.has(b[0]) - used.has(a[0]));
+  return es.map(([n, v]) => {
+    const ch = prev && prev[n] !== v, e = s => s.replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' })[c]);
+    return ch ? `<b>${e(n)} = ${e(v)}</b>` : `<i>${e(n)}</i> = ${e(v)}`;
+  }).join('\n');
+}
+function renderReplay(scroll) {
+  if (!rp) return;
+  const ev = rp.events[rp.k], pv = rp.events[rp.k - 1], same = pv && pv[3] === ev[3];
+  const sl = $('replaySlider'); sl.max = rp.events.length - 1; sl.value = rp.k;
+  const zh = save.opts.lang === 'zh';
+  let info = `<b>${t('replayAt').replace('{n}', fmt(ev[1]))}</b>`;
+  if (ev[3]) info += `　${t('replayFn').replace('{f}', ev[3])}`;
+  if (lv.holes) { const h = easyLine(ev[0]); if (h) info += `　${h.replace(/[:：]\s*$/, '')}`; }
+  if (rp.k === rp.mark) info += '<br>' + (rp.d.at != null ? (rp.near ? t('replayNear') : '') + replayWhat(rp.d.at) + (isWorst(rp) ? t('replayWorst') : '') : `<span class="bad">${t(rp.d.ended ? 'replayEnd' : 'replayCrash')}${(rp.error ?? last?.error ?? '').replace(/[&<>]/g, '')}</span>`);
+  else if (rp.k > rp.mark) info += '<br>' + (zh ? '（出事之後）' : '(after it went wrong)');
+  $('replayInfo').innerHTML = info;
+  const src = (last?.generated ?? slot().decoder ?? '').split('\n')[ev[0] - 1];
+  let html = replayVars(ev[2], same ? pv[2] : null, src);
+  if (ev[3]) html = `<h3>${ev[3]}()</h3>${html}<h3>${t('replayGlobals')}</h3>${replayVars(ev[4], same ? pv[4] : null, src)}`;
+  $('replayVars').innerHTML = html;
+  if (lv.holes) {
+    if (tab !== 'decoder') { tab = 'decoder'; easyTab(); }   // 在 encoder 分頁按的：換回有洞的範本
+    $('easyCode').querySelectorAll('.cur').forEach(el => el.classList.remove('cur'));
+    const row = easyRows[easyDec[ev[0]]];
+    if (row) { row.classList.add('cur'); if (scroll || !inView(row, $('easy'))) row.scrollIntoView({ block:'center' }); }
+    return;
+  }
+  if (tab !== 'decoder') { tab = 'decoder'; renderEditor(); } else renderGutter();
+  const row = $('gutter').querySelector('.cur'), ta = $('code');
+  if (row && (scroll || row.offsetTop < ta.scrollTop || row.offsetTop + row.offsetHeight > ta.scrollTop + ta.clientHeight)) { ta.scrollTop = row.offsetTop - ta.clientHeight / 3; syncScroll(); }
+}
+function replayWhat(i) {   // 寫出的是哪一個：文字題第幾個字，圖片題哪一格（影片加第幾幀）
+  if (!lv.image) return t('replayWrote').replace('{i}', i + 1);
+  const sp = lv.image, px = Math.floor(i / (sp.fmt === 'rgb24' ? 3 : 1)), n = sp.w * sp.h, f = Math.floor(px / n), p = px % n;
+  return t('replayPixel').replace('{xy}', `x=${p % sp.w}, y=${Math.floor(p / sp.w)}`).replace('{f}', nFrames() > 1 ? t('replayFrame').replace('{f}', f) : '');
+}
+const isWorst = rp => last?.worst != null && rp.d.at === last.worst;
+const inView = (el, box) => { const a = el.getBoundingClientRect(), b = box.getBoundingClientRect(); return a.top >= b.top && a.bottom <= b.bottom; };
+function replayGo(k) { if (!rp) return; rp.k = Math.max(0, Math.min(rp.events.length - 1, k)); renderReplay(false); }
+$('replayPrev').onclick = () => replayGo(rp.k - 1);
+$('replayNext').onclick = () => replayGo(rp.k + 1);
+$('replaySlider').oninput = e => replayGo(+e.target.value);
+$('replayBtn').onclick = () => startReplay();
+// 快速體驗：每一行花的步數畫在範本的行上（框裡的幾行加在一起）
+function easyHeat() {
+  const rows = $('easyCode').children; for (const el of rows) { el.style.backgroundColor = ''; el.title = ''; }
+  const L = last?.lines; if (!L || last.rev !== editRev) return;
+  const per = new Map(), sum = L.reduce((a, b) => a + b, 0);
+  L.forEach((v, i) => { const row = i && easyRows[easyDec[i]]; if (row && v) per.set(row, (per.get(row) ?? 0) + v); });
+  const max = Math.max(0, ...per.values()), zh = save.opts.lang === 'zh';
+  for (const [row, v] of per) {
+    if (!row.classList.contains('hole')) row.style.backgroundColor = `rgba(228,207,160,${(0.04 + 0.22 * Math.log1p(v) / Math.log1p(max)).toFixed(3)})`;
+    row.title = zh ? `${fmt(v)} 步（${(100 * v / sum).toFixed(1)}%）` : `${fmt(v)} steps (${(100 * v / sum).toFixed(1)}%)`;
+  }
 }
 
 document.querySelectorAll('.backLevel').forEach(b => b.onclick = () => openChapter(chap));
@@ -2061,13 +2366,13 @@ function showLoadBest() {   // 現在寫的不是最佳解：給 best 載回；�
 $('loadBest').onclick = () => {
   const s = slot(), cur = Object.fromEntries(CODE.map(k => [k, s[k]]));
   if ($('loadBest').dataset.mode === 'best') { Object.assign(s, s.bestCode); s.draftCode = cur; } else Object.assign(s, s.draftCode);
-  editRev++; last = null; live = null; persist();
+  editRev++; clearReplay(); last = null; live = null; persist();
   renderEditor(); renderResult(); measureSoon();
 };
 $('start').onclick = () => { quickMode = godMode = false; go('chapters'); };
 $('quick').onclick = () => { quickMode = true; godMode = false; go('chapters'); };
 $('god').onclick = () => { quickMode = false; godMode = true; go('chapters'); };
-$('code').addEventListener('input', () => { if (!$('code').readOnly) { editRev++; slot()[tab] = $('code').value; persist(); showLoadBest(); renderGutter(); measureSoon(); } });
+$('code').addEventListener('input', () => { if (!$('code').readOnly) { editRev++; clearReplay(); slot()[tab] = $('code').value; persist(); showLoadBest(); renderGutter(); measureSoon(); } });
 $('code').addEventListener('scroll', syncScroll);
 function codeKeys(c, e, go) {   // 寫程式的框共用：Ctrl/⌘+Enter 執行，Enter 自動縮排，Backspace 在縮排裡一次退一層
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); go(); }

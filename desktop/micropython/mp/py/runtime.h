@@ -163,6 +163,19 @@ static inline void mp_globals_set(mp_obj_dict_t *d) {
     }
 }
 
+// CIC: cache for global/builtin name lookups (mp_load_global); an entry is valid while cic_map_epoch is unchanged.
+// The VM checks it inline and only calls mp_load_global on a miss.
+typedef struct { qstr qst; mp_map_t *map; size_t epoch; mp_map_elem_t *elem; } cic_gcache_t;
+extern cic_gcache_t cic_gcache[256];
+static inline cic_gcache_t *cic_gcache_slot(qstr qst, mp_map_t *gmap) {
+    return &cic_gcache[(qst ^ ((uintptr_t)gmap >> 5) ^ (qst >> 8)) & 255];
+}
+static inline mp_obj_t cic_load_global_cached(qstr qst) {
+    mp_map_t *gmap = &mp_globals_get()->map;
+    cic_gcache_t *ce = cic_gcache_slot(qst, gmap);
+    return ce->qst == qst && ce->map == gmap && ce->epoch == cic_map_epoch ? ce->elem->value : MP_OBJ_NULL;
+}
+
 void mp_globals_locals_set_from_nlr_jump_callback(void *ctx_in);
 void mp_call_function_1_from_nlr_jump_callback(void *ctx_in);
 

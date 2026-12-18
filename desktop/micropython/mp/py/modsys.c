@@ -35,6 +35,8 @@
 #include "py/stream.h"
 #include "py/smallint.h"
 #include "py/runtime.h"
+#include "py/bc.h"
+#include "py/objfun.h"
 #include "py/persistentcode.h"
 #include "extmod/modplatform.h"
 #include "genhdr/mpversion.h"
@@ -220,6 +222,128 @@ static mp_obj_t mp_sys_print_exception(size_t n_args, const mp_obj_t *args) {
 MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mp_sys_print_exception_obj, 1, 2, mp_sys_print_exception);
 
 #if MICROPY_PY_SYS_EXC_INFO
+
+// CIC: sys._getframe(depth=0): frame objects with f_lineno, f_code (co_name, co_filename) and f_back,
+// enough for engine.py to find which line of the player's program is running. No f_locals.
+mp_code_state_t *cic_cur_state;
+
+// CIC: sys._linemap(file, lines): the desktop compile() writes the instrumented AST back as source, where
+// statements can land on other lines. lines[i] = the original line of written line i; frames and tracebacks
+// of that file report the original line, like CPython does when compiling the AST directly.
+size_t cic_map_line(qstr file, size_t line) {
+    mp_obj_t m = MP_STATE_VM(cic_lmap);
+    if (m != MP_OBJ_NULL && m != mp_const_none && file == MP_STATE_VM(cic_lmap_file)) {
+        size_t n;
+        mp_obj_t *items;
+        mp_obj_tuple_get(m, &n, &items);
+        if (line < n) {
+            return MP_OBJ_SMALL_INT_VALUE(items[line]);
+        }
+    }
+    return line;
+}
+static mp_obj_t mp_sys__linemap(mp_obj_t file, mp_obj_t lines) {
+    MP_STATE_VM(cic_lmap_file) = mp_obj_str_get_qstr(file);
+    MP_STATE_VM(cic_lmap) = lines == mp_const_none ? mp_const_none : mp_obj_new_tuple(0, NULL);
+    if (lines != mp_const_none) {
+        size_t n;
+        mp_obj_t *items;
+        mp_obj_get_array(lines, &n, &items);
+        for (size_t i = 0; i < n; i++) {
+            mp_obj_get_int(items[i]);
+        }
+        MP_STATE_VM(cic_lmap) = mp_obj_new_tuple(n, items);
+    }
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_2(mp_sys__linemap_obj, mp_sys__linemap);
+
+typedef struct { mp_obj_base_t base; qstr name; qstr file; } cic_code_obj_t;
+typedef struct { mp_obj_base_t base; mp_code_state_t *cs; size_t lineno; qstr name; qstr file; } cic_frame_obj_t;
+
+static void cic_code_attr(mp_obj_t self_in, qstr attr, mp_obj_t *dest) {
+    cic_code_obj_t *self = MP_OBJ_TO_PTR(self_in);
+    if (dest[0] != MP_OBJ_NULL) {
+        return;
+    }
+    if (attr == MP_QSTR_co_name) {
+        dest[0] = MP_OBJ_NEW_QSTR(self->name);
+    } else if (attr == MP_QSTR_co_filename) {
+        dest[0] = MP_OBJ_NEW_QSTR(self->file);
+    }
+}
+static MP_DEFINE_CONST_OBJ_TYPE(cic_type_code, MP_QSTR_code, MP_TYPE_FLAG_NONE, attr, cic_code_attr);
+
+static const mp_obj_type_t cic_type_frame;
+
+static mp_obj_t cic_make_frame(mp_code_state_t *cs) {
+    cic_frame_obj_t *f = mp_obj_malloc(cic_frame_obj_t, &cic_type_frame);
+    f->cs = cs;
+    const byte *ip = cs->fun_bc->bytecode;
+    MP_BC_PRELUDE_SIG_DECODE(ip);
+    MP_BC_PRELUDE_SIZE_DECODE(ip);
+    const byte *line_info_top = ip + n_info;
+    const byte *bytecode_start = ip + n_info + n_cell;
+    size_t bc = cs->ip - bytecode_start;
+    qstr block_name = mp_decode_uint_value(ip);
+    for (size_t i = 0; i < 1 + n_pos_args + n_kwonly_args; ++i) {
+        ip = mp_decode_uint_skip(ip);
+    }
+    #if MICROPY_EMIT_BYTECODE_USES_QSTR_TABLE
+    f->name = cs->fun_bc->context->constants.qstr_table[block_name];
+    f->file = cs->fun_bc->context->constants.qstr_table[0];
+    #else
+    f->name = block_name;
+    f->file = cs->fun_bc->context->constants.source_file;
+    #endif
+    (void)n_state; (void)n_exc_stack; (void)scope_flags; (void)n_def_pos_args;
+    f->lineno = cic_map_line(f->file, mp_bytecode_get_source_line(ip, line_info_top, bc));
+    return MP_OBJ_FROM_PTR(f);
+}
+
+static void cic_frame_attr(mp_obj_t self_in, qstr attr, mp_obj_t *dest) {
+    cic_frame_obj_t *self = MP_OBJ_TO_PTR(self_in);
+    if (dest[0] != MP_OBJ_NULL) {
+        return;
+    }
+    if (attr == MP_QSTR_f_lineno) {
+        dest[0] = MP_OBJ_NEW_SMALL_INT(self->lineno);
+    } else if (attr == MP_QSTR_f_code) {
+        cic_code_obj_t *c = mp_obj_malloc(cic_code_obj_t, &cic_type_code);
+        c->name = self->name;
+        c->file = self->file;
+        dest[0] = MP_OBJ_FROM_PTR(c);
+    } else if (attr == MP_QSTR_f_back) {
+        dest[0] = mp_const_none;
+        // only while this frame is still running
+        for (mp_code_state_t *cs = cic_cur_state; cs != NULL; cs = cs->cic_prev) {
+            if (cs == self->cs) {
+                if (cs->cic_prev != NULL) {
+                    dest[0] = cic_make_frame(cs->cic_prev);
+                }
+                break;
+            }
+        }
+    } else if (attr == MP_QSTR_f_locals) {
+        dest[0] = mp_obj_new_dict(0);
+    }
+}
+static MP_DEFINE_CONST_OBJ_TYPE(cic_type_frame, MP_QSTR_frame, MP_TYPE_FLAG_NONE, attr, cic_frame_attr);
+
+static mp_obj_t mp_sys__getframe(size_t n_args, const mp_obj_t *args) {
+    mp_int_t depth = n_args ? mp_obj_get_int(args[0]) : 0;
+    mp_code_state_t *cs = cic_cur_state;
+    while (cs != NULL && depth > 0) {
+        cs = cs->cic_prev;
+        depth--;
+    }
+    if (cs == NULL) {
+        mp_raise_ValueError(MP_ERROR_TEXT("call stack is not deep enough"));
+    }
+    return cic_make_frame(cs);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(mp_sys__getframe_obj, 0, 1, mp_sys__getframe);
+
 static mp_obj_t mp_sys_exc_info(void) {
     mp_obj_t cur_exc = MP_OBJ_FROM_PTR(MP_STATE_VM(cur_exception));
     mp_obj_tuple_t *t = MP_OBJ_TO_PTR(mp_obj_new_tuple(3, NULL));
@@ -359,6 +483,8 @@ static const mp_rom_map_elem_t mp_module_sys_globals_table[] = {
     #endif
     #if MICROPY_PY_SYS_EXC_INFO
     { MP_ROM_QSTR(MP_QSTR_exc_info), MP_ROM_PTR(&mp_sys_exc_info_obj) },
+    { MP_ROM_QSTR(MP_QSTR__getframe), MP_ROM_PTR(&mp_sys__getframe_obj) },
+    { MP_ROM_QSTR(MP_QSTR__linemap), MP_ROM_PTR(&mp_sys__linemap_obj) },
     #endif
     #if MICROPY_PY_SYS_GETSIZEOF
     { MP_ROM_QSTR(MP_QSTR_getsizeof), MP_ROM_PTR(&mp_sys_getsizeof_obj) },
@@ -399,6 +525,8 @@ MP_REGISTER_ROOT_POINTER(mp_obj_list_t mp_sys_argv_obj);
 #if MICROPY_PY_SYS_EXC_INFO
 // current exception being handled, for sys.exc_info()
 MP_REGISTER_ROOT_POINTER(mp_obj_base_t * cur_exception);
+MP_REGISTER_ROOT_POINTER(mp_obj_t cic_lmap);
+MP_REGISTER_ROOT_POINTER(qstr cic_lmap_file);
 #endif
 
 #if MICROPY_PY_SYS_ATEXIT

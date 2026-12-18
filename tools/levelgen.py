@@ -1,4 +1,4 @@
-# 第三、四章的圖片和影片不存在 levels.js 裡，改由產生器（ch3/gen.py、ch4/gen.py）即時算出來。
+# 第三、四、五章的圖片、影片和聲音不存在 levels.js 裡，改由產生器（ch3/gen.py、ch4/gen.py）即時算出來。
 # 瀏覽器（Pyodide）和 Python 工具都用這個檔：make(id) 產生一題的像素，打包成 levels.js 原本的格式（base64(zlib)），
 # 並附上每一筆的指紋（sha256 前 16 字），和 levels.js 記下的 gen.sha 比對，對不上就是資料變了。
 # 產生器只用 random.Random(固定種子) 和 math；Pyodide（WebAssembly）在每個瀏覽器算出來都一樣，
@@ -21,7 +21,7 @@ def _load(ch):
 _MODS = {}
 def _funcs():
     if not _MODS:
-        for ch in ('ch3', 'ch4'):
+        for ch in ('ch3', 'ch4', 'ch5'):
             m = _load(ch)
             for f in m.LEVELS:
                 _MODS[f.__name__[3:].replace('_', '-')] = (ch, f)
@@ -43,9 +43,9 @@ def bits_pack(blob):   # '0'/'1' 的文字（可以有換行）→ (base64, bit 
 def bits_unpack(b64, n):   # 反過來，排成每行 64 個（和 levels.js 原本的 blob 一樣；index.html 的 blobText 同一個做法）
     s = ''.join(f'{x:08b}' for x in base64.b64decode(b64))[:n]
     return '\n'.join(s[i:i + 64] for i in range(0, n, 64))
-def run_plain(dec, pack):   # 遊戲語言的 decoder 用一般的 Python 跑（不插樁、不計步，快很多）：環境和 engine._exec 一樣，函式庫先放
+def run_plain(dec, pack, env=None):   # 遊戲語言的 decoder 用一般的 Python 跑（不插樁、不計步，快很多）：環境和 engine._exec 一樣，函式庫先放
     import engine
-    g = {'__builtins__': {}, 'range': range, 'len': len, 'abs': abs, 'int': int, 'min': min, 'max': max, 'pack': pack}
+    g = {'__builtins__': {}, 'range': range, 'len': len, 'abs': abs, 'int': int, 'min': min, 'max': max, 'pack': pack, **(env or {})}
     exec(''.join(engine.LIBSRC.values()).replace('p = [0]', '_p = [0]').replace('p[0]', '_p[0]'), g)   # 和 engine._LIBCODE 一樣改名，decoder 用 p 也不會撞到
     exec(dec, g)
     return g
@@ -81,7 +81,8 @@ def text_cases(src, sym):   # 回傳每一筆的資料（字串）
     per = [pack_dec(p) for p in src['per']] if 'per' in src else [None]
     out = []
     for p in per:
-        g = run_plain(src['dec'], engine.join_pack(shared, p) if p is not None else shared)
+        env = {'relay': engine.Relay(src['relay'], sym)} if 'relay' in src else None   # 第六章：節點聽過的文字（每一筆重新開始）
+        g = run_plain(src['dec'], engine.join_pack(shared, p) if p is not None else shared, env)
         out.append(''.join(sym[i] for i in engine._symbols(g['data'], sym)))
     return out
 def sha_text(t): return hashlib.sha256(t.encode('utf-8')).hexdigest()[:16]
@@ -97,10 +98,13 @@ def make(id, dec=None, blob=None):   # 給瀏覽器：回傳 JSON {packed: [...]
 
 # 快速體驗第三章：題目給的 pack 不存在 easy.js，由 encoder 分頁顯示的那份 encoder（encView）跑這一題的圖片產生（不計步，和 run_plain 一樣），
 # 和 easy.js 記下的指紋（packSha）比對。回傳 JSON {given: pack 的 JSON 文字（多筆時是 [共用, 每筆…]）, sha}。
-def easy_pack(enc, packed, multi):   # packed：這一題每一筆的 base64(zlib)（JSON 字串）；multi：多筆
+def easy_pack(enc, packed, multi, spec=''):   # packed：這一題每一筆的 base64(zlib)（JSON 字串）；multi：多筆；spec：影片題的 image（JSON），encoder 的 img 照正式題一樣分成每一幀
     import engine
     cs = [list(engine.load_target(x)) for x in json.loads(packed)]
-    g = {'__builtins__': {}, 'range': range, 'len': len, 'abs': abs, 'int': int, 'min': min, 'max': max, 'str': str, 'program': '', 'img': cs if multi else cs[0]}
+    sp = json.loads(spec) if spec else {}
+    snd = bool(sp.get('sound'))   # 聲音題：encoder 的變數叫 snd，多聲道時是每個聲道一個 list
+    if sp.get('frames', 1) > 1 or snd and sp.get('h', 1) > 1: cs = [engine.split_frames(c, sp) for c in cs]
+    g = {'__builtins__': {}, 'range': range, 'len': len, 'abs': abs, 'int': int, 'min': min, 'max': max, 'str': str, 'program': '', 'snd' if snd else 'img': cs if multi else cs[0]}
     exec(''.join(engine.LIBSRC.values()).replace('p = [0]', '_p = [0]').replace('p[0]', '_p[0]'), g)
     exec(enc, g)
     b = g['pack']
@@ -109,10 +113,10 @@ def easy_pack(enc, packed, multi):   # packed：這一題每一筆的 base64(zli
     return json.dumps({'given': t, 'sha': hashlib.sha256(t.encode('ascii')).hexdigest()[:16]})
 
 
-def fill(L):   # 給 Python 工具：levels.js 讀進來的一題，有 gen 就補上 data／cases（打包過的字串），並核對指紋
+def fill(L, heard=''):   # 給 Python 工具：levels.js 讀進來的一題，有 gen 就補上 data／cases（打包過的字串），並核對指紋；heard：第六章節點聽過的（存在 6-1）
     if 'blob64' in L: L['blob'] = bits_unpack(L.pop('blob64'), L.pop('blobN'))
     if 'gen' in L and 'image' not in L:   # 文字題：跑作者解，或劇情題自己的 dec
-        src = L.pop('src') if 'src' in L else {'dec': L['dec'], 'blob': L['blob']}
+        src = L.pop('src') if 'src' in L else {'dec': L['dec'], 'blob': L['blob'], **({'relay': heard + L.get('taught', '')} if L.get('relay') else {})}
         T = text_cases(src, L['sym']); g = L.pop('gen')
         assert [sha_text(t) for t in T] == g['sha'], (L['id'], g['sha'])
         if g.get('multi'): L['cases'] = T
@@ -130,6 +134,7 @@ def fill(L):   # 給 Python 工具：levels.js 讀進來的一題，有 gen 就�
 
 def levels_json(js):   # 給 Python 工具：levels.js 的 JSON 文字 → dict，產生器的題目補好 data／cases
     D = json.loads(js)
+    heard = next((L['heard'] for ch in D.values() for L in ch if 'heard' in L), '')
     for ch in D.values():
-        for L in ch: fill(L)
+        for L in ch: fill(L, heard)
     return D

@@ -239,14 +239,13 @@ mp_obj_t MICROPY_WRAP_MP_LOAD_NAME(mp_load_name)(qstr qst) {
 
 // CIC: cache of resolved names (globals miss -> builtins), valid while cic_map_epoch is unchanged.
 // The epoch moves when any map gains or loses a str key, when entries move (rehash) and at every gc.
-typedef struct { qstr qst; mp_map_t *map; size_t epoch; mp_map_elem_t *elem; } cic_gcache_t;
-static cic_gcache_t cic_gcache[256];
+cic_gcache_t cic_gcache[256];
 
 mp_obj_t MICROPY_WRAP_MP_LOAD_GLOBAL(mp_load_global)(qstr qst) {
     // logic: search globals, builtins
     DEBUG_OP_printf("load global %s\n", qstr_str(qst));
     mp_map_t *gmap = &mp_globals_get()->map;
-    cic_gcache_t *ce = &cic_gcache[(qst ^ ((uintptr_t)gmap >> 5) ^ (qst >> 8)) & 255];
+    cic_gcache_t *ce = cic_gcache_slot(qst, gmap);
     if (ce->qst == qst && ce->map == gmap && ce->epoch == cic_map_epoch) {
         return ce->elem->value;
     }

@@ -31,7 +31,7 @@ bad = 0
 for L in levels:
     src = LV[L['from']]; L['given'] = ''
     if L['packSha']:   # 第三章：題目給的 pack 由 encView 產生
-        multi = 'cases' in src; out = json.loads(levelgen.easy_pack(L['view'], json.dumps(src['cases'] if multi else [src['data']]), multi))
+        multi = 'cases' in src; out = json.loads(levelgen.easy_pack(L['view'], json.dumps(src['cases'] if multi else [src['data']]), multi, json.dumps(src.get('image', {}))))
         if out['sha'] != L['packSha']: print(L['id'], 'packSha MISMATCH', out['sha'], L['packSha']); bad += 1; continue
         L['given'] = out['given']; L['givenRaw'] = json.loads(out['given'])
     level = json.dumps({'sym': src.get('sym'), 'limit': L['limit'], **{k: src[k] for k in ('cases', 'data', 'image', 'tol', 'elimit') if k in src}})
@@ -45,9 +45,10 @@ for L in levels:
         ok = ok and rr.get('ok')
     if L['view']:   # 第三章：用 engine（計步）跑 encView，要和不計步產生的 pack 一樣
         multi = 'cases' in src; spec = src['image']
-        ein = [(split_frames(c, spec) if spec.get('frames', 1) > 1 else list(c)) for c in (load_target(x) for x in (src['cases'] if multi else [src['data']]))]
+        snd = bool(spec.get('sound'))   # 聲音題：變數叫 snd，多聲道分成每個聲道
+        ein = [(split_frames(c, spec) if spec.get('frames', 1) > 1 or snd and spec['h'] > 1 else list(c)) for c in (load_target(x) for x in (src['cases'] if multi else [src['data']]))]
         try:
-            _, shared, per, _ = run_encoder(L['view'], ein if multi else ein[0], '', multi, 'img', 10 ** 10)
+            _, shared, per, _ = run_encoder(L['view'], ein if multi else ein[0], '', multi, 'snd' if snd else 'img', 10 ** 10)
             same = ([shared] + per if multi else shared) == L['givenRaw']
         except GameError as e:
             same = False; print(L['id'], 'encView FAILS:', e.args[0][:80])

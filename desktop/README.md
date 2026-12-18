@@ -3,9 +3,9 @@
 網頁版照舊用 Pyodide（從 CDN 即時下載）。桌面版改用原生的 MicroPython（600 KB），和遊戲一起打包，不用連網。
 engine.py、tools/levelgen.py 和產生器兩邊共用同一份；MicroPython 缺的東西在這裡補齊。
 
-- `micropython/`：`sh desktop/micropython/build.sh` 編出來（下載我們的 MicroPython 分支和 miniz 原始碼，約 20 秒，600 KB）。
-  MicroPython 原始碼放在本 repo 的 **`micropython-cic` 分支**（官方 1.29.0 起頭，每個修正一個 commit，MIT 授權照舊），
-  build.sh 釘住其中一個 commit；改了分支就把 build.sh 的 `MP` 換成新 commit。分支上改的地方：
+- `micropython/`：`sh desktop/micropython/build.sh` 編出來（只下載 miniz，約 20 秒，600 KB）。
+  **MicroPython 原始碼直接放在 `micropython/mp/`**（官方 1.29.0，去掉用不到的移植和子模組，7 MB，MIT 授權照舊），
+  main 一直帶著它，之後要編 Windows、macOS 版都從這裡編。改過的地方和檔案列在 `mp/CIC_CHANGES.md`：
   - 補上 `int.bit_length`、`math.hypot`（照抄 CPython 的演算法，結果逐位元一樣）。
   - **字典照插入順序**，`popitem()` 拿最後一個（和 CPython 3.7+ 一樣）。產生器 4-4 靠它。
   - **`sort`／`sorted` 穩定，key 每個元素只叫一次**。
@@ -19,32 +19,44 @@ engine.py、tools/levelgen.py 和產生器兩邊共用同一份；MicroPython �
   - 速度：字典最多 2/3 滿；串列、bytearray、字串緩衝按比例長大；qstr（名字）查表改成雜湊索引（原本線性搜尋，`str(i)` 慢 5 倍）；
     gc 配置一塊的快速路徑；浮點數加減乘除比較的快速路徑；**長字串的 `s[i]`、`len(s)`、`find` 從 O(n) 變 O(1)**
     （UTF-8 字串每次索引都要從頭數；現在對最近用到的 8 個長字串記住每 64 個字的位置）。
+  - **新版計步（lean，以區塊收費）需要的**：`sys._getframe`（f_lineno、f_code、f_back）、`sys._linemap`
+    （插樁後寫回的原始碼行號會錯開，frame 和 traceback 換回原本的行號，和 CPython 直接編譯語法樹一樣）、`{**d}` 字典展開。
+  - 速度（2026-12-18 深夜，配合新版計步）：全域名字查詢快取直接在直譯器迴圈裡檢查；`type(x)` 不走一般的呼叫；
+    小整數和大整數比大小（engine 的 `-2**62 < x < 2**62` 檢查，2⁶² 剛好超出 MicroPython 的小整數）直接看大整數的位數和正負。
   - `cic` variant：開 `next(it, 預設)`、可改 builtins；關掉 `_thread`、ssl、btree、ffi、socket、檔案系統這些用不到的模組（不需要子模組，執行檔小一半）；-O2。
 - `micropython/cicmeter/ciczlib.c`：用 miniz（MIT）做 zlib 壓縮、解壓（`_ciczlib`），速度和壓縮率和 CPython 的 zlib 同級；+24 KB。
 - `micropython/cicmeter/cicrandom.c`：和 CPython 一樣的 Mersenne Twister（random、getrandbits、gauss），`lib/random.py` 有它就用。
-- `micropython/cicmeter/`：engine 計步函式（_t、_op、_cmp、_many……）的 C 版。engine.py 找得到 `_cicmeter` 就用它（網頁版沒有，照舊用 Python 版）。
+- `micropython/cicmeter/`：計步用到的 C 版。新版 engine.py 找得到 `_cicmeter` 就用它的 `scan`、`size`（網頁版沒有，照舊用 Python 版）；
   規則逐條照抄 engine.py，改 engine 的計步規則時這裡要一起改，run_cases.py 會抓到對不上的地方。
+  `make`（舊版逐行計步的 _t、_op、_cmp……）是 PR 101 之前的規則，新版 engine 已經不用。
 - `runtime/main.py`：殼呼叫的入口。一行一個 JSON：`{"id", "fn", "args"}` → `{"id", "out"}`／`{"id", "err"}`，
   fn 是 judge、measure、make、make_text、easy_pack（和網頁版 worker 呼叫的一樣）。
-- `runtime/boot.py`：先跑這支。`compile()` 收到 ast 節點時寫回原始碼再編；把玩家程式裡的 print、sorted 這些內建名字改名（網頁版的 exec 碰不到它們）。
-- `runtime/lib/`：MicroPython 沒有或不夠的模組。`ast.py` 是遊戲語法的剖析器（節點、欄位、行號和 CPython 3.12 一樣），
+- `runtime/boot.py`：先跑這支。`compile()` 收到 ast 節點時寫回原始碼再編（每個敘述盡量留在原本那一行，錯開的行號交給 `sys._linemap` 換回）；把玩家程式裡的 print、sorted 這些內建名字改名（網頁版的 exec 碰不到它們）。
+- `runtime/lib/`：MicroPython 沒有或不夠的模組。`ast.py` 是遊戲語法的剖析器（節點、欄位、行號和 CPython 3.12 一樣；
+  整串非負整數的 list 一次讀完，2-6 那種 12 萬字的資料剖析快 4 倍），
   `random.py` 和 CPython 的 Mersenne Twister 逐位元一樣，另有 operator、base64、zlib、hashlib、json、collections、os.path、importlib.util。
 
 ## 檢查（都要在專案根目錄跑）
 
     node desktop/tests/corpus.mjs > corpus.json                                # levels.js、easy.js、作者解裡所有的程式
     python3 -I desktop/tests/ast_check.py corpus.json                         # 剖析器 vs CPython ast
-    python3 -I desktop/tests/make_cases.py cases.jsonl                         # CPython 跑 59 題 × 3 份作者解
+    python3 -I desktop/tests/make_cases.py cases.jsonl                         # CPython 跑每一題 × 3 份作者解（目前 201 筆）
     MICROPYPATH=desktop/runtime/lib:. micropython -X heapsize=1024M desktop/tests/run_cases.py cases.jsonl
     node desktop/tests/levelgen_calls.mjs > calls.jsonl
     MICROPYPATH=desktop/runtime/lib:. micropython -X heapsize=1024M desktop/tests/levelgen_check.py calls.jsonl
 
-2026-12-18 結果（Linux x64）：177 筆判題的大小、步數、輸出、誤差全部和 CPython 一樣；71 筆產生器指紋全部一樣；
+2026-12-18 深夜結果（Linux x64，main 的新版計步）：201 筆判題的大小、步數、每行步數、錯誤行號、輸出、誤差全部和 CPython 一樣；
+99 筆產生器和快速體驗 pack 的指紋全部一樣；
+MicroPython 自己的測試 849 個過 843 個（沒過的見下面，另一個 select_poll_fd 是這台機器的環境問題，原版也不過）。
+速度：201 筆作者解 CPython 3.13 約 41 秒、MicroPython 約 45 秒（合併新版計步時是 60 秒）。
+
+較早（舊版逐行計步）：177 筆判題全部和 CPython 一樣；71 筆產生器指紋全部一樣；
 另外用亂數比對過：集合 400 組操作（和網頁版 Pyodide 逐行一樣）、10 萬個浮點數的 repr／round／format、2 萬組整數浮點數運算、
 2.6 萬種切片、長中文字串的索引和 find，全部和 CPython 一樣。
 MicroPython 自己的測試（basics、float、misc、unicode、micropython）750 個過 745 個，沒過的 5 個都是故意和官方不同：
 help(int) 多了 bit_length、`'%.2f' % 8.8888e32` 照 CPython 印完整數字、步進切片不再丟錯、集合走訪會配置記憶體（鎖住 heap 時，只有微控制器的中斷會用到）。
 速度：177 筆作者解 CPython 3.13 共 51 秒、MicroPython 18 秒（計步改成 C 之前是 267 秒）。
+新版計步把大部分計步做在玩家程式裡（區塊開頭一次加），CPython 快了很多，C 版能幫的就只剩 scan、size。
 
 | 小測試（秒） | CPython 3.13 | 我們的 MicroPython |
 |---|---|---|
@@ -97,9 +109,11 @@ MicroPython 要做到同樣得改整個物件表示法，目前不划算。
 - **殼**：Tauri（sidecar）和 Neutralino（extension）都可以開 `micropython runtime/main.py` 當子程序，
   畫面把網頁版 judge-worker.js／gen-worker.js 的 postMessage 換成寫 stdin、讀 stdout。殼的部分各放在 `desktop/tauri/`、`desktop/neutralino/`。
 - **平台**：Linux、macOS 用 `micropython/build.sh`（unix port）；Windows 用 MicroPython 的 windows port（MinGW），
-  用同一個 `micropython-cic` 分支和 `cicmeter/`。Steam Deck 跑 Linux 版。三個平台都要跑 `tests/run_cases.py`、`tests/levelgen_check.py`。
+  用同一份 `micropython/mp/` 和 `cicmeter/`。Steam Deck 跑 Linux 版。三個平台都要跑 `tests/run_cases.py`、`tests/levelgen_check.py`。
 - **存檔**：localStorage 改成應用程式資料夾裡的 JSON 檔（Windows `%APPDATA%`、macOS `~/Library/Application Support`、
   Linux `~/.local/share`），Steam 的 Auto-Cloud 只要在後台設這個路徑。
 - **產生器快取**：第一次算完的關卡資料存在同一個資料夾，用 levels.js 的 `gen.sha` 檢查，版本變了就重算。
 
-engine.py 為了 MicroPython 改的地方（CPython 上行為不變）：不用 `{**d}`、`bytes.ljust`，`dict(per.items())`，沒有 dis 時跳過 bytecode 檢查，有 `_cicmeter` 時計步用 C 版。
+engine.py 為了 MicroPython 改的地方（CPython 上行為不變）：不用 `bytes.ljust`，`dict(per.items())`，沒有 dis 時跳過 bytecode 檢查，
+例外沒有 `__traceback__` 時從印出來的 traceback 找行號，有 `_cicmeter` 時 scan、size 用 C 版。
+回放除錯（`_rec`）要讀 frame 的 `f_locals`，桌面版的 `_getframe` 還不提供（回傳空字典），之後做殼時再補。

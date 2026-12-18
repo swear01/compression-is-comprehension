@@ -249,6 +249,7 @@ typedef struct _mp_code_state_t {
     struct _mp_code_state_t *prev_state;
     struct _mp_obj_frame_t *frame;
     #endif
+    struct _mp_code_state_t *cic_prev; // CIC: caller's running code state (for sys._getframe)
     // Variable-length
     mp_obj_t state[0];
     // Variable-length, never accessed by name, only as (void*)(state + n_state)
@@ -345,5 +346,8 @@ static inline size_t mp_bytecode_get_source_line(const byte *line_info, const by
     }
     return source_line;
 }
+
+// CIC: innermost running bytecode frame, linked through cic_prev
+extern struct _mp_code_state_t *cic_cur_state;
 
 #endif // MICROPY_INCLUDED_PY_BC_H

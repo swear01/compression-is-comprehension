@@ -15,11 +15,12 @@ def levels():
 
 class LevelGen(unittest.TestCase):
     def test_cpython(self):
-        G = [L for L in levels() if 'gen' in L]
+        A = levels(); G = [L for L in A if 'gen' in L]
+        heard = next(L['heard'] for L in A if 'heard' in L)   # 第六章節點聽過的（存在 6-1）
         self.assertGreater(len(G), 45)
         for L in G:
             with self.subTest(L['id']):
-                levelgen.fill(L)   # 指紋對不上會 assert
+                levelgen.fill(L, heard)   # 指紋對不上會 assert
                 self.assertTrue(L.get('cases') or L.get('data'))
 
     def test_pyodide(self):

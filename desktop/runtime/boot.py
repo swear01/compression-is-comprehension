@@ -27,7 +27,9 @@ class _Hide(ast.NodeTransformer):
 
 
 def compile(src, filename='<string>', mode='exec', *a):
-    if isinstance(src, ast.AST): src = ast.unparse(_Hide().visit(src))
+    if isinstance(src, ast.AST):
+        lines = []; src = ast.unparse(_Hide().visit(src), lines)
+        sys._linemap(filename, lines)   # 寫回的原始碼行號可能錯開：frame 和 traceback 換回原本的行號
     return _compile(src, filename, mode)
 
 

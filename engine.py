@@ -1,6 +1,6 @@
 # 判定引擎：計價（語法樹寫成 bits 的長度）、執行（計步、步數上限）、encoder。
 # 瀏覽器裡由 Pyodide 執行，命令列用一般的 CPython，同一份。
-import ast, math, collections, json, base64, zlib
+import ast, math, collections, json, base64, zlib, sys, re
 
 T = json.loads('{"stmt": {"Expr": 2, "Assign": 2, "AugAssign": 3, "For": 3, "While": 3, "If": 4, "Break": 7, "Continue": 7, "FunctionDef": 5, "Return": 6}, "expr": {"Call": 4, "Name": 2, "Int": 2, "Str": 4, "BinOp": 2, "UnaryOp": 7, "BoolOp": 7, "Compare": 5, "IfExp": 6, "Subscript": 5, "List": 6, "Tuple": 6}, "target": {"Name": 1, "Subscript": 2, "Tuple": 2}, "binop": {"Add": 2, "Sub": 3, "Mult": 2, "Mod": 3, "Pow": 6, "LShift": 6, "RShift": 6, "BitOr": 6, "BitXor": 5, "BitAnd": 5, "FloorDiv": 3}, "cmpop": {"Eq": 3, "NotEq": 4, "Lt": 2, "LtE": 3, "Gt": 3, "GtE": 4, "Is": 4, "IsNot": 4, "In": 4, "NotIn": 4}, "unop": {"USub": 2, "Not": 2, "Invert": 2, "UAdd": 2}, "boolop": {"And": 1, "Or": 1}}')
 STMTS = (ast.Expr, ast.Assign, ast.AugAssign, ast.For, ast.While, ast.If, ast.Break, ast.Continue, ast.FunctionDef, ast.Return)
@@ -112,8 +112,62 @@ def price(src, w):
     return sum(per.values()), dict(per.items())
 
 
+def _gen(n):   # 插樁自己產生的運算（原地算的小整數運算、型別檢查）：計價檢查放行
+    n._gen = True
+    return n
+
+
+def check_fast(tree):   # fast／lean 的計價檢查：程式裡的運算和比較都要是插樁產生的（其他的都已經換成計價的呼叫）
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.BinOp, ast.Compare)) and not getattr(n, '_gen', False):
+            raise AssertionError(f'uncharged {type(n).__name__} line {getattr(n, "lineno", None)}')
+
+
+def _ops(st):   # 一個敘述自己（不含裡面的敘述）有幾個運算：fast 模式每一行一次收
+    if hasattr(st, '_ops'): return st._ops
+    n = 0; todo = [st]
+    while todo:
+        x = todo.pop()
+        if getattr(x, '_op', False): n += 1
+        for f, v in ast.iter_fields(x):
+            for y in (v if isinstance(v, list) else [v]):
+                if isinstance(y, ast.AST) and not isinstance(y, ast.stmt): todo.append(y)
+    return n
+
+
 class _Instrument(ast.NodeTransformer):
-    """每個敘述前插一個 _t()；每個運算改成 _op()，依運算元大小計步。"""
+    """每個敘述前插一個 _t()；每個運算改成 _op()，依運算元大小計步。
+    wrap：玩家的函式包一層，return 時把「目前在第幾行」換回呼叫它的那一行（每行步數不會記到函式最後一行）。"""
+    def __init__(self, wrap=False, fast=True, lean=False, bname='_B'):
+        self.wrap = wrap and not lean; self.fast = fast or lean; self.lean = lean; self.blocks = []; self.bname = bname
+
+    # lean：判定時用（不看每行步數、不回放）。每一段連續的敘述開頭一次收整段的步數（_S[0] += 這段的步數），再看一次上限，
+    # 完全不呼叫函式；行號出錯時從 traceback 找。步數和 fast 一樣，只差在中途跳出（break、return、出錯）時整段已經先收了。
+
+    # fast：小整數的運算直接在原地算（不呼叫函式），步數改成每一行照它有幾個運算一次收（_t(行號, 運算數)）；
+    # 兩邊不是小整數（大整數、字串、list）才呼叫 _opx 照大小補收。步數和舊版接近但不完全一樣（短路、if 運算式的兩邊都算進去），
+    # 作者 2026-12-18：步數接近就好。fast=False 是舊的寫法，只拿來做 bytecode 的計價檢查（check_bytecode）。
+
+    def visit_While(self, n):   # 每次回頭判斷條件：條件花的步數記給 while 那一行（不多收步數）
+        self.generic_visit(n)
+        k = _ops(ast.Expr(n.test)) if self.fast else 0
+        if k and self.lean:   # 條件每圈收一次：加進迴圈內容開頭那一次收的步數（每行步數記給 while 那一行）
+            n.body[0].value.value += k; self.blocks[-1].append((n.lineno, k))
+        elif k:   # fast：條件裡的運算每圈收一次（放在迴圈內容的最前面）
+            x = ast.copy_location(ast.Expr(ast.Call(ast.Name('_tl', ast.Load()), [ast.Constant(n.lineno), ast.Constant(k)], [])), n); x._syn = True
+            n.body.insert(0, x)
+        if self.wrap: n.test = ast.copy_location(ast.BoolOp(ast.Or(), [ast.Call(ast.Name('_hd', ast.Load()), [ast.Constant(n.lineno)], []), n.test]), n.test)
+        return n
+
+    def visit_FunctionDef(self, n):
+        self.generic_visit(n)
+        if self.wrap:
+            sv = lambda ctx: ast.Name('_sv', ctx)
+            n.body = [ast.Assign([sv(ast.Store())], ast.Call(ast.Name('_ln', ast.Load()), [], [])),
+                      ast.Try(n.body, [], [], [ast.Expr(ast.Call(ast.Name('_rs', ast.Load()), [sv(ast.Load())], []))])]
+            for x in n.body: ast.copy_location(x, n)
+        return n
+
     def generic_visit(self, n):
         super().generic_visit(n)
         for f in ('body', 'orelse'):
@@ -123,24 +177,94 @@ class _Instrument(ast.NodeTransformer):
         return n
 
     def _body_after(self, body):
+        if self.lean:
+            own = [(s.lineno, _ops(s) + 1) for s in body if not getattr(s, '_syn', False)]
+            k = sum(c for _, c in own)
+            L = body[0].lineno
+            b = len(self.blocks); self.blocks.append(own)   # 每一段跑了幾次記在 _B[b]：每行步數 = 次數 × 那一行的運算數
+            S = lambda c: ast.Subscript(ast.Name('_S', ast.Load()), ast.Constant(0), c)
+            pay = ast.AugAssign(S(ast.Store()), ast.Add(), ast.Constant(k))
+            cnt = ast.copy_location(ast.AugAssign(ast.Subscript(ast.Name(self.bname, ast.Load()), ast.Constant(b), ast.Store()), ast.Add(), ast.Constant(1)), body[0])
+            chk = ast.If(_gen(ast.Compare(S(ast.Load()), [ast.Gt()], [ast.Name('_LIM', ast.Load())])),
+                         [ast.Expr(ast.Call(ast.Name('_stop', ast.Load()), [ast.Constant(b)] + ([ast.Constant(True)] if self.bname != '_B' else []), []))], [])
+            return [ast.copy_location(pay, body[0]), cnt, ast.copy_location(chk, body[0])] + body
         out = []
         for s in body:
-            out += [ast.copy_location(ast.Expr(ast.Call(ast.Name('_t', ast.Load()), [ast.Constant(s.lineno)], [])), s), s]
+            if getattr(s, '_syn', False): out.append(s); continue   # 自己展開出來的敘述：步數已經算在原本那一行
+            k = _ops(s) if self.fast else 0
+            args = [ast.Constant(s.lineno)] + ([ast.Constant(1 + k)] if k else [])
+            out += [ast.copy_location(ast.Expr(ast.Call(ast.Name('_t', ast.Load()), args, [])), s), s]
         return out
+
+    def _tmp(self):
+        self.temps += 1; return f'_v{self.temps}'
+
+    def _fast_bin(self, left, right, o, node):
+        """先算再看結果：r 是 ±2^62 內的整數就直接用（不呼叫函式），不是（大整數、字串、list）才呼叫 _big 照大小補收、擋太大。
+        乘法先確定兩邊都是整數（'A' * n、[0] * n 要先檢查大小才能做）。只看結果、不看運算元：拿很大的數一直做小結果的運算會少算，作者說接近就好。"""
+        r = self._tmp()
+        L = lambda x: ast.Name(x, ast.Load())
+        isint = lambda x: _gen(ast.Compare(ast.Call(ast.Name('_type', ast.Load()), [x], []), [ast.Is()], [ast.Name('_int', ast.Load())]))
+        if o in ('Mult', 'LShift'):   # 左移先確定移不到 64 位以上
+            simple = lambda x: isinstance(x, (ast.Name, ast.Constant))
+            pre = []
+            if not simple(left): t = self._tmp(); pre.append(ast.NamedExpr(ast.Name(t, ast.Store()), left)); left = L(t)
+            if not simple(right): t = self._tmp(); pre.append(ast.NamedExpr(ast.Name(t, ast.Store()), right)); right = L(t)
+            calc = ast.NamedExpr(ast.Name(r, ast.Store()), _gen(ast.BinOp(left, getattr(ast, o)(), right)))
+            ok = [ast.Tuple(pre, ast.Load())] if pre else []
+            lim = [_gen(ast.Compare(right, [ast.Lt()], [ast.Constant(64)]))] if o == 'LShift' else []
+            test = ast.BoolOp(ast.And(), ok + [isint(left), isint(right)] + lim + [isint(calc), _gen(ast.Compare(ast.Constant(-M62), [ast.Lt(), ast.Lt()], [L(r), ast.Constant(M62)]))])
+            e = ast.IfExp(test, L(r), ast.Call(ast.Name('_opx', ast.Load()), [left, right, ast.Constant(o)], []))
+        else:
+            calc = ast.NamedExpr(ast.Name(r, ast.Store()), _gen(ast.BinOp(left, getattr(ast, o)(), right)))
+            test = ast.BoolOp(ast.And(), [isint(calc), _gen(ast.Compare(ast.Constant(-M62), [ast.Lt(), ast.Lt()], [L(r), ast.Constant(M62)]))])
+            e = ast.IfExp(test, L(r), ast.Call(ast.Name('_big', ast.Load()), [L(r)], []))
+        e._op = True
+        return ast.copy_location(e, node)
 
     def visit_BinOp(self, n):
         self.generic_visit(n)
-        return ast.copy_location(ast.Call(ast.Name('_op', ast.Load()), [n.left, n.right, ast.Constant(type(n.op).__name__)], []), n)
+        o = type(n.op).__name__
+        if self.fast:
+            if o in FAST: return self._fast_bin(n.left, n.right, o, n)
+            e = ast.Call(ast.Name('_opx', ast.Load()), [n.left, n.right, ast.Constant(o)], []); e._op = True
+            return ast.copy_location(e, n)
+        return ast.copy_location(ast.Call(ast.Name('_op', ast.Load()), [n.left, n.right, ast.Constant(o)], []), n)
 
     def visit_AugAssign(self, n):
         self.generic_visit(n)
         t, op = n.target, ast.Constant(type(n.op).__name__)
+        if self.fast:
+            o = op.value
+            mk = lambda l, r: self._fast_bin(l, r, o, n) if o in FAST else ast.Call(ast.Name('_opx', ast.Load()), [l, r, op], [])
+            if isinstance(t, ast.Subscript):   # c[i] += v → _c = c；_i = i；_c[_i] = _c[_i] + v（容器和索引只算一次）
+                c, i = self._tmp(), self._tmp()
+                st = lambda x: ast.Name(x, ast.Store()); ld = lambda x: ast.Name(x, ast.Load())
+                e = mk(ast.Subscript(ld(c), ld(i), ast.Load()), n.value); e._op = True
+                out = [ast.Assign([st(c)], t.value), ast.Assign([st(i)], t.slice), ast.Assign([ast.Subscript(ld(c), ld(i), ast.Store())], e)]
+                for x in out: ast.copy_location(x, n)
+                for x in out[1:]: x._syn = True
+                out[0]._ops = 1 + _ops(out[0]) + _ops(out[1]) + _ops(out[2]) - 1   # 這一組算一行：運算數加起來
+                return out
+            e = mk(ast.Name(t.id, ast.Load()), n.value); e._op = True
+            return ast.copy_location(ast.Assign([t], e), n)
         if isinstance(t, ast.Subscript):   # x[f()] += 1：容器和索引只算一次
             return ast.copy_location(ast.Expr(ast.Call(ast.Name('_aug', ast.Load()), [t.value, t.slice, n.value, op], [])), n)
         return ast.copy_location(ast.Assign([t], ast.Call(ast.Name('_op', ast.Load()), [ast.Name(t.id, ast.Load()), n.value, op], [])), n)
 
     def visit_Compare(self, n):   # a < b → _cmp(a, b, 'Lt')；連著比 a < b < c → _cmp(a, (_c1 := b), 'Lt') and _cmp(_c1, c, 'Lt')，b 只算一次、照樣短路
         self.generic_visit(n)
+        if self.fast and len(n.ops) == 1 and type(n.ops[0]).__name__ in ('Eq', 'NotEq', 'Lt', 'LtE', 'Gt', 'GtE'):   # 左邊是整數：直接比（不呼叫函式）
+            a = self._tmp(); o = type(n.ops[0]).__name__; R = n.comparators[0]
+            ty = lambda x, v: ast.Call(ast.Name('_type', ast.Load()), [ast.NamedExpr(ast.Name(x, ast.Store()), v)], [])
+            if isinstance(R, (ast.Name, ast.Constant)):   # 右邊是名字或常數：兩個分支各放一份（最快）
+                test = _gen(ast.Compare(ty(a, n.left), [ast.Is()], [ast.Name('_int', ast.Load())])); rt = rf = R
+            else:   # 右邊是運算式：_type(_a := 左) is _type(_b := 右) is _int，照順序各算一次（抄兩份的話巢狀時程式會指數變大）
+                b = self._tmp(); rt = rf = ast.Name(b, ast.Load())
+                test = _gen(ast.Compare(ty(a, n.left), [ast.Is(), ast.Is()], [ty(b, R), ast.Name('_int', ast.Load())]))
+            e = ast.IfExp(test, _gen(ast.Compare(ast.Name(a, ast.Load()), [n.ops[0]], [rt])),
+                          ast.Call(ast.Name('_cmp', ast.Load()), [ast.Name(a, ast.Load()), rf, ast.Constant(o)], []))
+            return ast.copy_location(e, n)
         cmp = lambda a, b, o: ast.Call(ast.Name('_cmp', ast.Load()), [a, b, ast.Constant(type(o).__name__)], [])
         left, parts = n.left, []
         for k, (o, c) in enumerate(zip(n.ops, n.comparators)):
@@ -163,20 +287,21 @@ UNCHARGED = {'BINARY_OP', 'COMPARE_OP', 'CONTAINS_OP', 'IS_OP', 'UNARY_NEGATIVE'
              'BUILD_SLICE', 'LIST_EXTEND', 'BUILD_STRING', 'FORMAT_VALUE', 'CALL_INTRINSIC_1', 'DICT_MERGE', 'SET_UPDATE'}
 
 
-def check_bytecode(code):
+FAST_OK = {'BINARY_OP', 'COMPARE_OP', 'IS_OP'}   # fast／lean：這幾種由 check_fast 在 AST 上確認過
+
+
+def check_bytecode(code, ok=()):
     try: import dis
     except ImportError: return   # 桌面版的 MicroPython 沒有 dis：插樁後的樹由 desktop/runtime/lib/ast.py 寫回原始碼，只會有計價過的運算
     for ins in dis.get_instructions(code):
-        if ins.opname in UNCHARGED and not (ins.opname == 'LIST_EXTEND' and ins.argval == 1   # [1, 2, 3] 由常數 tuple 展開，大小寫死在程式裡
+        if ins.opname in UNCHARGED and ins.opname not in ok and not (ins.opname == 'LIST_EXTEND' and ins.argval == 1   # [1, 2, 3] 由常數 tuple 展開，大小寫死在程式裡
                                             or ins.opname == 'BINARY_OP' and ins.argrepr == '[]'):   # 3.14 起 x[i] 也編成 BINARY_OP
             raise AssertionError(f'uncharged opcode {ins.opname} in {code.co_name} line {ins.positions.lineno}')
     for c in code.co_consts:
-        if hasattr(c, 'co_code'): check_bytecode(c)
+        if hasattr(c, 'co_code'): check_bytecode(c, ok)
 
 
 import operator as O
-try: from _cicmeter import make as _FAST   # 只有桌面版的 MicroPython 有
-except ImportError: _FAST = None
 BIG = 1 << 22   # 單一個值最多約 4M bits／4M 個元素，免得一行就把瀏覽器記憶體吃光
 OPS = {'Add': O.add, 'Sub': O.sub, 'Mult': O.mul, 'FloorDiv': O.floordiv, 'Mod': O.mod, 'Pow': O.pow,
        'LShift': O.lshift, 'RShift': O.rshift, 'BitAnd': O.and_, 'BitOr': O.or_, 'BitXor': O.xor}
@@ -185,6 +310,8 @@ OPS = {'Add': O.add, 'Sub': O.sub, 'Mult': O.mul, 'FloorDiv': O.floordiv, 'Mod':
 CMP = {'Eq': O.eq, 'NotEq': O.ne, 'Lt': O.lt, 'LtE': O.le, 'Gt': O.gt, 'GtE': O.ge, 'Is': O.is_, 'IsNot': O.is_not,
        'In': lambda a, b: a in b, 'NotIn': lambda a, b: a not in b}
 UNOPS = {'USub': O.neg, 'UAdd': O.pos, 'Invert': O.invert}
+FAST = ('Add', 'Sub', 'Mult', 'FloorDiv', 'Mod', 'LShift', 'RShift', 'BitAnd', 'BitOr', 'BitXor')   # 原地算的運算（Pow 一律走 _opx；乘法、左移先檢查兩邊）
+M62 = 1 << 62
 SCAN = 16   # 要一個一個比較的（in、==、max、min）：每 16 個元素多 1 步
 
 
@@ -219,36 +346,216 @@ def scan(v):
             elif ty is int: w += y.bit_length() // 64
     return n // SCAN + w
 
+try: from _cicmeter import scan, size   # 桌面版（MicroPython）：同樣的規則寫成 C（desktop/micropython/cicmeter），網頁版沒有這個模組
+except ImportError: pass
 
-def _exec(src, env, limit, start=0, libs=False, card=None):
-    tree = ast.fix_missing_locations(_Instrument().visit(parse(src)))
+
+class _TraceDone(Exception): pass   # 回放：記到要的那一段就停，不用跑完
+
+
+def _short(v, deep=0):
+    """回放畫面上的變數值：整數照寫，字串、list 太長就截斷（list 留頭尾，輸出通常要看尾巴）。"""
+    t = type(v)
+    if t is int: return str(v) if v.bit_length() <= 64 else f'{"-" if v < 0 else ""}…({v.bit_length()} bits)'   # 很大的整數不轉十進位（Python 有位數上限，也慢）
+    if t is str: return repr(v) if len(v) <= 24 else repr(v[:10])[:-1] + '…' + repr(v[-10:])[1:] + f' ({len(v)})'
+    if t is list or t is tuple:
+        o, c = ('[', ']') if t is list else ('(', ')')
+        if deep: return f'{o}…{c}({len(v)})' if v else o + c
+        n = len(v)
+        if n <= 8: return o + ', '.join(_short(x, 1) for x in v) + c
+        return o + ', '.join(_short(x, 1) for x in v[:3]) + ', …, ' + ', '.join(_short(x, 1) for x in v[-4:]) + f'{c} ({n})'
+    if t is range: return f'range({v.start}, {v.stop})' if v.step == 1 else f'range({v.start}, {v.stop}, {v.step})'
+    return ''
+
+
+def _vars(d):
+    return {k: _short(v) for k, v in d.items() if k[0] != '_' and type(v) in (int, str, list, tuple, range)}
+
+
+def _flen(x):   # 攤平後有幾個值（字串一個字算一個）
+    t = type(x)
+    if t is int: return 1
+    if t is str: return len(x)
+    if t is list or t is tuple:
+        if all(type(y) is int for y in x): return len(x)
+        return sum(map(_flen, x))
+    return 0
+
+
+def _flat_at(v, i, memo=None):
+    """輸出（data 或 img）攤平後第 i 個；還沒有那麼長就回傳 None。字串裡一個字算一個，list 可以多層。
+    memo：同一個 list 看過的長度、是不是全是整數（只多看新接上的那一段），全是整數就直接拿；cost 記下這次看了多少個。"""
+    if memo is not None: memo['cost'] = 1
+    if type(v) is str: return v[i] if i < len(v) else None
+    if not isinstance(v, (list, tuple)): return None
+    if memo is not None:
+        n = len(v); was = memo.get('flat')
+        if was and was[0] is v and was[1] <= n: flat = was[2] and all(type(x) is int for x in v[was[1]:])
+        else: flat = all(type(x) is int for x in v)
+        memo['flat'] = (v, n, flat)
+        if flat: return v[i] if i < n else None
+    k = 0; sub = memo.setdefault('sub', {}) if memo is not None else None
+    for x in v:
+        if sub is not None and type(x) is list:   # 一幀、一列：同一個 list、長度沒變、上次全是整數，就不用再數
+            was = sub.get(id(x))
+            if was and was[0] is x and was[1] == len(x) and was[2]: n = len(x); memo['cost'] += 1
+            else:
+                flat = all(type(y) is int for y in x); n = len(x) if flat else _flen(x)
+                sub[id(x)] = (x, len(x), flat); memo['cost'] += n
+        else:
+            n = _flen(x)
+            if memo is not None: memo['cost'] += n
+        if k + n > i:
+            if type(x) is int: return x
+            if type(x) is str: return x[i - k]
+            return _flat_at(x, i - k)
+        k += n
+    return None
+
+
+def _safe_at(v, i, memo=None):   # 回放時看的中間結果不一定長得像輸出（可能自己包含自己）：看不了就當作還沒有
+    try: return _flat_at(v, i, memo)
+    except RecursionError: return None
+
+
+def _tb_line(e):   # lean 模式沒有每行記行號：從 traceback 找玩家程式裡最後一個出事的地方
+    if not hasattr(e, '__traceback__'):   # 桌面版的 MicroPython：例外沒有 __traceback__，從印出來的 traceback 找
+        import io
+        buf = io.StringIO(); sys.print_exception(e, buf); L = None
+        for ln in buf.getvalue().split('\n'):
+            if '"<program>", line ' in ln: L = int(ln.split('"<program>", line ')[1].split(',')[0])
+        return L
+    L, tb = None, e.__traceback__
+    while tb is not None:
+        if tb.tb_frame.f_code.co_filename == '<program>': L = tb.tb_lineno
+        tb = tb.tb_next
+    return L
+
+
+def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None):
+    """prof：每一行花了幾步（list，以行號為索引，會累加）。
+    watch：回放用。{'lo', 'hi'}：步數在這之間時記下每一步的行號和變數，超過 hi 就停；
+    {'var', 'at', 'val'}：輸出攤平後第 at 個變成 val 時記下步數（每 16 步看一次），然後停。"""
+    lean = watch is None   # 判定：不回放，用最快的計步（每行步數照每一段跑了幾次算回來）
+    ins = _Instrument(wrap=True, lean=lean); tree = ast.fix_missing_locations(ins.visit(parse(src)))
+    check_fast(tree)   # 計價檢查：AST 裡沒有漏掉的運算；bytecode 裡其他種大小不定的運算照舊檢查（放行原地算用到的那幾種）
     steps = [start]; line = [None]   # start：多筆時接著前面幾筆的步數算
+    if prof is not None:
+        need = src.count('\n') + 2
+        if len(prof) < need: prof.extend([0] * (need - len(prof)))
+    mark = [start]
 
-    def _t(L):
-        steps[0] += 1; line[0] = L
-        if steps[0] > limit: raise StepLimit(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), L)
+    def _t(L, k=1):
+        if prof is not None:   # 上一行到現在花的步數記給上一行（函式庫的步數記給呼叫它的那一行）
+            prof[line[0] or 0] += steps[0] - mark[0]; mark[0] = steps[0]
+        steps[0] += k; line[0] = L
+        if steps[0] > limit:
+            if watch is not None and 'lo' in watch:   # 回放：超過上限的那一行也要記，畫面停在它
+                try: _watch(L)
+                except _TraceDone: pass
+            raise StepLimit(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), L)
+        if watch is not None: _watch(L)
 
-    def _op(a, b, o):
+    def _ln(): return line[0]
+
+    def _hd(L):
+        if prof is not None: prof[line[0] or 0] += steps[0] - mark[0]; mark[0] = steps[0]
+        line[0] = L
+        if watch is not None and 'lo' in watch and watch['lo'] <= steps[0] <= watch['hi']: _rec(L, steps[0], sys._getframe(1))   # 回放：回頭判斷條件也是一步（不收步數）
+        return False
+
+    def _rs(L):   # 函式 return 了：之後的步數記回呼叫它的那一行（出錯往外傳時不換，錯誤指著函式裡那一行）
+        if sys.exc_info()[1] is not None: return
+        if prof is not None: prof[line[0] or 0] += steps[0] - mark[0]; mark[0] = steps[0]
+        line[0] = L
+        if watch is not None and 'lo' in watch and L is not None and watch['lo'] <= steps[0] <= watch['hi']: _rec(L, steps[0], sys._getframe(1).f_back)   # 回放：回到呼叫的那一行（不收步數）
+
+    def _watch(L):
+        s = steps[0]; w = watch
+        if 'at' in w:   # 記下那個位置最後一次「變成」錯的值是在哪一步（之後又改對、再改錯，算最後那次）
+            if s < w.get('next', 0): return
+            v = g.get(w['var'])
+            hit = _safe_at(v, w['at'], w) in w['val']
+            c = w.get('cost', 1)   # 整數的 list、字串：一下就查得到，每一步都看；多層的 list 要數，隔久一點再看（平均每步不到多看一個）
+            w['next'] = s + (1 if c <= 1 else max(16, c)); w['exact'] = c <= 1
+            if hit and not w.get('on'): w['found'] = s; w['back'] = True; w['gap'] = s - w.get('prev', 0)   # 上次看到這次之間寫的
+            w['prev'] = s
+            w['on'] = hit
+            return
+        if s < w['lo']: return
+        if s > w['hi']: raise _TraceDone
+        _rec(L, s, sys._getframe(2))
+
+    def _rec(L, s, f):
+        w = watch; name = f.f_code.co_name
+        ev = [L, s, _vars(f.f_locals)]
+        if name != '<module>': ev += [name, _vars(g)]
+        w['events'].append(ev)
+        d, x = 0, f
+        while x is not None and x.f_code.co_name != '<module>': d += 1; x = x.f_back
+        w['depth'].append(d)   # 第幾層函式（找寫出錯值的那一行時，跳過已經 return 的函式）
+        if 'probe' in w: var, at, val = w['probe']; w['hits'].append(_safe_at(g.get(var), at, w) in val)   # 這一步開始前，那個位置是不是已經是錯的值
+
+    def _op(a, b, o, base=1):
         if isinstance(a, int) and isinstance(b, int):
             if o == 'Pow' and (b > 4096 or a.bit_length() * b > BIG): raise GameError(tr('次方太大', 'Exponent too large'), line[0])
             if o == 'LShift' and b > 1 << 16: raise GameError(tr('左移太多', 'Shift too large'), line[0])
             r = OPS[o](a, b)   # 1 << n、a * b：結果比運算元大很多時照結果算
             if type(r) is int and r.bit_length() > BIG: raise GameError(tr('數字太大', 'Number too large'), line[0])
-            steps[0] += max(a.bit_length(), b.bit_length(), r.bit_length() if type(r) is int else 0) // 64 + 1   # 2 ** -1 是小數
+            _pay(max(a.bit_length(), b.bit_length(), r.bit_length() if type(r) is int else 0) // 64 + base)   # 2 ** -1 是小數
             return r
         elif o == 'Mult' and isinstance(a, (int, str, list)) and isinstance(b, (int, str, list)):   # 'A' * n、[0] * n
             n = len(a) * b if isinstance(b, int) and not isinstance(a, int) else len(b) * a if isinstance(a, int) and not isinstance(b, int) else 0
             if n > BIG: raise GameError(tr('重複太多次', 'Repeated too many times'), line[0])
-            steps[0] += max(n, 0) // 64
+            _pay(max(n, 0) // 64)
         elif o == 'Add' and isinstance(a, (str, list)) and type(a) is type(b):   # 接起來是複製：每 64 個元素多 1 步
             n = len(a) + len(b)
             if n > BIG: raise GameError(tr('接得太長', 'Too long'), line[0])
-            steps[0] += n // 64
-        steps[0] += 1
+            _pay(n // 64)
+        _pay(base)
         return OPS[o](a, b)
 
-    def _charge(n):   # 先收錢再做，免得一個很大的運算還沒停就先跑完
+    lp = lean and prof is not None   # lean 又要每行步數：大小補收的錢照呼叫的地方記（不常發生，慢一點沒關係）
+
+    def _here():
+        f = sys._getframe(2)
+        while f is not None and f.f_code.co_filename != '<program>': f = f.f_back
+        return f.f_lineno if f is not None else 0
+
+    paid = [0]
+
+    def _pay(n):
         steps[0] += n
+        if lp and n: prof[_here()] += n; paid[0] += n
+        if lean and n and steps[0] > limit:   # lean 只在段頭比上限：大小補收的錢在這裡就要比，免得一段直線程式補收很多還算過關
+            line[0] = _here()
+            raise StepLimit(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), line[0])
+
+    def _stop(b, lib=False):   # lean：這一段一開始就整段收了，超過上限時照每一行的步數找出是哪一行越過的，步數也退回那一行
+        own = (_LIBB if lib else ins.blocks)[b]
+        at = steps[0] - sum(c for _, c in own); L = own[0][0] if own else None
+        for L, c in own:
+            at += c
+            if at > limit: break
+        steps[0] = at; line[0] = None if lib else L
+        raise StepLimit(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), line[0])
+
+    def _big(r):   # fast：結果不是小整數（大整數、字串、list）：照大小補收，太大就擋
+        if type(r) is int:
+            n = r.bit_length()
+            if n > BIG: raise GameError(tr('數字太大', 'Number too large'), line[0])
+            _pay(n // 64)
+        elif isinstance(r, (str, list)):
+            if len(r) > BIG: raise GameError(tr('接得太長', 'Too long'), line[0])
+            _pay(len(r) // 64)
+        return r
+
+    def _opx(a, b, o):   # fast 模式：基本的 1 步已經在那一行收過，這裡只補大小的錢
+        return _op(a, b, o, 0)
+
+    def _charge(n):   # 先收錢再做，免得一個很大的運算還沒停就先跑完
+        if not n: return
+        _pay(n)
         if steps[0] > limit: raise StepLimit(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), line[0])
 
     def _cmp(a, b, o):
@@ -263,7 +570,7 @@ def _exec(src, env, limit, start=0, libs=False, card=None):
         return CMP[o](a, b)
 
     def _un(x, o):
-        if type(x) is int: steps[0] += x.bit_length() // 64
+        if type(x) is int: _pay(x.bit_length() // 64)
         return UNOPS[o](x)
 
     def _many(f):   # max(L)、min(a, b, …)：每個參與比較的元素都要看一次
@@ -282,19 +589,12 @@ def _exec(src, env, limit, start=0, libs=False, card=None):
         c[i] = _op(c[i], v, o)
 
     def _tl(L, cost=1):
-        steps[0] += cost
+        _pay(cost)
         if steps[0] > limit: raise StepLimit(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), line[0])
 
-    if _FAST:   # 桌面版（MicroPython）：同樣的規則寫成 C（desktop/micropython/cicmeter），快很多
-        def err(kind, L):
-            if kind == 'limit': raise StepLimit(tr(f'超過步數上限 {limit:,}', f'Step limit {limit:,} exceeded'), L)
-            raise GameError(tr(*{'pow': ('次方太大', 'Exponent too large'), 'shift': ('左移太多', 'Shift too large'), 'big': ('數字太大', 'Number too large'),
-                                 'repeat': ('重複太多次', 'Repeated too many times'), 'long': ('接得太長', 'Too long')}[kind]), L)
-        _t, _tl, _op, _cmp, _un, _aug, _many, _one, _charge = _FAST(steps, line, limit, err)
-
     env = {k: _one(v) if v is str else v for k, v in env.items()}
-    g = {'__builtins__': {}, 'range': range, 'len': len, 'abs': _one(abs), 'int': _one(int), 'min': _many(min), 'max': _many(max)}
-    g.update(env); g.update({'_t': _t, '_tl': _tl, '_op': _op, '_aug': _aug, '_cmp': _cmp, '_un': _un})   # 不用 {**env}：桌面版的 MicroPython 不支援
+    g = {'__builtins__': {}, 'range': range, 'len': len, 'abs': _one(abs), 'int': _one(int), 'min': _many(min), 'max': _many(max),
+         **env, '_t': _t, '_tl': _tl, '_ln': _ln, '_rs': _rs, '_hd': _hd, '_op': _op, '_opx': _opx, '_big': _big, '_S': steps, '_LIM': limit, '_stop': _stop, '_B': [0] * len(ins.blocks), '_BL': [0] * _LIBBLOCKS, '_type': type, '_int': int, '_aug': _aug, '_cmp': _cmp, '_un': _un}
     if card:
         spec, gpu = card
         def infer(weights):
@@ -311,14 +611,27 @@ def _exec(src, env, limit, start=0, libs=False, card=None):
             return infer_cpu(weights, spec)
         g['infer'] = infer
     try:
-        if libs: exec(_LIBCODE, g)   # 先放進函式庫；玩家自己 def 的同名函式會蓋掉它
-        code = compile(tree, '<program>', 'exec'); check_bytecode(code)
+        if libs: exec(_LIBLEAN if lean else _LIBCODE, g)   # 先放進函式庫；玩家自己 def 的同名函式會蓋掉它
+        code = compile(tree, '<program>', 'exec'); check_bytecode(code, FAST_OK)
         exec(code, g)
-    except GameError as e:
-        if e.line is None: e.line = line[0]
+        if watch is not None and 'at' in watch and not watch.get('on') and _safe_at(g.get(watch['var']), watch['at']) in watch['val']:
+            watch['found'] = steps[0]; watch['back'] = False   # 最後一行才寫出來：沒有下一步可以看到，就是最後那一行
+    except (GameError, _TraceDone) as e:
+        if lean and isinstance(e, GameError) and e.line is None: e.line = _tb_line(e)
+        if isinstance(e, GameError) and e.line is None: e.line = line[0]
+        e.step = steps[0]
         raise
     except Exception as e:
-        raise GameError(f'{type(e).__name__}: {e}', line[0])
+        err = GameError(f'{type(e).__name__}: {e}', _tb_line(e) if lean else line[0]); err.step = steps[0]
+        raise err
+    finally:
+        if prof is not None and lean:   # 每行步數：每一段跑的次數 × 那一行的運算數；大小補收的和函式庫的步數記在第 0 行
+            got = 0
+            for b, own in zip(g['_B'], ins.blocks):
+                if b:
+                    for L, c in own: prof[L] += b * c; got += b * c
+            prof[0] += steps[0] - start - got - paid[0]   # 剩下的：函式庫裡的步數
+        elif prof is not None: prof[line[0] or 0] += steps[0] - mark[0]
     return g, steps[0]
 
 
@@ -396,25 +709,100 @@ def read(n):
     for i in range(n):
         data.append(data[-back])
 """,
+# 第五章：sin(a) 一圈是 4096，回傳 -32768–32768（整數）；表在第一次呼叫時用遞迴式算好（只用整數，每台機器都一樣）
+'sin': """SIN = []
+def sin(a):
+    if not SIN:
+        c = 1099510334147
+        s0 = 0
+        s1 = 1686629052
+        for k in range(4096):
+            SIN.append(s0 + (1 << 24) >> 25)
+            s2 = (2 * c * s1 >> 40) - s0
+            s0 = s1
+            s1 = s2
+    return SIN[a % 4096]
+""",
+# fft(x)：x 的長度是 2 的次方（最多 4096），回傳 [re, im]，第 k 個是頻率 k × 8000 ÷ 長度 Hz；ifft(re, im) 反過來，回傳整數的取樣
+'fft': """def fftcore(re, im, sg):
+    n = len(re)
+    j = 0
+    for i in range(1, n):
+        b = n >> 1
+        while j & b:
+            j ^= b
+            b >>= 1
+        j ^= b
+        if i < j:
+            t = re[i]
+            re[i] = re[j]
+            re[j] = t
+            t = im[i]
+            im[i] = im[j]
+            im[j] = t
+    m = 2
+    while m <= n:
+        h = m >> 1
+        for k in range(h):
+            wr = sin(k * 4096 // m + 1024)
+            wi = sg * sin(k * 4096 // m)
+            for s in range(k, n, m):
+                t = s + h
+                xr = re[t] * wr - im[t] * wi + 16384 >> 15
+                xi = re[t] * wi + im[t] * wr + 16384 >> 15
+                re[t] = re[s] - xr
+                im[t] = im[s] - xi
+                re[s] += xr
+                im[s] += xi
+        m <<= 1
+def fft(x):
+    re = []
+    for v in x:
+        re.append(v << 8)
+    im = [0] * len(x)
+    fftcore(re, im, -1)
+    for i in range(len(x)):
+        re[i] = re[i] + 128 >> 8
+        im[i] = im[i] + 128 >> 8
+    return [re, im]
+""",
+'ifft': """def ifft(re, im):
+    a = []
+    b = []
+    for i in range(len(re)):
+        a.append(re[i] << 8)
+        b.append(im[i] << 8)
+    fftcore(a, b, 1)
+    n = len(a) << 8
+    out = []
+    for v in a:
+        out.append((v + n // 2) // n)
+    return out
+""",
 }
-LIBDEPS = {'gamma': ('read',), 'rice': ('read',), 'huffman': ('read',)}
-_base = price(LIBSRC['read'], 1)[0]
-LIBCOST = {k: _base if k == 'read' else price(LIBSRC['read'] + v, 1)[0] - _base if k in LIBDEPS else price(v, 1)[0] for k, v in LIBSRC.items()}
+LIBDEPS = {'gamma': ('read',), 'rice': ('read',), 'huffman': ('read',), 'fft': ('sin',), 'ifft': ('fft', 'sin')}
+def _deps(k): return [d for d in LIBSRC if d in LIBDEPS.get(k, ())]   # 照 LIBSRC 的順序
+LIBCOST = {k: price(''.join(LIBSRC[d] for d in _deps(k)) + v, 1)[0] - (price(''.join(LIBSRC[d] for d in _deps(k)), 1)[0] if _deps(k) else 0) for k, v in LIBSRC.items()}
 
 
 class _LibLines(ast.NodeTransformer):   # 函式庫裡的計步不改「目前在第幾行」，出錯時指向呼叫它的那一行
     def visit_Name(self, n):
         if n.id == '_t': n.id = '_tl'
         return n
-_LIBCODE = compile(ast.fix_missing_locations(_LibLines().visit(_Instrument().visit(
-    ast.parse(''.join(LIBSRC.values()).replace('p = [0]', '_p = [0]').replace('p[0]', '_p[0]'))))), '<library>', 'exec')
-check_bytecode(_LIBCODE)
+_LIBSRC = ''.join(LIBSRC.values()).replace('p = [0]', '_p = [0]').replace('p[0]', '_p[0]')
+_LIBGUARD = compile(ast.fix_missing_locations(_LibLines().visit(_Instrument(fast=False).visit(ast.parse(_LIBSRC)))), '<library>', 'exec')
+check_bytecode(_LIBGUARD)
+_LIBCODE = compile(ast.fix_missing_locations(_LibLines().visit(_Instrument().visit(ast.parse(_LIBSRC)))), '<library>', 'exec')
+_lins = _Instrument(lean=True, bname='_BL')
+_LIBLEAN = compile(ast.fix_missing_locations(_lins.visit(ast.parse(_LIBSRC))), '<library>', 'exec'); _LIBB = _lins.blocks; _LIBBLOCKS = len(_LIBB)
 
 
+LIBALIAS = {'fftcore': 'fft'}
 def lib_charge(src, level_id=None):
     tree = parse(src)
     mine = {n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
     names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)} - mine
+    names = {LIBALIAS.get(n, n) if n not in mine else n for n in names}   # 直接叫 fft 裡面的 fftcore 也算 fft
     used = names.intersection(LIBCOST)   # f = read 也算
     used |= {d for u in used for d in LIBDEPS.get(u, ()) if d not in mine}
     fees = {k: LIBCOST[k] for k in sorted(used)}
@@ -482,20 +870,23 @@ class Relay:
         return list(f)
 
 
-def run_program(src, pack, sym, limit=STEP_LIMIT, start=0, image=False, card=None, relay=None):
+def run_program(src, pack, sym, limit=STEP_LIMIT, start=0, image=False, card=None, relay=None, prof=None, watch=None):
     """decoder 拿到 pack，結束時留下 data（圖片題是 img，原樣回傳，由 judge 攤平檢查）。relay：第六章節點的 Relay（decoder 裡叫 relay）。"""
     pack = list(pack) if isinstance(pack, list) else pack
-    env = {'pack': pack}
-    if relay: env['relay'] = relay
-    g, steps = _exec(src, env, limit, start, libs=True, card=card)
+    g, steps = _exec(src, {'pack': pack, **({'relay': relay} if relay else {})}, limit, start, libs=True, card=card, prof=prof, watch=watch)
     if relay and isinstance(g.get('data'), list) and g['data'] is relay.src:
         try: relay.sync(g['data'])   # 最後一個字也記上花了幾 bits
         except GameError: pass
-    if image:
-        if 'img' not in g: raise GameError(tr('decoder 結束時要有 img', 'The decoder must leave a variable named img'))
-        return g['img'], steps
-    if 'data' not in g: raise GameError(tr('decoder 結束時要有 data', 'The decoder must leave a variable named data'))
-    return _symbols(g['data'], sym), steps
+    try:
+        if image:
+            v = image if isinstance(image, str) else 'img'   # 圖片題叫 img；聲音題（第五章）叫 snd
+            if v not in g: raise GameError(tr(f'decoder 結束時要有 {v}', f'The decoder must leave a variable named {v}'))
+            return g[v], steps
+        if 'data' not in g: raise GameError(tr('decoder 結束時要有 data', 'The decoder must leave a variable named data'))
+        return _symbols(g['data'], sym), steps
+    except GameError as e:
+        e.step = steps   # 跑完才發現不對：回放最後那一段
+        raise
 
 
 def run_encoder(src, data, program, multi, var='data', limit=STEP_LIMIT * 4):
@@ -524,8 +915,10 @@ EXPAND332 = [(_E3[v >> 5], _E3[(v >> 2) & 7], (v & 3) * 85) for v in range(256)]
 
 
 def parse_tol(tol):
-    """0 或沒給 = 無損；數字 = PSNR 下限（dB）；'maxerr:k' = 每個值最多差 k。回傳 ('lossless', 0)、('psnr', dB)、('maxerr', k)。"""
+    """0 或沒給 = 無損；數字 = PSNR 下限（dB）；'maxerr:k' = 每個值最多差 k；'lsd:d' = 聲音題用頻率比，平均差不超過 d dB。
+    回傳 ('lossless', 0)、('psnr', dB)、('maxerr', k)、('lsd', dB)。"""
     if tol in (None, 0, '0'): return ('lossless', 0)
+    if isinstance(tol, str) and tol.startswith('lsd:'): return ('lsd', float(tol[4:]))
     if isinstance(tol, str) and tol.startswith('maxerr:'): return ('maxerr', int(tol[7:]))
     if isinstance(tol, str) and tol.startswith('psnr:'): tol = float(tol[5:])
     if isinstance(tol, (int, float)) and not isinstance(tol, bool) and tol > 0: return ('psnr', float(tol))
@@ -535,7 +928,7 @@ def parse_tol(tol):
 def img_size(spec): return spec['w'] * spec['h'] * FORMATS[spec['fmt']] * spec.get('frames', 1)   # 影片題（第四章）：frames 幀，一幀接一幀
 def frame_size(spec): return spec['w'] * spec['h'] * FORMATS[spec['fmt']]
 def split_frames(c, spec):   # 影片題給 encoder 的 img 是每一幀一個 list：img[t]
-    n = frame_size(spec); return [list(c[k:k + n]) for k in range(0, len(c), n)]
+    n = spec['w'] if spec.get('sound') else frame_size(spec); return [list(c[k:k + n]) for k in range(0, len(c), n)]
 def pack_target(raw): return base64.b64encode(zlib.compress(bytes(raw), 9)).decode('ascii')
 def load_target(s): return zlib.decompress(base64.b64decode(s))
 
@@ -555,17 +948,17 @@ def infer_cpu(weights, spec):
     return out
 
 
-def flatten(v, cap):
+def flatten(v, cap, name='img'):
     """多層的 list（或 tuple）攤平成整數的 list，最多 cap 個值（超過就不再收，由呼叫的人報長度不對）。"""
-    if not isinstance(v, (list, tuple)): raise GameError(tr('img 要是整數的 list（可以多層）', 'img must be a list of integers (nesting is fine)'))
+    if not isinstance(v, (list, tuple)): raise GameError(tr(f'{name} 要是整數的 list（可以多層）', f'{name} must be a list of integers (nesting is fine)'))
     out = []; stack = [iter(v)]; opened = 0
     while stack:
         for x in stack[-1]:
             if isinstance(x, (list, tuple)):
                 opened += 1   # 自己包含自己的 list 會一直往下走，永遠碰不到整數：開了太多層 list 就停
-                if opened > 4 * cap + 16: raise GameError(tr('img 裡的 list 太多層（或是自己包含自己）', 'img has too many nested lists (or contains itself)'))
+                if opened > 4 * cap + 16: raise GameError(tr(f'{name} 裡的 list 太多層（或是自己包含自己）', f'{name} has too many nested lists (or contains itself)'))
                 stack.append(iter(x)); break
-            if type(x) is not int: raise GameError(tr(f'img 裡只能放整數，有一個是 {x!r}', f'img may hold only integers, found {x!r}'))
+            if type(x) is not int: raise GameError(tr(f'{name} 裡只能放整數，有一個是 {x!r}', f'{name} may hold only integers, found {x!r}'))
             out.append(x)
             if len(out) > cap: return out
         else: stack.pop()
@@ -597,15 +990,65 @@ def psnr_of(se, n):
     return None if se == 0 else 10 * math.log10(255 * 255 * n / se)
 
 
-def tol_ok(tol, se, mx, n):
+# ---------- 聲音題的頻率判定（log-spectral distance） ----------
+# 每 512 個取樣（64 毫秒）切一段、每次往後 256 個，乘 Hann 窗，做傅立葉，比兩邊每個頻率的強度（dB）。
+# 相位不比：耳朵聽不出來。太小聲的頻率（比目標最大聲的那一格小 40 dB 以下）一律當成一樣小聲，免得在聽不到的地方算出很大的差。
+# 每一段取聽得到的頻率（兩邊有一邊在底線以上）的差的均方根，再對所有段取平均。多聲道時每個聲道各算，再平均。
+LSD_N, LSD_HOP, LSD_FLOOR = 512, 256, 1e-4
+_HANN = [0.5 - 0.5 * math.cos(2 * math.pi * i / LSD_N) for i in range(LSD_N)]
+_REV = [int(format(i, '09b')[::-1], 2) for i in range(LSD_N)]
+_TW = [complex(math.cos(-2 * math.pi * k / LSD_N), math.sin(-2 * math.pi * k / LSD_N)) for k in range(LSD_N // 2)]
+def _fft_c(a):   # 浮點數的 FFT（判定用，不是函式庫的 fft）：長度 LSD_N，迴圈版，旋轉因子先算好
+    a = [a[r] for r in _REV]; n = LSD_N; m = 2
+    while m <= n:
+        h = m >> 1; st = n // m; tw = _TW[::st]
+        for s0 in range(0, n, m):
+            for k in range(h):
+                t = tw[k] * a[s0 + k + h]; u = a[s0 + k]
+                a[s0 + k] = u + t; a[s0 + k + h] = u - t
+        m <<= 1
+    return a
+def power_frames(x):
+    out = []
+    starts = list(range(0, max(1, len(x) - LSD_N + 1), LSD_HOP))
+    if len(x) > LSD_N and starts[-1] != len(x) - LSD_N: starts.append(len(x) - LSD_N)   # 最後不滿一跳的那幾個取樣也要比到：多一段貼齊結尾
+    for s0 in starts:
+        raw = [x[s0 + i] if s0 + i < len(x) else 128 for i in range(LSD_N)]
+        dc = sum(raw) / LSD_N   # 先扣掉這一段的平均（直流）再乘窗，不然整體偏一點會漏到旁邊的頻率
+        F = _fft_c([complex((v - dc) * _HANN[i]) for i, v in enumerate(raw)])
+        out.append([F[k].real ** 2 + F[k].imag ** 2 for k in range(1, LSD_N // 2 + 1)])   # 不看 0 Hz（直流，聽不到）
+    return out
+_PF = {}   # 目標的頻譜每一題只算一次（同一個 worker 裡重判時不用再算）
+def _target_frames(x):
+    k = (len(x), hash(bytes(x)))
+    if k not in _PF:
+        if len(_PF) > 8: _PF.clear()
+        _PF[k] = power_frames(x)
+    return _PF[k]
+def lsd(target, out, spec):
+    w, total = spec['w'], 0.0
+    for c in range(spec['h']):
+        A, B = _target_frames(target[c * w:(c + 1) * w]), power_frames(out[c * w:(c + 1) * w])
+        fl = max(max(f) for f in A) * LSD_FLOOR + 1e-9
+        d = 0.0
+        for a, b in zip(A, B):   # 只平均聽得到的頻率（兩邊有一邊在底線以上），不然只有一條線的聲音會被一大片安靜的頻率稀釋
+            e = [(10 * math.log10((p + fl) / (q + fl))) ** 2 for p, q in zip(a, b) if p > fl or q > fl]
+            if e: d += math.sqrt(sum(e) / len(e))
+        total += d / len(A)
+    return total / spec['h']
+
+
+def tol_ok(tol, se, mx, n, lsd_v=None):
     kind, v = parse_tol(tol)
+    if kind == 'lsd': return lsd_v <= v + 1e-9
     if kind == 'lossless': return se == 0
     if kind == 'maxerr': return mx <= v
     return se == 0 or psnr_of(se, n) >= v - 1e-9
 
 
-def tol_msg(tol, se, mx, n):
+def tol_msg(tol, se, mx, n, lsd_v=None):
     kind, v = parse_tol(tol)
+    if kind == 'lsd': return tr(f'頻率平均差 {math.ceil(lsd_v * 100) / 100:.2f} dB，要 ≤ {v:g}', f'Spectral distance {math.ceil(lsd_v * 100) / 100:.2f} dB, must be ≤ {v:g}')
     if kind == 'maxerr': return tr(f'最大誤差 {mx}，要 ≤ {v}', f'Max error {mx}, must be ≤ {v}')
     p = math.floor(psnr_of(se, n) * 100) / 100   # 捨去不進位：差一點點時才不會寫成「30.00，要 ≥ 30」
     return tr(f'PSNR {p:.2f} dB，要 ≥ {v:g}', f'PSNR {p:.2f} dB, must be ≥ {v:g}')
@@ -613,6 +1056,10 @@ def tol_msg(tol, se, mx, n):
 
 def _diff_img(out, data, spec):
     i = next((k for k, (a, b) in enumerate(zip(out, data)) if a != b), 0)
+    if spec.get('sound'):   # 聲音題：第幾個取樣（從 0 數），多聲道時加上聲道
+        c, t = divmod(i, spec['w'])
+        if spec['h'] > 1: return i, tr(f'聲道 {c} 的第 {t} 個取樣開始不同', f'Channel {c} differs from sample {t}')
+        return i, tr(f'第 {t} 個取樣開始不同', f'Differs from sample {t}')
     s = FORMATS[spec['fmt']]; px = i // s; n = spec['w'] * spec['h']; t, px = divmod(px, n)
     if spec.get('frames', 1) > 1:
         return i, tr(f'第 {t} 幀開始不同（x={px % spec["w"]}, y={px // spec["w"]}）', f'Differs from frame {t} (x={px % spec["w"]}, y={px // spec["w"]})')
@@ -636,16 +1083,75 @@ def measure(program_src, pack_src, multi, nsym, level_id=None):
     return json.dumps(r)
 
 
-def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given='', gpu=None):
+REPLAY = 300   # 回放留出事前的幾步（敘述）
+
+
+def _replay(d, src, packs, cases, sym, spec, limit, card, relay=None):
+    """回放：{'case': 第幾筆, 'start': 前面幾筆的步數, 再加 'step': 出事的步數（當掉、超過上限），
+    或 'at', 'val': 輸出攤平後第 at 個錯成 val（先重跑一次找出是哪一步寫出來的）}。
+    程式一樣、資料一樣，跑出來就一樣：再跑一次，只在出事前的那一段記下每一步的行號和變數。"""
+    k = d['case']; r = {}
+    def go(w):
+        if relay: relay.reset()
+        try: return run_program(src, packs[k], sym, limit, d.get('start', 0), image=('snd' if spec.get('sound') else 'img') if spec else False, card=card, relay=relay, watch=w)[1]
+        except _TraceDone: return None
+        except GameError as e: r.update(error=e.args[0], line=e.line); return e.step
+        except RecursionError: r.update(error=tr('程式疊得太深了（運算式太長或遞迴太多層）', 'Too deeply nested (a very long expression or deep recursion)')); return None
+    end = d.get('step')
+    if end is None:
+        w = {'var': ('snd' if spec.get('sound') else 'img') if spec else 'data', 'at': d['at'], 'val': (d['val'],) if spec else (d['val'], sym[d['val']])}   # data 裡可以放編號或字串
+        last = go(w); end = w.get('found', last)
+        r.pop('error', None); r.pop('line', None)
+        r['back'] = w.get('back', False)   # back：寫出它的是看到它之前的那一步
+        probe = (w['var'], w['at'], w['val']); gap = w.get('gap', 0)
+    else: probe = None; gap = 0
+    if end is None: return json.dumps(r)
+    start = d.get('start', 0); span = 8 * REPLAY + gap
+    while True:   # 一個敘述常常不只一步：多記一些，留最後 REPLAY 個；很貴的敘述（一行幾萬步）就往前多拿
+        keep = min(50000, 2 * REPLAY + gap)   # 只留最後這麼多步的快照：往前多拿時記憶體不會跟著漲
+        w = {'lo': end - span, 'hi': end, 'events': collections.deque(maxlen=keep), 'hits': collections.deque(maxlen=keep), 'depth': collections.deque(maxlen=keep)}
+        if probe: w['probe'] = probe
+        go(w)
+        if len(w['events']) >= REPLAY or end - span <= start or span >= 1 << 24: break
+        span *= 16
+    ev, hits = list(w['events']), list(w['hits']); w['depth'] = list(w['depth'])
+    cut = len(ev); mark = None
+    if probe:   # 多層的輸出找的時候是隔幾步看一次：這一段每一步都看過，找出最後一次變成錯的值的前一步，就是寫出它的那一行
+        t = next((j for j in range(len(hits) - 1, 0, -1) if hits[j] and not hits[j - 1]), None)
+        if t is not None:
+            # 寫出它的是 t-1 那一行，或是它 return 回去的呼叫者（data.append(f()) 在 f 的 return 之後才寫）：
+            # 從 t-1 往外一層一層看，挑第一個看得到輸出變數名字的那一行；都沒有就是 t-1
+            dep, lines, name = w['depth'], src.split('\n'), probe[0]
+            cands, j = [t - 1], t - 1
+            while dep[j] > dep[t]:
+                want = dep[j] - 1
+                while j > 0 and dep[j] > want: j -= 1
+                if dep[j] != want: break
+                cands.append(j)
+            pick = next((c for c in cands if re.search(rf'\b{name}\b', lines[ev[c][0] - 1] if 0 < ev[c][0] <= len(lines) else '')), t - 1)
+            mark = pick; cut = min(len(ev), t + 10)   # 留到它後面幾步就好
+        elif ev and not r['back']: mark = len(ev) - 1
+    lo = max(0, cut - REPLAY)
+    r['events'] = ev[lo:cut]; r['end'] = end
+    if mark is not None and mark >= lo: r['mark'] = mark - lo   # 回傳的 events 裡第幾個（同一步可能有兩個：函式 return 回到呼叫的那一行不收步數）
+    return json.dumps(r, ensure_ascii=False)
+
+
+def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given='', gpu=None, dbg=None):
     """畫面呼叫的唯一入口。回傳 JSON 字串。
     多筆（level 有 cases）：program 只算一次；每一筆各跑一次，讀「共用的 pack」接上「這一筆的 pack」。
     手寫的 pack 在多筆時一行一份：第一行共用，接著每筆一行。
     圖片題（level 有 image）：目標是 bytes，decoder 留下 img，照 tol 判定；outputs 是每一筆輸出的 base64（0–255，給畫面畫圖），
     psnr／maxerr 是每一筆的參考值（psnr 是 None 代表完全一樣）。encoder 的步數上限是 elimit（預設 20M，不低於 limit）。
     given：題目給好的 pack（JSON，非負整數的 list；多筆時是共用加每筆一份），沒有 encoder 時用它，不看 pack_src（快速體驗的第三章）。
-    4-9 的 gpu='request' 會在首次 infer 時回傳權重和正弦表；瀏覽器以 gpu=像素的 base64 重跑。預設走 CPU。"""
+    4-9 的 gpu='request' 會在首次 infer 時回傳權重和正弦表；瀏覽器以 gpu=像素的 base64 重跑。預設走 CPU。
+    lines：decoder 每一行花的步數（各筆加總，以行號為索引）。
+    dbg：回放（JSON）。程式一樣、資料一樣，跑出來就一樣，所以重跑一次只記出事前的那一段。
+      {'case': k, 'start': 前面幾筆的步數, 'at': 輸出第幾個錯}：先找出那個值是哪一步寫出來的（回傳 found），
+      {'case': k, 'start': …, 'lo': 步數, 'hi': 步數}：記下這一段每一步的行號和變數（回傳 events）。"""
     LANG[0] = lang
     L = json.loads(level_json); multi = 'cases' in L; spec = L.get('image')
+    sound = bool(spec and spec.get('sound')); var = 'snd' if sound else 'img'   # 聲音題（第五章）：image 帶 sound，w = 取樣數、h = 聲道數，值 0–255（128 是靜音）
     limit = L.get('limit', STEP_LIMIT)   # 所有筆 decode 的合計上限
     elimit = max(L.get('elimit', STEP_LIMIT * 4), limit)   # encoder 的上限：跟著每一題走，不低於 decoder 的
     if spec:
@@ -660,8 +1166,8 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
     try:
         stage = 'encoder'
         if encoder_src.strip():
-            ein = [(split_frames(c, spec) if spec.get('frames', 1) > 1 else list(c)) for c in cases] if spec else cases
-            prog, shared, per, r['esteps'] = run_encoder(encoder_src, ein if multi else ein[0], program_src, multi, 'img' if spec else 'data', elimit)
+            ein = [(split_frames(c, spec) if spec.get('frames', 1) > 1 or (sound and spec['h'] > 1) else list(c)) for c in cases] if spec else cases   # 多聲道：snd[c]
+            prog, shared, per, r['esteps'] = run_encoder(encoder_src, ein if multi else ein[0], program_src, multi, var if spec else 'data', elimit)
             r['elimit'] = elimit
             if prog != program_src: r['generated'] = program_src = prog
         elif given:
@@ -679,23 +1185,28 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
         card = (spec, gpu) if 'infer' in r['libs'] and spec and spec['fmt'] == 'gray' and 'frames' in spec else None
         relay = Relay(L['relay'], sym) if L.get('relay') and sym else None   # 第六章：題目帶著節點聽過的文字
         packs = [join_pack(shared, b) for b in per] if multi else [shared]
+        if dbg: return _replay(json.loads(dbg), program_src, packs, cases, sym, spec, limit, card, relay)
         r.update(program=total, pack=packs_size([shared] + (per or [])), per=perline, outputs=[], steps=0)
+        prof = r['lines'] = []
         for k, (pack, data) in enumerate(zip(packs, cases)):
+            steps = None
             try:
                 if relay: relay.reset()
-                out, steps = run_program(program_src, pack, sym, limit, r['steps'], image=bool(spec), card=card, relay=relay)
+                out, steps = run_program(program_src, pack, sym, limit, r['steps'], image=var if spec else False, card=card, relay=relay, prof=prof)
                 if relay and len(relay.cost) == len(out): r.setdefault('cost', []).append(relay.cost)
                 if spec:   # 攤平、檢查、照 tol 判定
-                    flat = flatten(out, len(data))
-                    show = bytes(min(255, max(0, x)) for x in flat[:len(data)]); show += bytes(len(data) - len(show))   # 不夠長補 0
+                    flat = flatten(out, len(data), var)
+                    show = bytes(min(255, max(0, x)) for x in flat[:len(data)]); show += bytes(len(data) - len(show))   # 不夠長補 0（桌面版沒有 bytes.ljust）
                     r['outputs'].append(base64.b64encode(show).decode('ascii'))
                     if len(flat) != len(data):
                         fr = spec.get('frames', 1); fz, fe = (f'，{fr} 幀', f', {fr} frames') if fr > 1 else ('', '')
+                        if sound: raise GameError(tr(f'snd 有 {"超過 " if len(flat) > len(data) else ""}{len(flat)} 個值，要 {len(data)} 個', f'snd has {"more than " if len(flat) > len(data) else ""}{len(flat)} values, needs {len(data)}'))
                         raise GameError(tr(f'img 有 {"超過 " if len(flat) > len(data) else ""}{len(flat)} 個值，要 {len(data)} 個（{spec["w"]}×{spec["h"]}，{spec["fmt"]}{fz}）',
                                            f'img has {"more than " if len(flat) > len(data) else ""}{len(flat)} values, needs {len(data)} ({spec["w"]}×{spec["h"]}, {spec["fmt"]}{fe})'))
                     bad = next((x for x in flat if not 0 <= x <= 255), None)
-                    if bad is not None: raise GameError(tr(f'img 的值要在 0–255，有一個是 {bad}', f'img values must be 0–255, found {bad}'))
+                    if bad is not None: raise GameError(tr(f'{var} 的值要在 0–255，有一個是 {bad}', f'{var} values must be 0–255, found {bad}'))
             except GameError as e:
+                if getattr(e, 'step', None) is None: e.step = steps   # 跑完才發現不對（img 的長度、data 的符號）：回放最後一段
                 r['case'] = k
                 if isinstance(e, StepLimit): r['over'] = True
                 raise
@@ -703,11 +1214,17 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
             if spec:
                 se, mx, n = img_error(show, data, spec['fmt'])
                 r.setdefault('psnr', []).append(psnr_of(se, n)); r.setdefault('maxerr', []).append(mx)
-                if not tol_ok(L.get('tol'), se, mx, n):
+                lv = lsd(data, show, spec) if sound else None
+                if sound: r.setdefault('lsd', []).append(lv)
+                if not tol_ok(L.get('tol'), se, mx, n, lv):
                     r['case'] = k
                     r['diff'], r['error'] = _diff_img(show, data, spec)
                     if parse_tol(L.get('tol'))[0] != 'lossless':
-                        r['error'] = tol_msg(L.get('tol'), se, mx, n)
+                        r['error'] = tol_msg(L.get('tol'), se, mx, n, lv)
+                        if spec['fmt'] == 'rgb332':   # 一個 byte 是三個顏色：照展開後的誤差比
+                            err = lambda j: max(abs(a - b) for a, b in zip(EXPAND332[show[j]], EXPAND332[data[j]]))
+                        else: err = lambda j: abs(show[j] - data[j])
+                        r['worst'] = max(range(len(data)), key=err)   # 有損：回放看誤差最大的那個值，不是第一個有一點點不同的
                         fr = spec.get('frames', 1)
                         if fr > 1:   # 有損影片：畫面跳到誤差最大的那一幀，不是第一個有一點點不同的
                             m = len(data) // fr
@@ -722,6 +1239,7 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
         return json.dumps({'weights': e.args[0], 'sine': SINE})
     except GameError as e:
         r.update(error=e.args[0], line=e.line, stage=stage)
+        if stage == 'program' and getattr(e, 'step', None) is not None: r['at'] = e.step   # 回放從這一步往前看
     except RecursionError:   # 運算式或遞迴太深
         r.update(error=tr('程式疊得太深了（運算式太長或遞迴太多層）', 'Too deeply nested (a very long expression or deep recursion)'), stage=stage)
     if multi and 'case' in r and 'error' in r: r['error'] = tr(f'第 {r["case"] + 1} 筆：', f'Case {r["case"] + 1}: ') + r['error']

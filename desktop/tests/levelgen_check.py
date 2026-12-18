@@ -11,7 +11,7 @@ for line in open(sys.argv[1]):
     c = json.loads(line); t = time.time()
     try:
         if c['fn'] == 'easy_pack':
-            out = json.loads(levelgen.easy_pack(c['enc'], json.dumps(PACKED[c['from']] if c['from'] in PACKED else c['fallback']), c['multi'])); got = out['sha']
+            out = json.loads(levelgen.easy_pack(c['enc'], json.dumps(PACKED[c['from']] if c['from'] in PACKED else c['fallback']), c['multi'], c.get('spec', ''))); got = out['sha']
         else:
             out = json.loads(getattr(levelgen, c['fn'])(*c['args'])); got = out['sha']
             if 'packed' in out: PACKED[c['id']] = out['packed']

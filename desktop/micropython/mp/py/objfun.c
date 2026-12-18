@@ -291,7 +291,10 @@ static mp_obj_t fun_bc_call(mp_obj_t self_in, size_t n_args, size_t n_kw, const 
 
     // execute the byte code with the correct globals context
     mp_globals_set(self->context->module.globals);
+    code_state->cic_prev = cic_cur_state;
+    cic_cur_state = code_state;
     mp_vm_return_kind_t vm_return_kind = mp_execute_bytecode(code_state, MP_OBJ_NULL);
+    cic_cur_state = code_state->cic_prev;
     mp_globals_set(code_state->old_globals);
 
     #if MICROPY_DEBUG_VM_STACK_OVERFLOW

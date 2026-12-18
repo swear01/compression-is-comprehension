@@ -477,4 +477,184 @@ RGB      3 values per pixel, R,G,B,R,G,B…</pre>
 <p>The decoder's img is all frames joined: one frame after another, each top to bottom, left to right. One list per frame is fine too.</p>
 <p>The encoder's img has one list per frame: <b>img[t]</b> is frame t.</p>
 <p>PSNR and max error are taken over the whole video.</p>` } },
+
+  { id:'sound', open:'5', group:{ zh:'聲音', en:'Sound' },
+    zh:{ title:'聲音題', body:`
+<p>聲音是一串取樣：每秒 8,000 個，每個是 0–255 的整數，<b>128</b> 是安靜，離 128 越遠越大聲。</p>
+<p>上面的 <b>▶ target</b>、<b>▶ output</b> 播放目標和你還原的聲音，再按一次停。波形上滾輪放大、拖曳左右移，點兩下看全部；播放只播畫面上的那一段。指著波形會寫出第幾個取樣（從 0 數）、第幾秒和數值。</p>
+<p>decoder 讀 pack，最後留下 <b>snd</b>：一串整數，一個取樣接一個取樣。有好幾個聲道時，一個聲道接一個聲道，也可以一個聲道一個 list。</p>
+<p>encoder 拿到的 <b>snd</b> 是目標的取樣；有好幾個聲道時，<b>snd[c]</b> 是第 c 個聲道。</p>
+<p>右邊的 <b>wave</b>、<b>spectrum</b> 切換波形和頻譜圖：頻譜圖橫軸是時間，縱軸是 0–4,000 Hz，越亮越大聲。</p>
+<p>有損的聲音題用頻率判（tolerance 寫成 <b>lsd ≤ 2 dB</b> 這樣）：每 512 個取樣切一段、往後 256 個再切一段，乘一個兩頭小中間大的窗，做傅立葉，比兩邊每個頻率的大小差幾 dB（只比聽得到的頻率：比目標最大聲的那格小 40 dB 以內），一段取均方根，再對所有段平均。只比大小、不比相位，所以波形長得不一樣也沒關係，聽起來一樣就好。0 Hz（整段往上或往下偏）不算。</p>` },
+    en:{ title:'Sound levels', body:`
+<p>Sound is a list of samples: 8,000 per second, each an integer 0–255. <b>128</b> is silence; the farther from 128, the louder.</p>
+<p><b>▶ target</b> and <b>▶ output</b> at the top play the target and your result; press again to stop. On the waveform, scroll to zoom, drag to move, double-click to see it all; playback plays only what is on screen. Point at the waveform to see the sample number (from 0), the time and the values.</p>
+<p>The decoder reads pack and must leave <b>snd</b>: a list of integers, one sample after another. With several channels, one channel after another, or one list per channel.</p>
+<p>The encoder gets <b>snd</b>, the target's samples; with several channels, <b>snd[c]</b> is channel c.</p>
+<p><b>wave</b> and <b>spectrum</b> switch between the waveform and the spectrogram: time across, 0–4,000 Hz up, brighter is louder.</p>
+<p>Lossy sound levels are judged by frequency (tolerance reads like <b>lsd ≤ 2 dB</b>): cut the sound into pieces of 512 samples, a new piece every 256, multiply by a window that is small at both ends, take the Fourier transform, and compare how loud each frequency is on both sides, in dB (only frequencies you could hear: within 40 dB of the target's loudest). Take the root mean square per piece, then average over the pieces. Only loudness is compared, not phase, so the waveform may look different as long as it sounds the same. 0 Hz (the whole thing shifted up or down) does not count.</p>` } },
+
+  { id:'lib-sin', open:'5',
+    zh:{ title:'函式：sin', body:`
+<p><b>sin(a)</b>：角度 a 一圈是 4096（1024 是直角），回傳 -32768 到 32768 的整數。cos(a) 就是 sin(a + 1024)。</p>
+<pre>ph = 0
+snd = []
+for i in range(8000):
+    ph += 440 * 4096 * 8192 // 8000   # 一秒 440 圈，多乘 8192 留小數
+    snd.append(128 + (60 * sin(ph >> 13) >> 15))</pre>
+<p>價錢 <b>517 bits</b>。表在第一次呼叫時用 sin(a+1) = 2cos(1)·sin(a) − sin(a−1) 一格一格算出來，只用整數，每台電腦算出來都一樣。實作：</p>
+<pre>SIN = []
+def sin(a):
+    if not SIN:
+        c = 1099510334147
+        s0 = 0
+        s1 = 1686629052
+        for k in range(4096):
+            SIN.append(s0 + (1 &lt;&lt; 24) &gt;&gt; 25)
+            s2 = (2 * c * s1 &gt;&gt; 40) - s0
+            s0 = s1
+            s1 = s2
+    return SIN[a % 4096]</pre>` },
+    en:{ title:'Function: sin', body:`
+<p><b>sin(a)</b>: angle a goes 4096 to a full turn (1024 is a right angle); returns an integer from -32768 to 32768. cos(a) is sin(a + 1024).</p>
+<pre>ph = 0
+snd = []
+for i in range(8000):
+    ph += 440 * 4096 * 8192 // 8000   # 440 turns a second, times 8192 to keep the fraction
+    snd.append(128 + (60 * sin(ph >> 13) >> 15))</pre>
+<p>Costs <b>517 bits</b>. The table is built on the first call, one entry at a time, from sin(a+1) = 2cos(1)·sin(a) − sin(a−1), with integers only, so every computer gets the same numbers. Implementation:</p>
+<pre>SIN = []
+def sin(a):
+    if not SIN:
+        c = 1099510334147
+        s0 = 0
+        s1 = 1686629052
+        for k in range(4096):
+            SIN.append(s0 + (1 &lt;&lt; 24) &gt;&gt; 25)
+            s2 = (2 * c * s1 &gt;&gt; 40) - s0
+            s0 = s1
+            s1 = s2
+    return SIN[a % 4096]</pre>` } },
+
+  { id:'lib-fft', open:'5',
+    zh:{ title:'函式：fft、ifft', body:`
+<p><b>fft(x)</b>：x 是整數的 list，長度是 2 的次方（最多 4096）。回傳 [re, im]：第 k 個是頻率 k × 8000 ÷ len(x) Hz 的成分，大小是 √(re² + im²)。<b>ifft(re, im)</b> 反過來，回傳整數的取樣；fft 完直接 ifft 會回到原本的 x。</p>
+<pre>f = fft(x)
+re = f[0]
+im = f[1]
+# 只留最大聲的幾個頻率，其他改成 0，再 ifft 回來</pre>
+<p>價錢 fft <b>1720 bits</b>、ifft 再加 <b>419 bits</b>，都要加 sin。這是 1965 年 Cooley 和 Tukey 發表的做法（Gauss 1805 年就用過），把 n² 次乘法變成 n log n 次。實作：</p>
+<pre>def fftcore(re, im, sg):
+    n = len(re)
+    j = 0
+    for i in range(1, n):
+        b = n &gt;&gt; 1
+        while j &amp; b:
+            j ^= b
+            b &gt;&gt;= 1
+        j ^= b
+        if i &lt; j:
+            t = re[i]
+            re[i] = re[j]
+            re[j] = t
+            t = im[i]
+            im[i] = im[j]
+            im[j] = t
+    m = 2
+    while m &lt;= n:
+        h = m &gt;&gt; 1
+        for k in range(h):
+            wr = sin(k * 4096 // m + 1024)
+            wi = sg * sin(k * 4096 // m)
+            for s in range(k, n, m):
+                t = s + h
+                xr = re[t] * wr - im[t] * wi + 16384 &gt;&gt; 15
+                xi = re[t] * wi + im[t] * wr + 16384 &gt;&gt; 15
+                re[t] = re[s] - xr
+                im[t] = im[s] - xi
+                re[s] += xr
+                im[s] += xi
+        m &lt;&lt;= 1
+def fft(x):
+    re = []
+    for v in x:
+        re.append(v &lt;&lt; 8)
+    im = [0] * len(x)
+    fftcore(re, im, -1)
+    for i in range(len(x)):
+        re[i] = re[i] + 128 &gt;&gt; 8
+        im[i] = im[i] + 128 &gt;&gt; 8
+    return [re, im]
+def ifft(re, im):
+    a = []
+    b = []
+    for i in range(len(re)):
+        a.append(re[i] &lt;&lt; 8)
+        b.append(im[i] &lt;&lt; 8)
+    fftcore(a, b, 1)
+    n = len(a) &lt;&lt; 8
+    out = []
+    for v in a:
+        out.append((v + n // 2) // n)
+    return out</pre>` },
+    en:{ title:'Functions: fft, ifft', body:`
+<p><b>fft(x)</b>: x is a list of integers whose length is a power of 2 (at most 4096). Returns [re, im]: item k is the part at frequency k × 8000 ÷ len(x) Hz, of size √(re² + im²). <b>ifft(re, im)</b> goes back and returns integer samples; fft then ifft gives x back exactly.</p>
+<pre>f = fft(x)
+re = f[0]
+im = f[1]
+# keep the loudest few frequencies, set the rest to 0, ifft back</pre>
+<p>Costs <b>1720 bits</b> for fft and <b>419 bits</b> more for ifft, plus sin for both. This is the method Cooley and Tukey published in 1965 (Gauss used it in 1805): n log n multiplications instead of n². Implementation:</p>
+<pre>def fftcore(re, im, sg):
+    n = len(re)
+    j = 0
+    for i in range(1, n):
+        b = n &gt;&gt; 1
+        while j &amp; b:
+            j ^= b
+            b &gt;&gt;= 1
+        j ^= b
+        if i &lt; j:
+            t = re[i]
+            re[i] = re[j]
+            re[j] = t
+            t = im[i]
+            im[i] = im[j]
+            im[j] = t
+    m = 2
+    while m &lt;= n:
+        h = m &gt;&gt; 1
+        for k in range(h):
+            wr = sin(k * 4096 // m + 1024)
+            wi = sg * sin(k * 4096 // m)
+            for s in range(k, n, m):
+                t = s + h
+                xr = re[t] * wr - im[t] * wi + 16384 &gt;&gt; 15
+                xi = re[t] * wi + im[t] * wr + 16384 &gt;&gt; 15
+                re[t] = re[s] - xr
+                im[t] = im[s] - xi
+                re[s] += xr
+                im[s] += xi
+        m &lt;&lt;= 1
+def fft(x):
+    re = []
+    for v in x:
+        re.append(v &lt;&lt; 8)
+    im = [0] * len(x)
+    fftcore(re, im, -1)
+    for i in range(len(x)):
+        re[i] = re[i] + 128 &gt;&gt; 8
+        im[i] = im[i] + 128 &gt;&gt; 8
+    return [re, im]
+def ifft(re, im):
+    a = []
+    b = []
+    for i in range(len(re)):
+        a.append(re[i] &lt;&lt; 8)
+        b.append(im[i] &lt;&lt; 8)
+    fftcore(a, b, 1)
+    n = len(a) &lt;&lt; 8
+    out = []
+    for v in a:
+        out.append((v + n // 2) // n)
+    return out</pre>` } },
 ];

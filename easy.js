@@ -4380,6 +4380,1006 @@ for i in range(5):
 `,
     packSha:'13f55587eba05777' },
 
+  { id:'e4-1', from:'4-1', name:'兩張星空', en:'Two Skies', limit:10000000,
+    holes:[
+      { answer:`b = a + []
+for j in range(read(3)):
+    i = read(14)
+    b[i] = read(8)
+` },
+    ],
+    dec:`def sky():
+    f = [0] * 16384
+    i = -1
+    for j in range(read(10)):
+        i += gamma()
+        f[i] = read(8)
+    return f
+a = sky()
+{0}
+img = [a, b]
+`,
+    enc:'',
+    encView:`def put(v, w):
+    for i in range(w):
+        pack.append(v >> (w - 1 - i) & 1)
+def gamma(n):
+    z = 0
+    while n >> z + 1:
+        z += 1
+    for i in range(z):
+        pack.append(0)
+    pack.append(1)
+    put(n - (1 << z), z)
+def sky(f):
+    n = 0
+    for v in f:
+        n += v > 0
+    put(n, 10)
+    last = -1
+    for i in range(16384):
+        if f[i]:
+            gamma(i - last)
+            put(f[i], 8)
+            last = i
+pack = []
+a = img[0]
+b = img[1]
+sky(a)
+d = []
+for i in range(16384):
+    if a[i] != b[i]:
+        d.append(i)
+put(len(d), 3)
+for i in d:
+    put(i, 14)
+    put(b[i], 8)
+`,
+    packSha:'07d169407905dc77' },
+
+  { id:'e4-2', from:'4-2', name:'掠過地表', en:'A Pass over the Surface', limit:10000000,
+    holes:[
+      { answer:`k = (y + j) * 128 + x + i
+if C[k] < 0:
+    C[k] = read(8)
+` },
+    ],
+    dec:`C = [-1] * 16384
+x = read(7)
+y = read(7)
+img = []
+for t in range(12):
+    if t:
+        x += read(3) - 3
+        y += read(3) - 3
+    f = []
+    for j in range(64):
+        for i in range(64):
+            {0}
+            f.append(C[k])
+    img.append(f)
+`,
+    enc:'',
+    encView:`def put(v, w):
+    for i in range(w):
+        pack.append(v >> (w - 1 - i) & 1)
+def shift(a, b):
+    for dy in range(-3, 5):
+        for dx in range(-3, 5):
+            bad = 0
+            for y in range(max(0, -dy), min(64, 64 - dy)):
+                for x in range(max(0, -dx), min(64, 64 - dx)):
+                    if b[y * 64 + x] != a[(y + dy) * 64 + x + dx]:
+                        bad = 1
+                        break
+                if bad:
+                    break
+            if not bad:
+                return [dx, dy]
+    return []
+T = len(img)
+S = [[0, 0]]
+X = [0]
+Y = [0]
+for t in range(1, T):
+    s = shift(img[t - 1], img[t])
+    S.append(s)
+    X.append(X[t - 1] + s[0])
+    Y.append(Y[t - 1] + s[1])
+x0 = 1 - min(X)
+y0 = 1 - min(Y)
+pack = []
+put(x0, 7)
+put(y0, 7)
+C = [-1] * 16384
+for t in range(T):
+    if t:
+        put(S[t][0] + 3, 3)
+        put(S[t][1] + 3, 3)
+    for j in range(64):
+        for i in range(64):
+            k = (y0 + Y[t] + j) * 128 + x0 + X[t] + i
+            if C[k] < 0:
+                C[k] = img[t][j * 64 + i]
+                put(C[k], 8)
+`,
+    packSha:'786bd4a8c4be069b' },
+
+  { id:'e4-3', from:'4-3', name:'窗外飄過的石頭', en:'Rocks Drifting By', limit:10000000,
+    holes:[
+      { answer:`for y in range(q[5]):
+    for x in range(q[4]):
+        X = q[0] + q[2] * t + x
+        Y = q[1] + q[3] * t + y
+        v = q[6][y * q[4] + x]
+        if v and 0 <= X < 64 and 0 <= Y < 64:
+            f[Y * 64 + X] = v
+` },
+    ],
+    dec:`bg = []
+for i in range(4096):
+    bg.append(read(8))
+S = []
+for j in range(3):
+    q = [read(7) - 16, read(7) - 16, read(4) - 8, read(4) - 8, read(4), read(4)]
+    g = []
+    for i in range(q[4] * q[5]):
+        g.append(read(8))
+    q.append(g)
+    S.append(q)
+img = []
+for t in range(16):
+    f = bg + []
+    for q in S:
+        {0}
+    img.append(f)
+`,
+    enc:'',
+    encView:`def put(v, w):
+    for i in range(w):
+        pack.append(v >> (w - 1 - i) & 1)
+S = [[-6, 8, 5, 1, 12, 10], [66, 30, -4, 1, 9, 9], [20, -10, 1, 5, 14, 11]]
+T = len(img)
+bg = []
+for i in range(4096):
+    n = [0] * 256
+    for f in img:
+        n[f[i]] += 1
+    m = 0
+    for v in range(256):
+        if n[v] > n[m]:
+            m = v
+    bg.append(m)
+top = []
+for t in range(T):
+    top.append([0] * 4096)
+for j in range(len(S) - 1, -1, -1):
+    q = S[j]
+    g = []
+    for y in range(q[5]):
+        for x in range(q[4]):
+            seen = []
+            for t in range(T):
+                X = q[0] + q[2] * t + x
+                Y = q[1] + q[3] * t + y
+                if 0 <= X < 64 and 0 <= Y < 64 and not top[t][Y * 64 + X]:
+                    seen.append(img[t][Y * 64 + X])
+            v = seen[0] if seen and min(seen) == max(seen) else 0
+            g.append(v)
+            if v:
+                for t in range(T):
+                    X = q[0] + q[2] * t + x
+                    Y = q[1] + q[3] * t + y
+                    if 0 <= X < 64 and 0 <= Y < 64:
+                        top[t][Y * 64 + X] = 1
+    q.append(g)
+pack = []
+for v in bg:
+    put(v, 8)
+for q in S:
+    put(q[0] + 16, 7)
+    put(q[1] + 16, 7)
+    put(q[2] + 8, 4)
+    put(q[3] + 8, 4)
+    put(q[4], 4)
+    put(q[5], 4)
+    for v in q[6]:
+        put(v, 8)
+`,
+    packSha:'ed4f171c086a19f9' },
+
+  { id:'e4-4', from:'4-4', name:'雲與雲之間', en:'Between Clouds', limit:10000000,
+    holes:[
+      { answer:`a = img[-1]
+m = []
+for i in range(4096):
+    m.append(a[i] + f[i] + 1 >> 1)
+img.append(m)
+` },
+    ],
+    dec:`img = []
+for t in range(9):
+    f = []
+    for i in range(4096):
+        f.append(read(8))
+    if t:
+        {0}
+    img.append(f)
+`,
+    enc:'',
+    encView:`def put(v, w):
+    for i in range(w):
+        pack.append(v >> (w - 1 - i) & 1)
+pack = []
+for t in range(0, len(img), 2):
+    for v in img[t]:
+        put(v, 8)
+`,
+    packSha:'dc585e6843509b12' },
+
+  { id:'e4-5', from:'4-5', name:'旅途剪影', en:'Scenes from the Journey', limit:10000000,
+    holes:[
+      { answer:`C = [-1] * 16384
+x = read(6) + 1
+y = read(6) + 1
+` },
+    ],
+    dec:`img = []
+for t in range(16):
+    if read(1):
+        {0}
+    else:
+        x += read(3) - 3
+        y += read(3) - 3
+    f = []
+    for j in range(64):
+        for i in range(64):
+            k = (y + j) * 128 + x + i
+            if C[k] < 0:
+                C[k] = read(8)
+            f.append(C[k])
+    img.append(f)
+`,
+    enc:'',
+    encView:`def put(v, w):
+    for i in range(w):
+        pack.append(v >> (w - 1 - i) & 1)
+def shift(a, b):
+    for dy in range(-3, 5):
+        for dx in range(-3, 5):
+            bad = 0
+            for y in range(max(0, -dy), min(64, 64 - dy)):
+                for x in range(max(0, -dx), min(64, 64 - dx)):
+                    if b[y * 64 + x] != a[(y + dy) * 64 + x + dx]:
+                        bad = 1
+                        break
+                if bad:
+                    break
+            if not bad:
+                return [dx, dy]
+    return []
+T = len(img)
+K = [1]
+S = [[0, 0]]
+X = [0]
+Y = [0]
+for t in range(1, T):
+    s = shift(img[t - 1], img[t])
+    if s:
+        K.append(0)
+        S.append(s)
+        X.append(X[t - 1] + s[0])
+        Y.append(Y[t - 1] + s[1])
+    else:
+        K.append(1)
+        S.append([0, 0])
+        X.append(0)
+        Y.append(0)
+t = 0
+while t < T:
+    e = t + 1
+    while e < T and not K[e]:
+        e += 1
+    x0 = 1
+    y0 = 1
+    for u in range(t, e):
+        x0 = max(x0, 1 - X[u])
+        y0 = max(y0, 1 - Y[u])
+    for u in range(t, e):
+        X[u] += x0
+        Y[u] += y0
+    t = e
+pack = []
+for t in range(T):
+    put(K[t], 1)
+    if K[t]:
+        C = [-1] * 16384
+        put(X[t] - 1, 6)
+        put(Y[t] - 1, 6)
+    else:
+        put(S[t][0] + 3, 3)
+        put(S[t][1] + 3, 3)
+    for j in range(64):
+        for i in range(64):
+            k = (Y[t] + j) * 128 + X[t] + i
+            if C[k] < 0:
+                C[k] = img[t][j * 64 + i]
+                put(C[k], 8)
+`,
+    packSha:'3384f164a4ecd338' },
+
+  { id:'e4-6', from:'4-6', name:'條紋行星', en:'The Banded Planet', limit:10000000,
+    holes:[
+      { answer:`if not m and 0 <= x + dx < 64 and 0 <= y + dy < 64:
+    f[y * 64 + x] = g[(y + dy) * 64 + x + dx]
+else:
+    f[y * 64 + x] = read(8)
+` },
+    ],
+    dec:`f = []
+for i in range(4096):
+    f.append(read(8))
+img = [f]
+for t in range(15):
+    g = img[t]
+    f = [0] * 4096
+    for by in range(0, 64, 8):
+        for bx in range(0, 64, 8):
+            dx = read(3) - 4
+            dy = read(3) - 4
+            m = read(1)
+            for y in range(by, by + 8):
+                for x in range(bx, bx + 8):
+                    {0}
+    img.append(f)
+`,
+    enc:'',
+    encView:`def put(v, w):
+    for i in range(w):
+        pack.append(v >> (w - 1 - i) & 1)
+def block(g, f, bx, by, n):
+    best = [0, 0, 1, 64]
+    for dy in range(-4, 4):
+        for dx in range(-4, 4):
+            bad = 0
+            out = 0
+            for y in range(by, by + 8):
+                for x in range(bx, bx + 8):
+                    if 0 <= x + dx < 64 and 0 <= y + dy < 64:
+                        for c in range(n):
+                            if g[((y + dy) * 64 + x + dx) * n + c] != f[(y * 64 + x) * n + c]:
+                                bad = 1
+                    else:
+                        out += 1
+                if bad:
+                    break
+            if not bad and out < best[3]:
+                best = [dx, dy, 0, out]
+    return best
+def frame(g, f, n):
+    for by in range(0, 64, 8):
+        for bx in range(0, 64, 8):
+            b = block(g, f, bx, by, n)
+            put(b[0] + 4, 3)
+            put(b[1] + 4, 3)
+            put(b[2], 1)
+            for y in range(by, by + 8):
+                for x in range(bx, bx + 8):
+                    if b[2] or not (0 <= x + b[0] < 64 and 0 <= y + b[1] < 64):
+                        for c in range(n):
+                            put(f[(y * 64 + x) * n + c], 8)
+pack = []
+for v in img[0]:
+    put(v, 8)
+for t in range(1, len(img)):
+    frame(img[t - 1], img[t], 1)
+`,
+    packSha:'703a2aba55760d0b' },
+
+  { id:'e4-7', from:'4-7', name:'慢慢飄過的地面', en:'Drifting Ground', limit:10000000,
+    holes:[
+      { answer:`if 0 <= X and X + u < 64 and 0 <= Y and Y + v < 64:
+    p = g[Y * 64 + X] + g[Y * 64 + X + u] + g[(Y + v) * 64 + X] + g[(Y + v) * 64 + X + u] + 2 >> 2
+    f.append(p + res())
+else:
+    f.append(read(8))
+` },
+    ],
+    dec:`def res():
+    v = gamma() - 1
+    return -(v + 1 >> 1) if v & 1 else v >> 1
+f = []
+for i in range(4096):
+    f.append(read(8))
+img = [f]
+for t in range(15):
+    g = img[t]
+    dx = read(3) - 4
+    dy = read(3) - 4
+    f = []
+    for y in range(64):
+        Y = y + y + dy
+        v = Y & 1
+        Y = Y >> 1
+        for x in range(64):
+            X = x + x + dx
+            u = X & 1
+            X = X >> 1
+            {0}
+    img.append(f)
+`,
+    enc:'',
+    encView:`def put(v, w):
+    for i in range(w):
+        pack.append(v >> (w - 1 - i) & 1)
+def gamma(n):
+    z = 0
+    while n >> z + 1:
+        z += 1
+    for i in range(z):
+        pack.append(0)
+    pack.append(1)
+    put(n - (1 << z), z)
+def guess(g, x, y, dx, dy):
+    X = x + x + dx
+    Y = y + y + dy
+    u = X & 1
+    v = Y & 1
+    X = X >> 1
+    Y = Y >> 1
+    if 0 <= X and X + u < 64 and 0 <= Y and Y + v < 64:
+        return g[Y * 64 + X] + g[Y * 64 + X + u] + g[(Y + v) * 64 + X] + g[(Y + v) * 64 + X + u] + 2 >> 2
+    return -1
+pack = []
+for v in img[0]:
+    put(v, 8)
+for t in range(1, len(img)):
+    g = img[t - 1]
+    f = img[t]
+    best = []
+    for dy in range(-4, 4):
+        for dx in range(-4, 4):
+            e = 0
+            for y in range(8, 56, 3):
+                for x in range(8, 56, 3):
+                    e += abs(f[y * 64 + x] - guess(g, x, y, dx, dy))
+            if not best or e < best[0]:
+                best = [e, dx, dy]
+    put(best[1] + 4, 3)
+    put(best[2] + 4, 3)
+    for y in range(64):
+        for x in range(64):
+            p = guess(g, x, y, best[1], best[2])
+            if p < 0:
+                put(f[y * 64 + x], 8)
+            else:
+                e = f[y * 64 + x] - p
+                gamma(2 * e + 1 if e >= 0 else -2 * e)
+`,
+    packSha:'bc81a44698fe20fb' },
+
+  { id:'e4-8', from:'4-8', name:'最後一段錄影', en:'The Last Recording', limit:20000000,
+    holes:[
+      { answer:`i = (y * 64 + x) * 3
+if not m and 0 <= x + dx < 64 and 0 <= y + dy < 64:
+    j = ((y + dy) * 64 + x + dx) * 3
+    f[i] = g[j]
+    f[i + 1] = g[j + 1]
+    f[i + 2] = g[j + 2]
+else:
+    f[i] = read(8)
+    f[i + 1] = read(8)
+    f[i + 2] = read(8)
+` },
+    ],
+    dec:`img = []
+for t in range(16):
+    if read(1):
+        f = []
+        for i in range(12288):
+            f.append(read(8))
+    else:
+        g = img[t - 1]
+        f = [0] * 12288
+        for by in range(0, 64, 8):
+            for bx in range(0, 64, 8):
+                dx = read(3) - 4
+                dy = read(3) - 4
+                m = read(1)
+                for y in range(by, by + 8):
+                    for x in range(bx, bx + 8):
+                        {0}
+    img.append(f)
+`,
+    enc:'',
+    encView:`def put(v, w):
+    for i in range(w):
+        pack.append(v >> (w - 1 - i) & 1)
+def block(g, f, bx, by, n):
+    best = [0, 0, 1, 64]
+    for dy in range(-4, 4):
+        for dx in range(-4, 4):
+            bad = 0
+            out = 0
+            for y in range(by, by + 8):
+                for x in range(bx, bx + 8):
+                    if 0 <= x + dx < 64 and 0 <= y + dy < 64:
+                        for c in range(n):
+                            if g[((y + dy) * 64 + x + dx) * n + c] != f[(y * 64 + x) * n + c]:
+                                bad = 1
+                    else:
+                        out += 1
+                if bad:
+                    break
+            if not bad and out < best[3]:
+                best = [dx, dy, 0, out]
+    return best
+def frame(g, f, n):
+    for by in range(0, 64, 8):
+        for bx in range(0, 64, 8):
+            b = block(g, f, bx, by, n)
+            put(b[0] + 4, 3)
+            put(b[1] + 4, 3)
+            put(b[2], 1)
+            for y in range(by, by + 8):
+                for x in range(bx, bx + 8):
+                    if b[2] or not (0 <= x + b[0] < 64 and 0 <= y + b[1] < 64):
+                        for c in range(n):
+                            put(f[(y * 64 + x) * n + c], 8)
+pack = []
+for t in range(len(img)):
+    k = t == 0
+    if t:
+        m = 0
+        for by in range(0, 64, 8):
+            for bx in range(0, 64, 8):
+                m += block(img[t - 1], img[t], bx, by, 3)[2]
+        k = m > 32
+    put(k, 1)
+    if k:
+        for v in img[t]:
+            put(v, 8)
+    else:
+        frame(img[t - 1], img[t], 3)
+`,
+    packSha:'7e020a6865eef116' },
+
+  { id:'e5-1', from:'5-1', name:'泵浦', en:'The Pump', limit:5000000,
+    holes:[
+      { answer:`for i in range(16000):
+    snd.append(w[i % n])
+` },
+    ],
+    dec:`#zh 泵浦 B 今天也沒停。
+#en Pump B didn't stop today either.
+n = read(8)
+k = read(3)
+w = [read(8)]
+for i in range(n - 1):
+    z = rice(k)
+    w.append(w[-1] + (z >> 1 if z % 2 == 0 else -(z + 1 >> 1)))
+snd = []
+{0}
+`,
+    enc:'',
+    encView:`def put(v, w):
+    for i in range(w):
+        pack.append(v >> (w - 1 - i) & 1)
+def zz(d):
+    if d >= 0:
+        return 2 * d
+    return -2 * d - 1
+def rice(z, k):
+    for i in range(z >> k):
+        pack.append(1)
+    pack.append(0)
+    put(z & ((1 << k) - 1), k)
+def bestk(z):
+    best = 0
+    cost = -1
+    for k in range(8):
+        c = 0
+        for v in z:
+            c += (v >> k) + 1 + k
+        if cost < 0 or c < cost:
+            best = k
+            cost = c
+    return best
+def same(p):
+    for i in range(p, len(snd)):
+        if snd[i] != snd[i - p]:
+            return 0
+    return 1
+n = 1
+while same(n) == 0:
+    n += 1
+z = []
+for i in range(1, n):
+    z.append(zz(snd[i] - snd[i - 1]))
+k = bestk(z)
+pack = []
+put(n, 8)
+put(k, 3)
+put(snd[0], 8)
+for v in z:
+    rice(v, k)
+`,
+    packSha:'bb54cac9ec9b4ebf' },
+
+  { id:'e5-2', from:'5-2', name:'風扇', en:'The Fans', limit:12000000,
+    holes:[
+      { answer:`ph[j] += f[j]
+v += a[j] * sin(ph[j] >> 13) + 16384 >> 15
+` },
+    ],
+    dec:`f = []
+a = []
+ph = []
+for m in range(3):
+    b = read(9)
+    for k in range(read(4)):
+        f.append(b * (k + 1) * 4096 * 8192 // 8000)
+        a.append(read(6))
+        ph.append(0)
+snd = []
+for i in range(24000):
+    v = 128
+    for j in range(len(f)):
+        {0}
+    snd.append(v)
+`,
+    enc:'',
+    encView:`def put(v, w):
+    for i in range(w):
+        pack.append(v >> (w - 1 - i) & 1)
+fans = [[114, [36, 20, 13, 9, 6, 4, 3, 2]], [257, [22, 12, 7, 4, 2]], [418, [14, 7, 4, 2]]]
+pack = []
+for f in fans:
+    put(f[0], 9)
+    put(len(f[1]), 4)
+    for a in f[1]:
+        put(a, 6)
+`,
+    packSha:'797627c9d894ce47' },
+
+  { id:'e5-3', from:'5-3', name:'追蹤音', en:'The Tracking Tone', limit:12000000,
+    holes:[
+      { answer:`ph += f[i >> 9] * 4096 * 8192 // 8000
+` },
+    ],
+    dec:`#zh 殘差又跳了一下。
+#en the residual jumped again.
+k = read(3)
+f = [read(11)]
+for j in range(62):
+    z = rice(k)
+    f.append(f[-1] + (z >> 1 if z % 2 == 0 else -(z + 1 >> 1)))
+snd = []
+ph = 0
+for i in range(32000):
+    {0}
+    snd.append(128 + (64 * sin(ph >> 13) + 16384 >> 15))
+`,
+    enc:'',
+    encView:`def put(v, w):
+    for i in range(w):
+        pack.append(v >> (w - 1 - i) & 1)
+def zz(d):
+    if d >= 0:
+        return 2 * d
+    return -2 * d - 1
+def rice(z, k):
+    for i in range(z >> k):
+        pack.append(1)
+    pack.append(0)
+    put(z & ((1 << k) - 1), k)
+def bestk(z):
+    best = 0
+    cost = -1
+    for k in range(8):
+        c = 0
+        for v in z:
+            c += (v >> k) + 1 + k
+        if cost < 0 or c < cost:
+            best = k
+            cost = c
+    return best
+f = [1486, 1486, 1486, 1485, 1485, 1484, 1484, 1484, 1483, 1483, 1483, 1482, 1482, 1482, 1481, 1481, 1480, 1480, 1480, 1479, 1479, 1479, 1479, 1478, 1478, 1478, 1477, 1477, 1477, 1477, 1477, 1477, 1477, 1478, 1479, 1481, 1485, 1489, 1492, 1494, 1494, 1495, 1495, 1495, 1495, 1495, 1494, 1494, 1494, 1494, 1493, 1493, 1493, 1492, 1492, 1492, 1491, 1491, 1491, 1490, 1490, 1490, 1489]
+z = []
+for j in range(1, len(f)):
+    z.append(zz(f[j] - f[j - 1]))
+k = bestk(z)
+pack = []
+put(k, 3)
+put(f[0], 11)
+for v in z:
+    rice(v, k)
+`,
+    packSha:'c9cb9c25dee46214' },
+
+  { id:'e5-4', from:'5-4', name:'新歌', en:'The New Song', limit:20000000,
+    holes:[
+      { answer:`play(a + b + b + c + b + b, 1 - h)
+` },
+    ],
+    dec:`snd = [128] * 96000
+t = [0]
+def play(s, h):
+    for f, d in s:
+        ph = 0
+        for i in range(d):
+            ph += f
+            q = ph >> 13
+            if h:
+                snd[t[0]] += 28 * sin(q) + 14 * sin(2 * q) + 7 * sin(3 * q) + 16384 >> 15
+            else:
+                snd[t[0]] += 30 * sin(q) + 16384 >> 15
+            t[0] += 1
+def sect():
+    s = []
+    for j in range(read(3)):
+        s.append([read(10) * 4096 * 8192 // 8000, read(3) * 2000])
+    return s
+for h in range(2):
+    t[0] = 0
+    a = sect()
+    b = sect()
+    c = sect()
+    {0}
+`,
+    enc:'',
+    encView:`def put(v, w):
+    for i in range(w):
+        pack.append(v >> (w - 1 - i) & 1)
+song = [[[[330, 1], [392, 1], [440, 2], [392, 1], [330, 1], [294, 2]], [[523, 2], [494, 1], [440, 1], [392, 2], [330, 1], [392, 1]], [[349, 1], [440, 1], [523, 2], [494, 1], [392, 1], [587, 2]]], [[[110, 2], [165, 2], [98, 2], [147, 2]], [[87, 2], [131, 2], [65, 2], [98, 2]], [[73, 2], [110, 2], [98, 2], [123, 2]]]]
+pack = []
+for part in song:
+    for s in part:
+        put(len(s), 3)
+        for n in s:
+            put(n[0], 10)
+            put(n[1], 3)
+`,
+    packSha:'afdb1852dbad0aae' },
+
+  { id:'e5-5', from:'5-5', name:'琵琶', en:'The Pipa', limit:20000000,
+    holes:[
+      { answer:`v += g[k] * sin((k + 1) * (ph >> 13))
+g[k] = g[k] * r[k] >> 16
+` },
+    ],
+    dec:`#zh 子睿說下次會彈對。
+#en Jerry says he'll get it right next time.
+a = []
+r = []
+for k in range(6):
+    a.append(read(5) << 11)
+    r.append(65535 - read(8))
+snd = []
+for j in range(read(7)):
+    f = read(10) * 4096 * 8192 // 8000
+    d = read(3) * 800
+    g = a + []
+    ph = 0
+    for i in range(d):
+        ph += f
+        v = 0
+        for k in range(6):
+            {0}
+        snd.append(128 + (v + (1 << 24) >> 25))
+`,
+    enc:'',
+    encView:`def put(v, w):
+    for i in range(w):
+        pack.append(v >> (w - 1 - i) & 1)
+inst = [[18, 25], [14, 38], [10, 48], [7, 58], [4, 66], [3, 74]]
+plucks = [[196, 6], [220, 2], [262, 2], [294, 2], [330, 2], [349, 2], [0, 4], [196, 6], [220, 2], [262, 2], [294, 2], [330, 2], [392, 2], [440, 1], [440, 1], [440, 1], [440, 1], [440, 1], [440, 1], [440, 1], [440, 1], [440, 1], [440, 1], [440, 1], [440, 1], [440, 1], [440, 1], [440, 1], [440, 1], [440, 2], [523, 4], [440, 2], [392, 2], [330, 2], [392, 4], [440, 2], [523, 4], [440, 2], [392, 2], [330, 2], [392, 4], [440, 2], [523, 4], [440, 2], [392, 2], [330, 2], [392, 2], [440, 2], [330, 1], [330, 1], [330, 1], [330, 1], [330, 1], [330, 1], [330, 1], [330, 1], [330, 1], [330, 1], [330, 1], [330, 1], [330, 1], [330, 1], [330, 1], [330, 1]]
+pack = []
+for h in inst:
+    put(h[0], 5)
+    put(h[1], 8)
+put(len(plucks), 7)
+for p in plucks:
+    put(p[0], 10)
+    put(p[1], 3)
+`,
+    packSha:'b38fed23c327bb5f' },
+
+  { id:'e5-6', from:'5-6', name:'兩段雜訊', en:'Two Hisses', limit:20000000,
+    holes:[
+      { answer:`copy(snd, 12000 + d, 12000 - d)
+` },
+    ],
+    dec:`a = []
+for i in range(12000):
+    a.append(97 + read(6))
+d = read(11)
+b = []
+for i in range(d):
+    b.append(97 + read(6))
+snd = a + b
+{0}
+`,
+    enc:'',
+    encView:`def put(v, w):
+    for i in range(w):
+        pack.append(v >> (w - 1 - i) & 1)
+a = snd[0]
+b = snd[1]
+def ok(d):
+    for i in range(d, len(b)):
+        if b[i] != a[i - d]:
+            return 0
+    return 1
+d = 1
+while ok(d) == 0:
+    d += 1
+pack = []
+for v in a:
+    put(v - 97, 6)
+put(d, 11)
+for i in range(d):
+    put(b[i] - 97, 6)
+`,
+    packSha:'f6356ed712698af3' },
+
+  { id:'e5-7', from:'5-7', name:'好幾座站', en:'Many Stations', limit:20000000,
+    holes:[
+      { answer:`if read(1):
+    blk = []
+    for i in range(492):
+        blk.append(97 + read(6))
+    blocks.append(blk)
+else:
+    blk = blocks[read(4)]
+` },
+    ],
+    dec:`#zh 天線轉了一圈，哪個方向都有。
+#en turned the antenna all the way round. it's in every direction.
+snd = []
+blocks = []
+for ch in range(4):
+    st = read(8)
+    q = read(8)
+    for k in range(12):
+        snd += [97, st, q + k, 97 + read(6), 97 + read(6), 159, 128, 128]
+        {0}
+        snd += blk
+`,
+    enc:'',
+    encView:`def put(v, w):
+    for i in range(w):
+        pack.append(v >> (w - 1 - i) & 1)
+seen = []
+pack = []
+for c in snd:
+    put(c[1], 8)
+    put(c[2], 8)
+    for k in range(12):
+        h = k * 500
+        put(c[h + 3] - 97, 6)
+        put(c[h + 4] - 97, 6)
+        blk = []
+        for i in range(h + 8, h + 500):
+            blk.append(c[i])
+        j = -1
+        for i in range(len(seen)):
+            if seen[i] == blk:
+                j = i
+        if j < 0:
+            put(1, 1)
+            for v in blk:
+                put(v - 97, 6)
+            seen.append(blk)
+        else:
+            put(0, 1)
+            put(j, 4)
+`,
+    packSha:'2b542c90312a768b' },
+
+  { id:'e5-9', from:'5-9', name:'歌聲', en:'The Singing Voice', limit:40000000,
+    holes:[
+      { answer:`g = g * F * F // isq((F * F - f * f) ** 2 + (f * BW[j]) ** 2)
+` },
+    ],
+    dec:`#zh 別笑。
+#en don't laugh.
+AMP = 192
+BW = [90, 110, 160]
+def isq(x):
+    if x < 2:
+        return x
+    r = x
+    y = r + 1 >> 1
+    while y < r:
+        r = y
+        y = r + x // r >> 1
+    return r
+def amps(hz, fm):
+    out = []
+    k = 1
+    while k * hz <= 3900:
+        f = k * hz
+        g = AMP << 24
+        for j in range(3):
+            F = fm[j]
+            {0}
+        out.append(g // isq(k << 24) >> 17)
+        k += 1
+    return out
+def sing(f, L, amp):
+    ph = 0
+    vp = 0
+    for i in range(L):
+        vp += 23069
+        dq = min(1600, max(0, i - 1600))
+        ph += f + f * dq * sin(vp >> 13) // 4369066667
+        e = min(240, i, (L - i) * 3 // 4)
+        v = 0
+        q = ph >> 13
+        for k in range(len(amp)):
+            v += amp[k] * sin((k + 1) * q)
+        snd[t[0]] = 128 + (v * e // 240 + 32768 >> 16)
+        t[0] += 1
+def pluck(f, L):
+    g = a + []
+    ph = 0
+    for i in range(L):
+        ph += f
+        v = 0
+        for k in range(3):
+            v += g[k] * sin((k + 1) * (ph >> 13))
+            g[k] = g[k] * r[k] >> 16
+        snd[t[0]] += v + (1 << 24) >> 25
+        t[0] += 1
+a = []
+r = []
+for k in range(3):
+    a.append(read(5) << 11)
+    r.append(65535 - read(8))
+fms = []
+for v in range(5):
+    fm = []
+    for j in range(3):
+        fm.append(read(12))
+    fms.append(fm)
+snd = []
+t = [0]
+for j in range(read(5)):
+    hz = read(10)
+    L = read(3) * 3200
+    amp = amps(hz, fms[read(3)])
+    snd += [0] * L
+    sing(hz * 4096 * 8192 // 8000, L, amp)
+t[0] = 0
+for j in range(read(5)):
+    pluck(read(8) * 4096 * 8192 // 8000, 6400)
+`,
+    enc:'',
+    encView:`def put(v, w):
+    for i in range(w):
+        pack.append(v >> (w - 1 - i) & 1)
+inst = [[13, 15], [5, 24], [2, 31]]
+formants = [[730, 1090, 2440], [530, 1840, 2480], [270, 2290, 3010], [570, 840, 2410], [300, 870, 2240]]
+notes = [[220, 2, 0], [196, 1, 3], [165, 1, 4], [147, 4, 0], [165, 1, 2], [196, 1, 1], [220, 2, 0], [247, 2, 3], [196, 2, 4], [262, 2, 0], [247, 1, 2], [220, 1, 1], [196, 2, 3], [165, 2, 0], [147, 1, 4], [165, 1, 1], [196, 2, 2], [220, 4, 0]]
+bass = [110, 82, 73, 87, 82, 98, 98, 82, 87, 110, 82, 110, 73, 98, 110, 110]
+pack = []
+for h in inst:
+    put(h[0], 5)
+    put(h[1], 8)
+for v in formants:
+    for F in v:
+        put(F, 12)
+put(len(notes), 5)
+for n in notes:
+    put(n[0], 10)
+    put(n[1], 3)
+    put(n[2], 3)
+put(len(bass), 5)
+for f in bass:
+    put(f, 8)
+`,
+    packSha:'0a54d506aa98616a' },
 ];
 
 // 把玩家寫的程式放進洞：洞那一行的縮排加到每一行前面（空行不加）

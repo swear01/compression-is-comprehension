@@ -242,6 +242,25 @@ class _Toks(list):   # 斷詞是邊剖析邊做的（和 CPython 一樣，前面
 def _sub(S, i, j): return ''.join(S[i:j])
 
 
+def _intlist(S, i, n):   # [1, 2, 3]（只有十進位非負整數）：整串直接讀成一個 INTLIST，很長的資料 list 剖析快很多
+    vals = []
+    while True:
+        while i < n and S[i] == ' ': i += 1
+        if i >= n: return None
+        if S[i] == ']': return (vals, i + 1) if vals else None
+        j = i
+        while j < n and S[j] in '0123456789': j += 1
+        if j == i or S[i] == '0' and j - i > 1 or j < n and S[j] not in ' ,]': return None
+        vals.append(int(_sub(S, i, j))); i = j
+        while i < n and S[i] == ' ': i += 1
+        if i < n and S[i] == ',': i += 1
+        elif i < n and S[i] == ']': return vals, i + 1
+        else: return None
+
+
+INTLIST_FAST = True
+
+
 def tokenize(src):
     """回傳 [(種類, 值, 行號)]：NAME NUMBER STRING OP NEWLINE INDENT DEDENT ENDMARKER。字串的值是 (prefix, 內容)。"""
     S = list(src)   # MicroPython 的 str 用索引是 O(n)（UTF-8），先拆成一個字一個元素
@@ -320,6 +339,9 @@ def tokenize(src):
             if '__' in _sub(S, i, j) or S[j - 1] == '_' or '_.' in _sub(S, i, j) or '._' in _sub(S, i, j): raise _err('invalid decimal literal', line)
             _number(_sub(S, i, j), line)
             toks.append(('NUMBER', _sub(S, i, j), line)); i = j; continue
+        if c == '[' and INTLIST_FAST and toks and toks[-1][0] == 'OP' and toks[-1][1] not in ')]}':   # 前面是運算子：這個 [ 一定是 list，不是取索引
+            r = _intlist(S, i + 1, n)
+            if r: toks.append(('INTLIST', r[0], line)); i = r[1]; continue
         if _sub(S, i, i + 3) in OPS3: op = _sub(S, i, i + 3)
         elif _sub(S, i, i + 2) in OPS2: op = _sub(S, i, i + 2)
         elif c in OPS1: op = c
@@ -794,6 +816,8 @@ class _Parser:
             self.next(); return _loc(Name(t[1], Load()), L)
         if t[0] == 'NUMBER':
             self.next(); return _loc(Constant(_number(t[1], L), None), L)
+        if t[0] == 'INTLIST':
+            self.next(); return _loc(List([_loc(Constant(v, None), L) for v in t[1]], Load()), L)
         if t[0] == 'STRING':
             parts = []
             while self.at('STRING'): parts.append(self.next()[1])
@@ -914,64 +938,140 @@ _OPSYM = {'Add': '+', 'Sub': '-', 'Mult': '*', 'Div': '/', 'FloorDiv': '//', 'Mo
           'Not': 'not ', 'And': ' and ', 'Or': ' or '}
 
 
-def _x(n):
-    k = type(n).__name__
-    if k == 'Name': return n.id
-    if k == 'Constant': return repr(n.value)
-    if k == 'BinOp': return f'({_x(n.left)} {_OPSYM[type(n.op).__name__]} {_x(n.right)})'
-    if k == 'UnaryOp': return f'({_OPSYM[type(n.op).__name__]}{_x(n.operand)})'
-    if k == 'BoolOp': return '(' + _OPSYM[type(n.op).__name__].join(_x(v) for v in n.values) + ')'
-    if k == 'Compare':
-        s = _x(n.left)
-        for o, c in zip(n.ops, n.comparators): s += f' {_OPSYM[type(o).__name__]} {_x(c)}'
-        return f'({s})'
-    if k == 'IfExp': return f'({_x(n.body)} if {_x(n.test)} else {_x(n.orelse)})'
-    if k == 'NamedExpr': return f'({n.target.id} := {_x(n.value)})'
+class _W:   # 寫回原始碼；插樁後敘述可能換到別行，lmap[寫出的行] = 原本的行，交給 sys._linemap 換回原本的行號
+    def __init__(self): self.parts = []; self.line = 1; self.cur = 1; self.depth = 0; self.lmap = [0, 1]
 
+    def w(self, t): self.parts.append(t)
+
+    def nl(self, L):   # 換到新的一行，這一行算原本的第 L 行
+        self.parts.append('\n'); self.line += 1; self.cur = L; self.lmap.append(L)
+
+    def at(self, n):   # 括號裡可以換行：節點原本在後面的行，就換行
+        L = getattr(n, 'lineno', None)
+        if self.depth and L and L > self.cur: self.nl(L)
+
+    def open(self, t): self.w(t); self.depth += 1
+
+    def close(self, t): self.w(t); self.depth -= 1
+
+
+def _x(n, W):
+    W.at(n)
+    k = type(n).__name__
+    if k == 'Name': W.w(n.id); return
+    if k == 'Constant': W.w(repr(n.value)); return
+    if k == 'BinOp':
+        W.open('('); _x(n.left, W); W.w(f' {_OPSYM[type(n.op).__name__]} '); _x(n.right, W); W.close(')'); return
+    if k == 'UnaryOp': W.open('(' + _OPSYM[type(n.op).__name__]); _x(n.operand, W); W.close(')'); return
+    if k == 'BoolOp':
+        W.open('(')
+        for i, v in enumerate(n.values):
+            if i: W.w(_OPSYM[type(n.op).__name__])
+            _x(v, W)
+        W.close(')'); return
+    if k == 'Compare':
+        W.open('('); _x(n.left, W)
+        for o, c in zip(n.ops, n.comparators): W.w(f' {_OPSYM[type(o).__name__]} '); _x(c, W)
+        W.close(')'); return
+    if k == 'IfExp':
+        W.open('('); _x(n.body, W); W.w(' if '); _x(n.test, W); W.w(' else '); _x(n.orelse, W); W.close(')'); return
+    if k == 'NamedExpr': W.open(f'({n.target.id} := '); _x(n.value, W); W.close(')'); return
     if k == 'Call':
         if n.keywords: raise ValueError('unparse: keywords')
-        return f'{_x(n.func)}(' + ', '.join(_x(a) for a in n.args) + ')'
-    if k == 'Attribute': return f'{_x(n.value)}.{n.attr}'
-    if k == 'Subscript': return f'{_x(n.value)}[{_x(n.slice)}]'
+        _x(n.func, W); W.open('(')
+        for i, a in enumerate(n.args):
+            if i: W.w(', ')
+            _x(a, W)
+        W.close(')'); return
+    if k == 'Attribute': _x(n.value, W); W.w('.' + n.attr); return
+    if k == 'Subscript': _x(n.value, W); W.open('['); _x(n.slice, W); W.close(']'); return
     if k == 'List':   # MicroPython 的 BUILD_LIST 最多 65535 個：很長的 list 拆成幾段接起來（依序求值，結果一樣）
-        e = [_x(v) for v in n.elts]
-        if len(e) <= 4096: return '[' + ', '.join(e) + ']'
-        return '(' + ' + '.join('[' + ', '.join(e[i:i + 4096]) + ']' for i in range(0, len(e), 4096)) + ')'
-    if k == 'Tuple': return '(' + ''.join(_x(e) + ', ' for e in n.elts) + ')'
+        e = n.elts
+        if len(e) > 4096: W.open('(')
+        for c in range(0, max(len(e), 1), 4096):
+            if c: W.w(' + ')
+            W.open('[')
+            for i, v in enumerate(e[c:c + 4096]):
+                if i: W.w(', ')
+                _x(v, W)
+            W.close(']')
+        if len(e) > 4096: W.close(')')
+        return
+    if k == 'Tuple':
+        W.open('(')
+        for v in n.elts: _x(v, W); W.w(', ')
+        W.close(')'); return
     raise ValueError(f'unparse: {k}')
 
 
-def _target(n):
-    if isinstance(n, Tuple): return ', '.join(_target(e) for e in n.elts) + (',' if len(n.elts) == 1 else '')
-    return _x(n)
+def _target(n, W):
+    if isinstance(n, Tuple):
+        for i, e in enumerate(n.elts):
+            if i: W.w(', ')
+            _target(e, W)
+        if len(n.elts) == 1: W.w(',')
+        return
+    _x(n, W)
 
 
-def _stmts(body, ind, out):
+_SIMPLE = ('Expr', 'Assign', 'AugAssign', 'Return', 'Break', 'Continue', 'Pass')
+
+
+def _simple(s, W):
+    k = type(s).__name__
+    if k == 'Expr': _x(s.value, W)
+    elif k == 'Assign':
+        for t in s.targets: _target(t, W); W.w(' = ')
+        _x(s.value, W)
+    elif k == 'AugAssign': _target(s.target, W); W.w(f' {_OPSYM[type(s.op).__name__]}= '); _x(s.value, W)
+    elif k == 'Return':
+        W.w('return')
+        if s.value is not None: W.w(' '); _x(s.value, W)
+    else: W.w(k.lower())
+
+
+def _suite(body, ind, W, head):   # 冒號之後：整段都是簡單敘述又都在標頭那一行，就寫在同一行（a; b），不然換行縮排
+    if body and all(type(s).__name__ in _SIMPLE and (getattr(s, 'lineno', None) or head) <= head for s in body):
+        W.w(' ')
+        for i, s in enumerate(body):
+            if i: W.w('; ')
+            _simple(s, W)
+        return False
+    _stmts(body, ind, W)
+    return True
+
+
+def _stmts(body, ind, W, first=False):
+    p = ' ' * ind; prev_simple = False
     for s in body:
-        k = type(s).__name__; p = ' ' * ind
-        if k == 'Expr': out.append(p + _x(s.value))
-        elif k == 'Assign': out.append(p + ' = '.join(_target(t) for t in s.targets) + ' = ' + _x(s.value))
-        elif k == 'AugAssign': out.append(f'{p}{_target(s.target)} {_OPSYM[type(s.op).__name__]}= {_x(s.value)}')
-        elif k == 'Return': out.append(p + 'return' + ('' if s.value is None else ' ' + _x(s.value)))
-        elif k in ('Break', 'Continue', 'Pass'): out.append(p + k.lower())
-        elif k == 'For':
-            out.append(f'{p}for {_target(s.target)} in {_x(s.iter)}:'); _stmts(s.body, ind + 1, out)
-            if s.orelse: out.append(p + 'else:'); _stmts(s.orelse, ind + 1, out)
+        k = type(s).__name__; L = getattr(s, 'lineno', None) or W.cur
+        if first: W.cur = W.lmap[1] = L
+        elif L <= W.cur and prev_simple and k in _SIMPLE: W.w('; ')   # 和前一個敘述同一行
+        else: W.nl(max(L, W.cur)); W.w(p)
+        first = False
+        if k in _SIMPLE: _simple(s, W); prev_simple = True; continue
+        prev_simple = False; head = W.cur
+        if k == 'For':
+            W.w('for '); _target(s.target, W); W.w(' in '); _x(s.iter, W); W.w(':'); _suite(s.body, ind + 1, W, head)
         elif k in ('While', 'If'):
-            out.append(f'{p}{k.lower()} {_x(s.test)}:'); _stmts(s.body, ind + 1, out)
-            if s.orelse: out.append(p + 'else:'); _stmts(s.orelse, ind + 1, out)
+            W.w(k.lower() + ' '); _x(s.test, W); W.w(':'); _suite(s.body, ind + 1, W, head)
         elif k == 'FunctionDef':
             a = s.args
             if s.decorator_list or a.defaults or a.vararg or a.kwarg or a.kwonlyargs or a.posonlyargs: raise ValueError('unparse: def')
-            out.append(f'{p}def {s.name}(' + ', '.join(a.arg for a in s.args.args) + '):'); _stmts(s.body, ind + 1, out)
+            W.w(f'def {s.name}(' + ', '.join(a.arg for a in s.args.args) + '):'); _suite(s.body, ind + 1, W, head); continue
         else: raise ValueError(f'unparse: {k}')
-    if not body: out.append(' ' * ind + 'pass')
+        if s.orelse:
+            W.nl(W.cur); W.w(p + 'else:'); _suite(s.orelse, ind + 1, W, W.cur)
+    if not body:
+        if not first: W.nl(W.cur)
+        W.w(p + 'pass')
 
 
-def unparse(node):
-    out = []
-    _stmts(node.body if isinstance(node, Module) else [node], 0, out)
-    return '\n'.join(out) + '\n'
+def unparse(node, lines=None):   # lines: 傳入 list 時，填入每一行寫出的程式對應原本的第幾行（index 0 不用）
+    W = _W()
+    _stmts(node.body if isinstance(node, Module) else [node], 0, W, first=True)
+    if lines is not None: lines.extend(W.lmap)
+    return ''.join(W.parts) + '\n'
 
 
 def dump(node):   # 除錯用（不保證和 CPython 的格式一樣）

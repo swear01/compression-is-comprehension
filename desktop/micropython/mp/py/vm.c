@@ -35,6 +35,7 @@
 #include "py/objlist.h"
 #include "py/smallint.h"
 #include "py/objtuple.h"
+#include "py/objint.h"
 #include "py/runtime.h"
 #include "py/bc0.h"
 #include "py/profile.h"
@@ -221,6 +222,41 @@ MP_NOINLINE static mp_obj_t *build_slice_stack_allocated(byte op, mp_obj_t *sp, 
 // so results are always the same as mp_binary_op's.
 typedef struct { mp_obj_base_t base; mp_float_t value; } cic_vm_float_t;
 
+#if MICROPY_LONGINT_IMPL == MICROPY_LONGINT_IMPL_MPZ
+// small int compared with a big int (engine.py's guard `-2**62 < x < 2**62`: 2**62 is just past MicroPython's
+// small ints): read the big int's value or sign directly instead of going through the generic mpz compare.
+static mp_obj_t cic_vm_cmp_big(mp_uint_t op, mp_obj_t lhs, mp_obj_t rhs) {
+    bool lbig = !mp_obj_is_small_int(lhs);
+    mp_obj_int_t *o = MP_OBJ_TO_PTR(lbig ? lhs : rhs);
+    mp_int_t s = MP_OBJ_SMALL_INT_VALUE(lbig ? rhs : lhs), v;
+    int c;   // sign of (lhs - rhs)
+    size_t bits = 0;
+    if (o->mpz.len && o->mpz.dig[o->mpz.len - 1]) {
+        bits = (o->mpz.len - 1) * MPZ_DIG_SIZE + (sizeof(unsigned int) * 8 - __builtin_clz((unsigned int)o->mpz.dig[o->mpz.len - 1]));
+    }
+    if (bits >= sizeof(mp_int_t) * 8 - 1 && (!o->mpz.neg || bits >= sizeof(mp_int_t) * 8)) {
+        // |big| >= 2**62 and positive, or |big| >= 2**63: every small int (-2**62 .. 2**62-1) is on one side of it
+        c = o->mpz.neg ? 1 : -1;
+    } else if (mpz_as_int_checked(&o->mpz, &v)) {
+        c = s < v ? -1 : s > v;
+    } else {
+        c = o->mpz.neg ? 1 : -1;   // small - big
+    }
+    if (lbig) {
+        c = -c;
+    }
+    switch (op) {
+        case MP_BINARY_OP_LESS: return mp_obj_new_bool(c < 0);
+        case MP_BINARY_OP_MORE: return mp_obj_new_bool(c > 0);
+        case MP_BINARY_OP_EQUAL: return mp_obj_new_bool(c == 0);
+        case MP_BINARY_OP_LESS_EQUAL: return mp_obj_new_bool(c <= 0);
+        case MP_BINARY_OP_MORE_EQUAL: return mp_obj_new_bool(c >= 0);
+        case MP_BINARY_OP_NOT_EQUAL: return mp_obj_new_bool(c != 0);
+    }
+    return MP_OBJ_NULL;
+}
+#endif
+
 static inline mp_obj_t cic_vm_binop(mp_uint_t op, mp_obj_t lhs, mp_obj_t rhs) {
     if (mp_obj_is_small_int(lhs) && mp_obj_is_small_int(rhs)) {
         mp_int_t a = MP_OBJ_SMALL_INT_VALUE(lhs), b = MP_OBJ_SMALL_INT_VALUE(rhs), r;
@@ -262,6 +298,12 @@ static inline mp_obj_t cic_vm_binop(mp_uint_t op, mp_obj_t lhs, mp_obj_t rhs) {
         }
         return MP_SMALL_INT_FITS(r) ? MP_OBJ_NEW_SMALL_INT(r) : MP_OBJ_NULL;
     }
+    #if MICROPY_LONGINT_IMPL == MICROPY_LONGINT_IMPL_MPZ
+    if (op <= MP_BINARY_OP_NOT_EQUAL   // MP_BINARY_OP_LESS is 0
+        && (mp_obj_is_small_int(lhs) ? mp_obj_is_exact_type(rhs, &mp_type_int) : mp_obj_is_small_int(rhs) && mp_obj_is_exact_type(lhs, &mp_type_int))) {
+        return cic_vm_cmp_big(op, lhs, rhs);
+    }
+    #endif
     #if MICROPY_PY_BUILTINS_FLOAT && MICROPY_OBJ_REPR == MICROPY_OBJ_REPR_A
     mp_float_t a, b;
     if (mp_obj_is_float(lhs)) {
@@ -513,14 +555,16 @@ dispatch_loop:
                 ENTRY(MP_BC_LOAD_NAME): {
                     MARK_EXC_IP_SELECTIVE();
                     DECODE_QSTR;
-                    PUSH(mp_load_name(qst));
+                    mp_obj_t g = mp_locals_get() == mp_globals_get() ? cic_load_global_cached(qst) : MP_OBJ_NULL;
+                    PUSH(g != MP_OBJ_NULL ? g : mp_load_name(qst));
                     DISPATCH();
                 }
 
                 ENTRY(MP_BC_LOAD_GLOBAL): {
                     MARK_EXC_IP_SELECTIVE();
                     DECODE_QSTR;
-                    PUSH(mp_load_global(qst));
+                    mp_obj_t g = cic_load_global_cached(qst);
+                    PUSH(g != MP_OBJ_NULL ? g : mp_load_global(qst));
                     DISPATCH();
                 }
 
@@ -1107,6 +1151,10 @@ unwind_jump:;
                         }
                     }
                     #endif
+                    if (*sp == MP_OBJ_FROM_PTR(&mp_type_type) && unum == 1) {   // CIC: type(x) (engine.py's `_type(x) is _int`)
+                        SET_TOP(MP_OBJ_FROM_PTR(mp_obj_get_type(sp[1])));
+                        DISPATCH();
+                    }
                     SET_TOP(mp_call_function_n_kw(*sp, unum & 0xff, (unum >> 8) & 0xff, sp + 1));
                     DISPATCH();
                 }

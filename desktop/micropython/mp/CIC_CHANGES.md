@@ -24,6 +24,8 @@
 - 名字雜湊直接查表（qstr.c）；新字串只算一次雜湊，太長的字串不查 qstr
 - 多塊配置：每種大小記住「之前沒有夠長的空位」的位置；heap 摘要表（每 256 塊一個 byte）讓搜尋跳過整段已滿的區域（gc.c）
 - 和 CPython 一樣：2 的次方附近的浮點數 repr 取最短（例如 2**-24）；bool & | ^ bool 是 bool；移位次數超大時 `>>` 給 0／-1、負的給 ValueError
+- 新版計步（engine.py lean 模式）要的：`sys._getframe`（modsys.c；bc.h 的 code_state 串成鏈，objfun.c／objgenerator.c 進出時接上）、`sys._linemap`（frame 和 traceback 的行號換回原本的行，objexcept.c）、`{**d}`（grammar.h、compile.c，用 dict.update 展開）
+- 全域名字快取改成在直譯器迴圈裡直接檢查（runtime.h cic_load_global_cached），LOAD_NAME 在模組層也用；`type(x)` 直接回傳型別；小整數和大整數比較不走 mpz 比較（vm.c）
 
 分支時期改過的檔案（之後的見 git log desktop/micropython/mp）：
 

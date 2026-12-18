@@ -2564,6 +2564,19 @@ static void compile_atom_bracket(compiler_t *comp, mp_parse_node_struct_t *pns) 
     }
 }
 
+// CIC: {**d}: the dict being built is on the stack; d is merged in with dict.update(d)
+static void compile_dict_unpack_into(compiler_t *comp, mp_parse_node_struct_t *pns) {
+    EMIT(dup_top);
+    EMIT_ARG(load_method, MP_QSTR_update, false);
+    compile_node(comp, pns->nodes[0]);
+    EMIT_ARG(call_method, 1, 0, 0);
+    EMIT(pop_top);
+}
+
+static void compile_dict_unpack(compiler_t *comp, mp_parse_node_struct_t *pns) {
+    compile_syntax_error(comp, (mp_parse_node_t)pns, MP_ERROR_TEXT("invalid syntax"));
+}
+
 static void compile_atom_brace_helper(compiler_t *comp, mp_parse_node_struct_t *pns, bool create_map) {
     mp_parse_node_t pn = pns->nodes[0];
     if (MP_PARSE_NODE_IS_NULL(pn)) {
@@ -2573,7 +2586,12 @@ static void compile_atom_brace_helper(compiler_t *comp, mp_parse_node_struct_t *
         }
     } else if (MP_PARSE_NODE_IS_STRUCT(pn)) {
         pns = (mp_parse_node_struct_t *)pn;
-        if (MP_PARSE_NODE_STRUCT_KIND(pns) == PN_dictorsetmaker_item) {
+        if (MP_PARSE_NODE_STRUCT_KIND(pns) == PN_dict_unpack) {
+            if (create_map) {
+                EMIT_ARG(build, 1, MP_EMIT_BUILD_MAP);
+            }
+            compile_dict_unpack_into(comp, pns);
+        } else if (MP_PARSE_NODE_STRUCT_KIND(pns) == PN_dictorsetmaker_item) {
             // dict with one element
             if (create_map) {
                 EMIT_ARG(build, 1, MP_EMIT_BUILD_MAP);
@@ -2592,13 +2610,18 @@ static void compile_atom_brace_helper(compiler_t *comp, mp_parse_node_struct_t *
 
                 // first element sets whether it's a dict or set
                 bool is_dict;
-                if (!MICROPY_PY_BUILTINS_SET || MP_PARSE_NODE_IS_STRUCT_KIND(pns->nodes[0], PN_dictorsetmaker_item)) {
+                if (!MICROPY_PY_BUILTINS_SET || MP_PARSE_NODE_IS_STRUCT_KIND(pns->nodes[0], PN_dictorsetmaker_item)
+                    || MP_PARSE_NODE_IS_STRUCT_KIND(pns->nodes[0], PN_dict_unpack)) {
                     // a dictionary
                     if (create_map) {
                         EMIT_ARG(build, 1 + n, MP_EMIT_BUILD_MAP);
                     }
-                    compile_node(comp, pns->nodes[0]);
-                    EMIT(store_map);
+                    if (MP_PARSE_NODE_IS_STRUCT_KIND(pns->nodes[0], PN_dict_unpack)) {
+                        compile_dict_unpack_into(comp, (mp_parse_node_struct_t *)pns->nodes[0]);
+                    } else {
+                        compile_node(comp, pns->nodes[0]);
+                        EMIT(store_map);
+                    }
                     is_dict = true;
                 } else {
                     // a set
@@ -2610,6 +2633,10 @@ static void compile_atom_brace_helper(compiler_t *comp, mp_parse_node_struct_t *
                 for (size_t i = 0; i < n; i++) {
                     mp_parse_node_t pn_i = nodes[i];
                     bool is_key_value = MP_PARSE_NODE_IS_STRUCT_KIND(pn_i, PN_dictorsetmaker_item);
+                    if (is_dict && MP_PARSE_NODE_IS_STRUCT_KIND(pn_i, PN_dict_unpack)) {
+                        compile_dict_unpack_into(comp, (mp_parse_node_struct_t *)pn_i);
+                        continue;
+                    }
                     compile_node(comp, pn_i);
                     if (is_dict) {
                         if (!is_key_value) {

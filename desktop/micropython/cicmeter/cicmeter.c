@@ -300,6 +300,8 @@ static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(cic_make_obj, 4, 4, cic_make);
 
 static mp_obj_t cic_scan(mp_obj_t v) { return mp_obj_new_int(scan(v)); }
 static MP_DEFINE_CONST_FUN_OBJ_1(cic_scan_obj, cic_scan);
+static mp_obj_t cic_size(mp_obj_t v) { return mp_obj_new_int(size(v)); }
+static MP_DEFINE_CONST_FUN_OBJ_1(cic_size_obj, cic_size);
 
 
 // zlib_stored(data)：不壓縮的 zlib 格式（stored blocks + Adler-32）。MicroPython 的 deflate 壓縮很慢（49 KB 要 1.2 秒）而且幾乎沒壓小，
@@ -331,6 +333,7 @@ static const mp_rom_map_elem_t cic_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR__cicmeter) },
     { MP_ROM_QSTR(MP_QSTR_make), MP_ROM_PTR(&cic_make_obj) },
     { MP_ROM_QSTR(MP_QSTR_scan), MP_ROM_PTR(&cic_scan_obj) },
+    { MP_ROM_QSTR(MP_QSTR_size), MP_ROM_PTR(&cic_size_obj) },
     { MP_ROM_QSTR(MP_QSTR_zlib_stored), MP_ROM_PTR(&cic_zlib_stored_obj) },
 };
 static MP_DEFINE_CONST_DICT(cic_globals, cic_globals_table);
