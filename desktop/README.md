@@ -105,6 +105,14 @@ MicroPython 要做到同樣得改整個物件表示法，目前不划算。
 所以不是主因。剩下的差距是直譯器本身（CPython 3.12 之後有專門化的指令），產生器的計算 MicroPython 仍約是 CPython 的 2 倍。
 桌面版之後第一次產生完就存檔（用指紋檢查），之後直接讀。
 
+## 已知和網頁版不同的地方（還沒修，2026-12-18）
+
+- 錯誤訊息的字句：約 25 種和 CPython 不同（`divide by zero`、`unsupported types for __add__`、遞迴太深是 RuntimeError 不是 RecursionError……），
+  例外種類和行號一樣。比對腳本：用 engine._exec 跑會出錯的小程式，兩邊印出 str(e) 比較。
+- `int()`、`float()` 不認得非 ASCII 的十進位數字（`"١٢"`）和 Unicode 空白。
+- 不可見字元（如 `\u200b`）的 repr 沒有跳脫。
+- `range` 的邊界超出 64 位元時丟 OverflowError（CPython 可以）。
+
 ## 接下來的路線（還沒做）
 
 - **殼**：Tauri（sidecar）和 Neutralino（extension）都可以開 `micropython runtime/main.py` 當子程序，
