@@ -36,6 +36,12 @@ class Lines(unittest.TestCase):
         r = json.loads(engine.judge(LEVEL, '', 'data = [0]\nxs = [0] * 200000\ni = 0\nwhile min(xs) == 0 and i < 3:\n    i += 1\n', PACK))
         self.assertGreater(r['lines'][4], 40000); self.assertLess(r['lines'][5], 100)
 
+    def test_while_condition_crash(self):   # while 的條件出錯：回放停在 while 那一行
+        r = judge('data = []\ni = 0\nwhile 1 // (1 - i):\n    i += 1\n')
+        self.assertEqual(r['line'], 3)
+        e = judge('data = []\ni = 0\nwhile 1 // (1 - i):\n    i += 1\n', json.dumps({'case': 0, 'step': r['at']}))
+        self.assertEqual(e['events'][-1][0], 3)
+
     def test_cyclic_intermediate(self):   # 中間自己包含自己：回放不會出錯，照樣找到寫出錯值的那一行
         L = json.dumps({'id': 't', 'sym': ['A', 'B'], 'data': 'A'})
         e = json.loads(engine.judge(L, '', 'data = []\ndata.append(data)\ndata = [1]\nx = 0\n', '1', 'zh', '', None, json.dumps({'case': 0, 'at': 0, 'val': 1})))
@@ -76,7 +82,7 @@ class Replay(unittest.TestCase):
         r = judge(dec); self.assertIn('at', r)
         e = judge(dec, json.dumps({'case': 0, 'step': r['at']}))
         self.assertEqual(len(e['events']), engine.REPLAY)
-        self.assertTrue(all(x[0] == 3 for x in e['events']))
+        self.assertTrue(all(x[0] in (2, 3) for x in e['events']))   # while 的條件和迴圈裡那一行
 
     def test_functions_show_locals_and_outside(self):
         dec = 'def f(a):\n    b = a + 1\n    return b\ndata = []\ndata.append(f(1))\ndata.append(f(5))\n'

@@ -329,6 +329,7 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
     def _hd(L):
         if prof is not None: prof[line[0] or 0] += steps[0] - mark[0]; mark[0] = steps[0]
         line[0] = L
+        if watch is not None and 'lo' in watch and watch['lo'] <= steps[0] <= watch['hi']: _rec(L, steps[0], sys._getframe(1))   # 回放：回頭判斷條件也是一步（不收步數）
         return False
 
     def _rs(L):   # 函式 return 了：之後的步數記回呼叫它的那一行（出錯往外傳時不換，錯誤指著函式裡那一行）
@@ -350,7 +351,10 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
             return
         if s < w['lo']: return
         if s > w['hi']: raise _TraceDone
-        f = sys._getframe(2); name = f.f_code.co_name
+        _rec(L, s, sys._getframe(2))
+
+    def _rec(L, s, f):
+        w = watch; name = f.f_code.co_name
         ev = [L, s, _vars(f.f_locals)]
         if name != '<module>': ev += [name, _vars(g)]
         w['events'].append(ev)
