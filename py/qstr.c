@@ -178,9 +178,61 @@ extern const qstr_pool_t MICROPY_QSTR_EXTRA_POOL;
 #define CONST_POOL mp_qstr_const_pool
 #endif
 
+#if MICROPY_QSTR_BYTES_IN_HASH
+// CIC: hash index of the qstrs added at runtime. Upstream searches those pools linearly, and every new
+// short str (str(i), slices, ...) is looked up to see whether it is already a qstr.
+#include <stdlib.h>
+static uint32_t *cic_qtab;   // qstr ids, 0 = empty; malloc'd (holds no GC pointers)
+static size_t cic_qmask, cic_qcount;
+
+static void cic_qtab_put(qstr q, size_t hash) {
+    size_t i = hash & cic_qmask;
+    while (cic_qtab[i]) {
+        i = (i + 1) & cic_qmask;
+    }
+    cic_qtab[i] = (uint32_t)q;
+}
+
+static const qstr_pool_t *find_qstr(qstr *q);
+
+static void cic_qtab_add(qstr q, size_t hash) {
+    if (cic_qtab == NULL || (cic_qcount + 1) * 2 > cic_qmask + 1) {
+        size_t n = cic_qtab ? (cic_qmask + 1) * 2 : 1024;
+        uint32_t *old = cic_qtab;
+        size_t oldn = cic_qtab ? cic_qmask + 1 : 0;
+        cic_qtab = calloc(n, sizeof(uint32_t));
+        if (cic_qtab == NULL) {
+            m_malloc_fail(n * sizeof(uint32_t));
+        }
+        cic_qmask = n - 1;
+        for (size_t k = 0; k < oldn; k++) {
+            if (old[k]) {
+                qstr id = old[k], at = id;
+                const qstr_pool_t *pool = find_qstr(&at);
+                cic_qtab_put(id, pool->hashes[at]);
+            }
+        }
+        free(old);
+    }
+    cic_qtab_put(q, hash);
+    cic_qcount++;
+}
+#endif
+
 void qstr_init(void) {
     MP_STATE_VM(last_pool) = (qstr_pool_t *)&CONST_POOL; // we won't modify the const_pool since it has no allocated room left
     MP_STATE_VM(qstr_last_chunk) = NULL;
+    #if MICROPY_QSTR_BYTES_IN_HASH
+    free(cic_qtab);
+    cic_qtab = NULL;
+    cic_qcount = 0;
+    // the static pools (built-in and frozen qstrs) go in the index too
+    for (const qstr_pool_t *pool = MP_STATE_VM(last_pool); pool != NULL; pool = pool->prev) {
+        for (size_t at = 0; at < pool->len; at++) {
+            cic_qtab_add(pool->total_prev_len + at, pool->hashes[at]);
+        }
+    }
+    #endif
 
     #if MICROPY_PY_THREAD && !MICROPY_PY_THREAD_GIL
     mp_thread_mutex_init(&MP_STATE_VM(qstr_mutex));
@@ -255,6 +307,10 @@ static qstr qstr_add(mp_uint_t len, const char *q_ptr) {
     MP_STATE_VM(last_pool)->qstrs[at] = q_ptr;
     MP_STATE_VM(last_pool)->len++;
 
+    #if MICROPY_QSTR_BYTES_IN_HASH
+    cic_qtab_add(MP_STATE_VM(last_pool)->total_prev_len + at, hash);
+    #endif
+
     // return id for the newly-added qstr
     return MP_STATE_VM(last_pool)->total_prev_len + at;
 }
@@ -270,6 +326,22 @@ qstr qstr_find_strn(const char *str, size_t str_len) {
     size_t str_hash = qstr_compute_hash((const byte *)str, str_len);
     #endif
 
+    #if MICROPY_QSTR_BYTES_IN_HASH
+    // CIC: every qstr is in the hash index
+    {
+        size_t i = str_hash & cic_qmask;
+        while (cic_qtab[i]) {
+            qstr id = cic_qtab[i], at = id;
+            const qstr_pool_t *pool = find_qstr(&at);
+            if (pool->hashes[at] == str_hash && pool->lengths[at] == str_len && memcmp(pool->qstrs[at], str, str_len) == 0) {
+                return id;
+            }
+            i = (i + 1) & cic_qmask;
+        }
+    }
+    #endif
+
+    #if !MICROPY_QSTR_BYTES_IN_HASH
     // search pools for the data
     for (const qstr_pool_t *pool = MP_STATE_VM(last_pool); pool != NULL; pool = pool->prev) {
         size_t low = 0;
@@ -300,6 +372,8 @@ qstr qstr_find_strn(const char *str, size_t str_len) {
             }
         }
     }
+
+    #endif
 
     // not found; return null qstr
     return MP_QSTRnull;
