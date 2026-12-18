@@ -86,13 +86,38 @@ static size_t get_hash_alloc_greater_or_equal_to(size_t x) {
 /******************************************************************************/
 /* map                                                                        */
 
+// CIC: hash maps (dicts, module globals, instance members) keep insertion order like CPython 3.7+.
+// table[0..alloc) holds the entries in insertion order (a deleted one gets key MP_OBJ_SENTINEL), so every
+// existing "for i < alloc: if slot filled" loop iterates in insertion order. The same allocation then holds
+// the number of entries written so far and an open-addressing index (power-of-two size, at most 2/3 full)
+// of uint32 entry numbers + 1 (0 = empty).
+static inline size_t map_idx_size(size_t alloc) {
+    size_t n = 8;
+    while (n * 2 < alloc * 3) {
+        n *= 2;
+    }
+    return n;
+}
+static inline size_t map_table_bytes(size_t alloc) {
+    return alloc * sizeof(mp_map_elem_t) + sizeof(size_t) + map_idx_size(alloc) * sizeof(uint32_t);
+}
+static inline size_t *map_nent(mp_map_t *map) {
+    return (size_t *)&map->table[map->alloc];
+}
+static inline uint32_t *map_idx(mp_map_t *map) {
+    return (uint32_t *)(map_nent(map) + 1);
+}
+size_t mp_map_hash_table_bytes(size_t alloc) {
+    return alloc ? map_table_bytes(alloc) : 0;
+}
+
 void mp_map_init(mp_map_t *map, size_t n) {
     if (n == 0) {
         map->alloc = 0;
         map->table = NULL;
     } else {
         map->alloc = n;
-        map->table = m_new0(mp_map_elem_t, map->alloc);
+        map->table = (mp_map_elem_t *)m_malloc0(map_table_bytes(n));
     }
     map->used = 0;
     map->all_keys_are_qstrs = 1;
@@ -112,14 +137,14 @@ void mp_map_init_fixed_table(mp_map_t *map, size_t n, const mp_obj_t *table) {
 // Differentiate from mp_map_clear() - semantics is different
 void mp_map_deinit(mp_map_t *map) {
     if (!map->is_fixed) {
-        m_del(mp_map_elem_t, map->table, map->alloc);
+        m_del(byte, map->table, mp_map_hash_table_bytes(map->alloc));
     }
     map->used = map->alloc = 0;
 }
 
 void mp_map_clear(mp_map_t *map) {
     if (!map->is_fixed) {
-        m_del(mp_map_elem_t, map->table, map->alloc);
+        m_del(byte, map->table, mp_map_hash_table_bytes(map->alloc));
     }
     map->alloc = 0;
     map->used = 0;
@@ -128,23 +153,41 @@ void mp_map_clear(mp_map_t *map) {
     map->table = NULL;
 }
 
-static void mp_map_rehash(mp_map_t *map) {
+static mp_uint_t map_hash(mp_obj_t index) {
+    if (mp_obj_is_qstr(index)) {
+        return qstr_hash(MP_OBJ_QSTR_VALUE(index));
+    } else {
+        return MP_OBJ_SMALL_INT_VALUE(mp_unary_op(MP_UNARY_OP_HASH, index));
+    }
+}
+
+// Copy the live entries, in order, into a new table with room for at least `want` entries.
+static void mp_map_rehash(mp_map_t *map, size_t want) {
     size_t old_alloc = map->alloc;
-    size_t new_alloc = get_hash_alloc_greater_or_equal_to(map->alloc + 1);
+    size_t old_nent = old_alloc ? *map_nent(map) : 0;
+    size_t new_alloc = want < 4 ? 4 : want;
     DEBUG_printf("mp_map_rehash(%p): " UINT_FMT " -> " UINT_FMT "\n", map, old_alloc, new_alloc);
     mp_map_elem_t *old_table = map->table;
-    mp_map_elem_t *new_table = m_new0(mp_map_elem_t, new_alloc);
+    mp_map_elem_t *new_table = (mp_map_elem_t *)m_malloc0(map_table_bytes(new_alloc));
     // If we reach this point, table resizing succeeded, now we can edit the old map.
     map->alloc = new_alloc;
-    map->used = 0;
-    map->all_keys_are_qstrs = 1;
     map->table = new_table;
-    for (size_t i = 0; i < old_alloc; i++) {
-        if (old_table[i].key != MP_OBJ_NULL && old_table[i].key != MP_OBJ_SENTINEL) {
-            mp_map_lookup(map, old_table[i].key, MP_MAP_LOOKUP_ADD_IF_NOT_FOUND)->value = old_table[i].value;
+    size_t mask = map_idx_size(new_alloc) - 1, n = 0;
+    uint32_t *idx = map_idx(map);
+    for (size_t i = 0; i < old_nent; i++) {
+        mp_obj_t key = old_table[i].key;
+        if (key != MP_OBJ_NULL && key != MP_OBJ_SENTINEL) {
+            size_t pos = map_hash(key) & mask;
+            while (idx[pos]) {
+                pos = (pos + 1) & mask;
+            }
+            idx[pos] = n + 1;
+            new_table[n++] = old_table[i];
         }
     }
-    m_del(mp_map_elem_t, old_table, old_alloc);
+    *map_nent(map) = n;
+    map->used = n;
+    m_del(byte, old_table, mp_map_hash_table_bytes(old_alloc));
 }
 
 // MP_MAP_LOOKUP behaviour:
@@ -235,89 +278,60 @@ mp_map_elem_t *MICROPY_WRAP_MP_MAP_LOOKUP(mp_map_lookup)(mp_map_t * map, mp_obj_
 
     if (map->alloc == 0) {
         if (lookup_kind == MP_MAP_LOOKUP_ADD_IF_NOT_FOUND) {
-            mp_map_rehash(map);
+            mp_map_rehash(map, 4);
         } else {
             return NULL;
         }
     }
 
     // get hash of index, with fast path for common case of qstr
-    mp_uint_t hash;
-    if (mp_obj_is_qstr(index)) {
-        hash = qstr_hash(MP_OBJ_QSTR_VALUE(index));
-    } else {
-        hash = MP_OBJ_SMALL_INT_VALUE(mp_unary_op(MP_UNARY_OP_HASH, index));
-    }
+    mp_uint_t hash = map_hash(index);
 
-    size_t pos = hash % map->alloc;
-    size_t start_pos = pos;
-    mp_map_elem_t *avail_slot = NULL;
     for (;;) {
-        mp_map_elem_t *slot = &map->table[pos];
-        if (slot->key == MP_OBJ_NULL) {
-            // found NULL slot, so index is not in table
-            if (lookup_kind == MP_MAP_LOOKUP_ADD_IF_NOT_FOUND) {
-                map->used += 1;
-                if (avail_slot == NULL) {
-                    avail_slot = slot;
-                }
-                avail_slot->key = index;
-                avail_slot->value = MP_OBJ_NULL;
-                if (!mp_obj_is_qstr(index)) {
-                    map->all_keys_are_qstrs = 0;
-                }
-                return avail_slot;
-            } else {
-                return NULL;
+        size_t mask = map_idx_size(map->alloc) - 1;
+        uint32_t *idx = map_idx(map);
+        size_t pos = hash & mask;
+        for (;;) {
+            uint32_t ix = idx[pos];
+            if (ix == 0) {
+                break;
             }
-        } else if (slot->key == MP_OBJ_SENTINEL) {
-            // found deleted slot, remember for later
-            if (avail_slot == NULL) {
-                avail_slot = slot;
-            }
-        } else if (slot->key == index || (!compare_only_ptrs && mp_obj_equal(slot->key, index))) {
-            // found index
-            // Note: CPython does not replace the index; try x={True:'true'};x[1]='one';x
-            if (lookup_kind == MP_MAP_LOOKUP_REMOVE_IF_FOUND) {
-                // delete element in this slot
-                map->used--;
-                if (map->table[(pos + 1) % map->alloc].key == MP_OBJ_NULL) {
-                    // optimisation if next slot is empty
-                    slot->key = MP_OBJ_NULL;
-                } else {
+            mp_map_elem_t *slot = &map->table[ix - 1];
+            if (slot->key != MP_OBJ_SENTINEL
+                && (slot->key == index || (!compare_only_ptrs && mp_obj_equal(slot->key, index)))) {
+                // found index
+                // Note: CPython does not replace the index; try x={True:'true'};x[1]='one';x
+                if (lookup_kind == MP_MAP_LOOKUP_REMOVE_IF_FOUND) {
+                    // delete element: the entry stays as a tombstone until the next rehash
+                    // keep slot->value so that caller can access it if needed
+                    map->used--;
                     slot->key = MP_OBJ_SENTINEL;
+                } else {
+                    MAP_CACHE_SET(index, ix - 1);
                 }
-                // keep slot->value so that caller can access it if needed
+                return slot;
             }
-            MAP_CACHE_SET(index, pos);
+            pos = (pos + 1) & mask;
+        }
+        // index is not in table
+        if (lookup_kind != MP_MAP_LOOKUP_ADD_IF_NOT_FOUND) {
+            return NULL;
+        }
+        size_t *nent = map_nent(map);
+        if (*nent < map->alloc) {
+            size_t n = (*nent)++;
+            idx[pos] = n + 1;
+            mp_map_elem_t *slot = &map->table[n];
+            map->used += 1;
+            slot->key = index;
+            slot->value = MP_OBJ_NULL;
+            if (!mp_obj_is_qstr(index)) {
+                map->all_keys_are_qstrs = 0;
+            }
             return slot;
         }
-
-        // not yet found, keep searching in this table
-        pos = (pos + 1) % map->alloc;
-
-        if (pos == start_pos) {
-            // search got back to starting position, so index is not in table
-            if (lookup_kind == MP_MAP_LOOKUP_ADD_IF_NOT_FOUND) {
-                if (avail_slot != NULL) {
-                    // there was an available slot, so use that
-                    map->used++;
-                    avail_slot->key = index;
-                    avail_slot->value = MP_OBJ_NULL;
-                    if (!mp_obj_is_qstr(index)) {
-                        map->all_keys_are_qstrs = 0;
-                    }
-                    return avail_slot;
-                } else {
-                    // not enough room in table, rehash it
-                    mp_map_rehash(map);
-                    // restart the search for the new element
-                    start_pos = pos = hash % map->alloc;
-                }
-            } else {
-                return NULL;
-            }
-        }
+        // no room for another entry: compact (and grow) the table, then search again
+        mp_map_rehash(map, map->used * 2 + 1);
     }
 }
 

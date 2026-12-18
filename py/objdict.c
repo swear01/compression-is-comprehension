@@ -269,7 +269,8 @@ mp_obj_t mp_obj_dict_copy(mp_obj_t self_in) {
     other->map.all_keys_are_qstrs = self->map.all_keys_are_qstrs;
     other->map.is_fixed = 0;
     other->map.is_ordered = self->map.is_ordered;
-    memcpy(other->map.table, self->map.table, self->map.alloc * sizeof(mp_map_elem_t));
+    // CIC: a hash map's table also holds its entry count and index (see map.c)
+    memcpy(other->map.table, self->map.table, self->map.is_ordered ? self->map.alloc * sizeof(mp_map_elem_t) : mp_map_hash_table_bytes(self->map.alloc));
     return other_out;
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(dict_copy_obj, mp_obj_dict_copy);
@@ -358,12 +359,12 @@ static mp_obj_t dict_popitem(mp_obj_t self_in) {
     if (self->map.used == 0) {
         mp_raise_msg(&mp_type_KeyError, MP_ERROR_TEXT("popitem(): dictionary is empty"));
     }
-    size_t cur = 0;
-    #if MICROPY_PY_COLLECTIONS_ORDEREDDICT
-    if (self->map.is_ordered) {
-        cur = self->map.used - 1;
+    // CIC: like CPython, pop the most recently inserted item
+    size_t cur = self->map.alloc;
+    while (cur > 0 && !mp_map_slot_is_filled(&self->map, cur - 1)) {
+        cur--;
     }
-    #endif
+    cur--;
     mp_map_elem_t *next = dict_iter_next(self, &cur);
     assert(next);
     self->map.used--;
