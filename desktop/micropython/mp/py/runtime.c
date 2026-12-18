@@ -251,6 +251,22 @@ mp_obj_t MICROPY_WRAP_MP_LOAD_GLOBAL(mp_load_global)(qstr qst) {
     }
     mp_map_elem_t *elem = mp_map_lookup(gmap, MP_OBJ_NEW_QSTR(qst), MP_MAP_LOOKUP);
     if (elem == NULL) {
+        // CIC: like CPython, a dict in globals['__builtins__'] replaces the builtins (engine.py runs player
+        // programs with '__builtins__': {}, so print, sorted, str... are NameErrors there)
+        mp_map_elem_t *b = mp_map_lookup(gmap, MP_OBJ_NEW_QSTR(MP_QSTR___builtins__), MP_MAP_LOOKUP);
+        if (b != NULL && mp_obj_is_type(b->value, &mp_type_dict)) {
+            mp_obj_dict_t *bd = MP_OBJ_TO_PTR(b->value);
+            bd->map.is_ns = 1;
+            elem = mp_map_lookup(&bd->map, MP_OBJ_NEW_QSTR(qst), MP_MAP_LOOKUP);
+            if (elem == NULL) {
+                mp_raise_msg_varg(&mp_type_NameError, MP_ERROR_TEXT("name '%q' is not defined"), qst);
+            }
+            ce->qst = qst;
+            ce->map = gmap;
+            ce->epoch = cic_map_epoch;
+            ce->elem = elem;
+            return elem->value;
+        }
         #if MICROPY_CAN_OVERRIDE_BUILTINS
         if (MP_STATE_VM(mp_module_builtins_override_dict) != NULL) {
             // lookup in additional dynamic table of builtins first
@@ -270,7 +286,7 @@ mp_obj_t MICROPY_WRAP_MP_LOAD_GLOBAL(mp_load_global)(qstr qst) {
             #if MICROPY_ERROR_REPORTING <= MICROPY_ERROR_REPORTING_TERSE
             mp_raise_msg(&mp_type_NameError, MP_ERROR_TEXT("name not defined"));
             #else
-            mp_raise_msg_varg(&mp_type_NameError, MP_ERROR_TEXT("name '%q' isn't defined"), qst);
+            mp_raise_msg_varg(&mp_type_NameError, MP_ERROR_TEXT("name '%q' is not defined"), qst);
             #endif
         }
     }

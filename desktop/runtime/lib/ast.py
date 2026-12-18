@@ -1025,6 +1025,7 @@ def _x(n, W):
 
 
 def _target(n, W, top=True):
+    if isinstance(n, Tuple) and not n.elts: W.w('[]'); return   # () = …：MicroPython 不收 () 當對象，[] 意思一樣
     if isinstance(n, Tuple):
         if not top: W.w('(')   # a, (b, c) = …：裡面的 tuple 要留括號，不然會攤平
         for i, e in enumerate(n.elts):
@@ -1079,8 +1080,9 @@ def _stmts(body, ind, W, first=False):
             W.w(k.lower() + ' '); _x(s.test, W); W.w(':'); _suite(s.body, ind + 1, W, head)
         elif k == 'FunctionDef':
             a = s.args
-            if s.decorator_list or a.defaults or a.vararg or a.kwarg or a.kwonlyargs or a.posonlyargs: raise ValueError('unparse: def')
-            W.w(f'def {s.name}(' + ', '.join(a.arg for a in s.args.args) + '):'); _suite(s.body, ind + 1, W, head); continue
+            if s.decorator_list or a.defaults or a.vararg or a.kwarg or a.kwonlyargs: raise ValueError('unparse: def')
+            # def f(a, /)：MicroPython 不認得 /；遊戲的呼叫不能用關鍵字參數，所以寫成一般參數意思一樣
+            W.w(f'def {s.name}(' + ', '.join([x.arg for x in a.posonlyargs] + [x.arg for x in a.args]) + '):'); _suite(s.body, ind + 1, W, head); continue
         else: raise ValueError(f'unparse: {k}')
         if s.orelse:
             W.nl(W.cur); W.w(p + 'else:'); _suite(s.orelse, ind + 1, W, W.cur)

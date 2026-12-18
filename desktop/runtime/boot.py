@@ -5,30 +5,13 @@ import ast
 
 _compile = builtins.compile
 
-# 網頁版的 exec 給 '__builtins__': {}，玩家的程式碰不到 print、sorted 這些內建函式（NameError）。
-# MicroPython 的 exec 不看 __builtins__，所以編譯前把這些名字改掉（_b_ 開頭，玩家自己不能用底線開頭的名字，不會撞到）：
-# 沒定義就用 → NameError，和網頁版一樣；自己 def 或賦值的同名變數照常可以用。
-# range、len、abs、int、min、max、str 是 engine 放進 globals 的，不改。
-KEEP = {'range', 'len', 'abs', 'int', 'min', 'max', 'str'}
-HIDE = {k for k in dir(builtins) if not k.startswith('_')} - KEEP
-
-
-class _Hide(ast.NodeTransformer):
-    def visit_Name(self, n):
-        if n.id in HIDE: n.id = '_b_' + n.id
-        return n
-
-    def visit_FunctionDef(self, n):
-        if n.name in HIDE: n.name = '_b_' + n.name
-        for a in n.args.args:
-            if a.arg in HIDE: a.arg = '_b_' + a.arg
-        self.generic_visit(n)
-        return n
+# 網頁版的 exec 給 '__builtins__': {}，玩家的程式碰不到 print、sorted、str 這些內建函式（NameError）。
+# 我們的 MicroPython 也照 CPython 看 globals['__builtins__']（py/runtime.c），不用再改名字。
 
 
 def compile(src, filename='<string>', mode='exec', *a):
     if isinstance(src, ast.AST):
-        lines = []; src = ast.unparse(_Hide().visit(src), lines)
+        lines = []; src = ast.unparse(src, lines)
         sys._linemap(filename, lines)   # 寫回的原始碼行號可能錯開：frame 和 traceback 換回原本的行號
     return _compile(src, filename, mode)
 
