@@ -32,6 +32,20 @@ class Lines(unittest.TestCase):
         r = json.loads(engine.judge(LEVEL, '', 'def f():\n    return 0\ndata = [0]\nx = f() + min([0] * 200000)\n', PACK))
         self.assertGreater(r['lines'][4], 10000); self.assertLess(r['lines'][2], 10)
 
+    def test_while_condition_line(self):   # while 的條件每次都記給 while 那一行
+        r = json.loads(engine.judge(LEVEL, '', 'data = [0]\nxs = [0] * 200000\ni = 0\nwhile min(xs) == 0 and i < 3:\n    i += 1\n', PACK))
+        self.assertGreater(r['lines'][4], 40000); self.assertLess(r['lines'][5], 100)
+
+    def test_cyclic_intermediate(self):   # 中間自己包含自己：回放不會出錯，照樣找到寫出錯值的那一行
+        L = json.dumps({'id': 't', 'sym': ['A', 'B'], 'data': 'A'})
+        e = json.loads(engine.judge(L, '', 'data = []\ndata.append(data)\ndata = [1]\nx = 0\n', '1', 'zh', '', None, json.dumps({'case': 0, 'at': 0, 'val': 1})))
+        self.assertEqual([x[0] for x in e['events'] if x[1] == e['mark']], [3])
+
+    def test_rgb332_worst(self):
+        L = json.dumps({'id': 't', 'image': {'w': 2, 'h': 1, 'fmt': 'rgb332'}, 'data': engine.base64.b64encode(engine.zlib.compress(bytes([0, 31]))).decode(), 'tol': 'psnr:99'})
+        r = json.loads(engine.judge(L, '', 'img = [32, 0]\n', ''))
+        self.assertEqual(r['worst'], 1)
+
     def test_error_inside_function_keeps_its_line(self):
         r = json.loads(engine.judge(LEVEL, '', 'def f(a):\n    return a[5]\ndata = [0]\nx = f(data)\n', PACK))
         self.assertEqual(r['line'], 2)

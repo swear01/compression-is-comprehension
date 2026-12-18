@@ -117,6 +117,11 @@ class _Instrument(ast.NodeTransformer):
     wrap：玩家的函式包一層，return 時把「目前在第幾行」換回呼叫它的那一行（每行步數不會記到函式最後一行）。"""
     def __init__(self, wrap=False): self.wrap = wrap
 
+    def visit_While(self, n):   # 每次回頭判斷條件：條件花的步數記給 while 那一行（不多收步數）
+        self.generic_visit(n)
+        if self.wrap: n.test = ast.copy_location(ast.BoolOp(ast.Or(), [ast.Call(ast.Name('_hd', ast.Load()), [ast.Constant(n.lineno)], []), n.test]), n.test)
+        return n
+
     def visit_FunctionDef(self, n):
         self.generic_visit(n)
         if self.wrap:
@@ -292,6 +297,11 @@ def _flat_at(v, i, memo=None):
     return None
 
 
+def _safe_at(v, i, memo=None):   # 回放時看的中間結果不一定長得像輸出（可能自己包含自己）：看不了就當作還沒有
+    try: return _flat_at(v, i, memo)
+    except RecursionError: return None
+
+
 def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None):
     """prof：每一行花了幾步（list，以行號為索引，會累加）。
     watch：回放用。{'lo', 'hi'}：步數在這之間時記下每一步的行號和變數，超過 hi 就停；
@@ -316,6 +326,11 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
 
     def _ln(): return line[0]
 
+    def _hd(L):
+        if prof is not None: prof[line[0] or 0] += steps[0] - mark[0]; mark[0] = steps[0]
+        line[0] = L
+        return False
+
     def _rs(L):   # 函式 return 了：之後的步數記回呼叫它的那一行（出錯往外傳時不換，錯誤指著函式裡那一行）
         if sys.exc_info()[1] is not None: return
         if prof is not None: prof[line[0] or 0] += steps[0] - mark[0]; mark[0] = steps[0]
@@ -326,7 +341,7 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
         if 'at' in w:   # 記下那個位置最後一次「變成」錯的值是在哪一步（之後又改對、再改錯，算最後那次）
             if s < w.get('next', 0): return
             v = g.get(w['var'])
-            hit = _flat_at(v, w['at'], w) in w['val']
+            hit = _safe_at(v, w['at'], w) in w['val']
             c = w.get('cost', 1)   # 整數的 list、字串：一下就查得到，每一步都看；多層的 list 要數，隔久一點再看（平均每步不到多看一個）
             w['next'] = s + (1 if c <= 1 else max(16, c)); w['exact'] = c <= 1
             if hit and not w.get('on'): w['found'] = s; w['back'] = True; w['gap'] = s - w.get('prev', 0)   # 上次看到這次之間寫的
@@ -342,7 +357,7 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
         d, x = 0, f
         while x is not None and x.f_code.co_name != '<module>': d += 1; x = x.f_back
         w['depth'].append(d)   # 第幾層函式（找寫出錯值的那一行時，跳過已經 return 的函式）
-        if 'probe' in w: var, at, val = w['probe']; w['hits'].append(_flat_at(g.get(var), at, w) in val)   # 這一步開始前，那個位置是不是已經是錯的值
+        if 'probe' in w: var, at, val = w['probe']; w['hits'].append(_safe_at(g.get(var), at, w) in val)   # 這一步開始前，那個位置是不是已經是錯的值
 
     def _op(a, b, o):
         if isinstance(a, int) and isinstance(b, int):
@@ -403,7 +418,7 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
 
     env = {k: _one(v) if v is str else v for k, v in env.items()}
     g = {'__builtins__': {}, 'range': range, 'len': len, 'abs': _one(abs), 'int': _one(int), 'min': _many(min), 'max': _many(max),
-         **env, '_t': _t, '_tl': _tl, '_ln': _ln, '_rs': _rs, '_op': _op, '_aug': _aug, '_cmp': _cmp, '_un': _un}
+         **env, '_t': _t, '_tl': _tl, '_ln': _ln, '_rs': _rs, '_hd': _hd, '_op': _op, '_aug': _aug, '_cmp': _cmp, '_un': _un}
     if card:
         spec, gpu = card
         def infer(weights):
@@ -423,7 +438,7 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
         if libs: exec(_LIBCODE, g)   # 先放進函式庫；玩家自己 def 的同名函式會蓋掉它
         code = compile(tree, '<program>', 'exec'); check_bytecode(code)
         exec(code, g)
-        if watch is not None and 'at' in watch and not watch.get('on') and _flat_at(g.get(watch['var']), watch['at']) in watch['val']:
+        if watch is not None and 'at' in watch and not watch.get('on') and _safe_at(g.get(watch['var']), watch['at']) in watch['val']:
             watch['found'] = steps[0]; watch['back'] = False   # 最後一行才寫出來：沒有下一步可以看到，就是最後那一行
     except (GameError, _TraceDone) as e:
         if isinstance(e, GameError) and e.line is None: e.line = line[0]
@@ -818,7 +833,10 @@ def judge(level_json, encoder_src, program_src, pack_src='', lang='zh', given=''
                     r['diff'], r['error'] = _diff_img(show, data, spec)
                     if parse_tol(L.get('tol'))[0] != 'lossless':
                         r['error'] = tol_msg(L.get('tol'), se, mx, n)
-                        r['worst'] = max(range(len(data)), key=lambda j: abs(show[j] - data[j]))   # 有損：回放看誤差最大的那個值，不是第一個有一點點不同的
+                        if spec['fmt'] == 'rgb332':   # 一個 byte 是三個顏色：照展開後的誤差比
+                            err = lambda j: max(abs(a - b) for a, b in zip(EXPAND332[show[j]], EXPAND332[data[j]]))
+                        else: err = lambda j: abs(show[j] - data[j])
+                        r['worst'] = max(range(len(data)), key=err)   # 有損：回放看誤差最大的那個值，不是第一個有一點點不同的
                         fr = spec.get('frames', 1)
                         if fr > 1:   # 有損影片：畫面跳到誤差最大的那一幀，不是第一個有一點點不同的
                             m = len(data) // fr
