@@ -9,11 +9,12 @@ const ready = (async () => {
 })();
 ready.catch(e => postMessage({ fail:String(e?.message ?? e) }));
 onmessage = async e => {
-  const { id, args } = e.data;
+  const { id, args, dbg } = e.data;
   let judge;
   try { judge = await ready; } catch { return; }   // 載不起來已經回報 fail，畫面會改在自己那邊判定
   try {
     // 4-9：第一次 infer 先回權重，WebGPU 算完帶像素重跑；沒有 GPU 或失敗就傳 null 走 CPU
+    if (dbg) return postMessage({ id, out:judge(...args, null, dbg) });   // 回放：只重跑出事前那一段，4-9 走 CPU
     const level = JSON.parse(args[0]);
     if (level.id !== '4-9' || !self.navigator?.gpu) return postMessage({ id, out:judge(...args) });
     const first = judge(...args, 'request'), req = JSON.parse(first);

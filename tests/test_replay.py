@@ -1,0 +1,73 @@
+# 回放和每行步數的單元測試：每行步數加起來等於總步數、不改變步數；回放停在寫出錯字的那一行、當掉的那一行、超過上限的地方。
+# 用法：python3 -I -m unittest discover -s tests -v   （在專案根目錄）
+import json, os, sys, unittest
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import engine
+
+LEVEL = json.dumps({'id': 't', 'sym': ['A', 'B', 'C'], 'data': 'ABCABCACCCBA'})
+PACK = '012012032210'
+DEC = '''data = []
+i = 0
+while i < len(pack):
+    c = int(pack[i])
+    if c == 3:
+        data.append(1)
+    else:
+        data.append(c)
+    i += 1
+'''
+
+
+def judge(dec, dbg=None):
+    return json.loads(engine.judge(LEVEL, '', dec, PACK, 'zh', '', None, dbg))
+
+
+class Lines(unittest.TestCase):
+    def test_sum_is_total(self):
+        r = judge(DEC)
+        self.assertEqual(sum(r['lines']), r['steps'])
+        self.assertGreater(r['lines'][9], 0)   # i += 1 每一圈都跑
+
+    def test_same_steps_as_before(self):
+        g, n = engine._exec(DEC.replace('pack', '"' + PACK + '"'), {}, 10 ** 6)
+        g2, n2 = engine._exec(DEC.replace('pack', '"' + PACK + '"'), {}, 10 ** 6, prof=[])
+        self.assertEqual(n, n2)
+
+
+class Replay(unittest.TestCase):
+    def test_wrong_output(self):
+        r = judge(DEC); self.assertEqual(r['diff'], 7)
+        v = ['A', 'B', 'C'].index(r['outputs'][0][r['diff']])
+        e = judge(DEC, json.dumps({'case': 0, 'at': r['diff'], 'val': v}))
+        before = [x for x in e['events'] if x[1] < e['end']]
+        self.assertEqual(before[-1][0], 6)   # data.append(1) 寫出錯的那個字
+        self.assertEqual(before[-1][2]['c'], '3')
+
+    def test_crash(self):
+        dec = DEC.replace('    i += 1', '    i += 1\n    x = data[i + 5]')
+        r = judge(dec); self.assertEqual(r['line'], 10); self.assertIn('at', r)
+        e = judge(dec, json.dumps({'case': 0, 'step': r['at']}))
+        self.assertEqual(e['events'][-1][0], 10); self.assertIn('IndexError', e['error'])
+
+    def test_step_limit_keeps_window_small(self):
+        dec = 'data = []\nwhile 1:\n    data.append(0)\n'
+        r = judge(dec); self.assertIn('at', r)
+        e = judge(dec, json.dumps({'case': 0, 'step': r['at']}))
+        self.assertEqual(len(e['events']), engine.REPLAY)
+        self.assertTrue(all(x[0] == 3 for x in e['events']))
+
+    def test_functions_show_locals_and_outside(self):
+        dec = 'def f(a):\n    b = a + 1\n    return b\ndata = []\ndata.append(f(1))\ndata.append(f(5))\n'
+        r = judge(dec)
+        self.assertIn('at', r)
+        e = judge(dec, json.dumps({'case': 0, 'step': r['at']}))
+        ev = [x for x in e['events'] if len(x) > 3]
+        self.assertTrue(ev and ev[-1][3] == 'f' and 'a' in ev[-1][2] and 'data' in ev[-1][4])
+
+    def test_short(self):
+        self.assertEqual(engine._short(list(range(20))), '[0, 1, 2, …, 16, 17, 18, 19] (20)')
+        self.assertEqual(engine._short([[1, 2], []]), '[[…](2), []]')
+
+
+if __name__ == '__main__':
+    unittest.main()
