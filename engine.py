@@ -312,6 +312,7 @@ CMP = {'Eq': O.eq, 'NotEq': O.ne, 'Lt': O.lt, 'LtE': O.le, 'Gt': O.gt, 'GtE': O.
 UNOPS = {'USub': O.neg, 'UAdd': O.pos, 'Invert': O.invert}
 FAST = ('Add', 'Sub', 'Mult', 'FloorDiv', 'Mod', 'LShift', 'RShift', 'BitAnd', 'BitOr', 'BitXor')   # 原地算的運算（Pow 一律走 _opx；乘法、左移先檢查兩邊）
 M62 = 1 << 62
+NEST = 1000   # list 最多包幾層（比較、轉字串時檢查；Pyodide 約 4000 層就會整個當掉）
 SCAN = 16   # 要一個一個比較的（in、==、max、min）：每 16 個元素多 1 步
 
 
@@ -334,14 +335,15 @@ def scan(v):
         if max(map(int.bit_length, v), default=0) < 128: return len(v) // SCAN
         return len(v) // SCAN + sum(map(int.bit_length, v)) // 64
     if kinds <= {str}: return (len(v) + sum(map(len, v))) // SCAN
-    n = w = 0; stack = [v]; seen = set()   # 混在一起或有巢狀：一個一個看（照樣是收了錢才做的量）
+    n = w = 0; stack = [v]; deps = [0]; seen = set()   # 混在一起或有巢狀：一個一個看（照樣是收了錢才做的量）
     while stack:
-        x = stack.pop()
+        x = stack.pop(); d = deps.pop()
         if id(x) in seen: continue
+        if d > NEST: raise RecursionError('maximum recursion depth exceeded')   # 包太多層：網頁版 Pyodide 比較、印出時 C 堆疊會爆掉（整個當掉）
         seen.add(id(x)); n += len(x)
         for y in x:
             ty = type(y)
-            if ty is list or ty is tuple: stack.append(y)
+            if ty is list or ty is tuple: stack.append(y); deps.append(d + 1)
             elif ty is str: n += len(y)
             elif ty is int: w += y.bit_length() // 64
     return n // SCAN + w
@@ -366,6 +368,10 @@ def _short(v, deep=0):
         return o + ', '.join(_short(x, 1) for x in v[:3]) + ', …, ' + ', '.join(_short(x, 1) for x in v[-4:]) + f'{c} ({n})'
     if t is range: return f'range({v.start}, {v.stop})' if v.step == 1 else f'range({v.start}, {v.stop}, {v.step})'
     return ''
+
+
+def _shown(x):   # 錯誤訊息裡的值：list 用 _short（很長或包很多層時 repr 太長，也會撐爆 Pyodide 的 C 堆疊）
+    return _short(x) if type(x) in (list, tuple) else repr(x)
 
 
 def _has_word(w, s):   # w 在 s 裡是一個完整的名字（前後不是名字的字）；不用 re 的 \b：桌面版 MicroPython 的 re 沒有 \b
@@ -594,6 +600,7 @@ def _exec(src, env, limit, start=0, libs=False, card=None, prof=None, watch=None
     def _one(f):   # abs、int、str：照參數大小
         def g(*a):
             if a: _charge(size(a[0]))
+            if a and f is str and type(a[0]) in (list, tuple): scan(a[0])   # 只檢查層數（包太多層會丟 RecursionError），不收錢
             return f(*a)
         return g
 
@@ -659,7 +666,7 @@ def _symbols(v, sym):
                 if c not in sym: raise GameError(tr(f'符號表裡沒有 {c!r}', f'{c!r} is not in the symbol table'))
                 out.append(sym.index(c))
         elif type(x) is int and 0 <= x < len(sym): out.append(x)
-        else: raise GameError(tr(f'data 裡只能放 0–{len(sym) - 1} 的整數或字串，有一個是 {x!r}', f'data may hold only integers 0–{len(sym) - 1} or strings, found {x!r}'))
+        else: raise GameError(tr(f'data 裡只能放 0–{len(sym) - 1} 的整數或字串，有一個是 {_shown(x)}', f'data may hold only integers 0–{len(sym) - 1} or strings, found {_shown(x)}'))
     return out
 
 
@@ -935,7 +942,7 @@ class Relay:
                 if self.last and self.last[0] == len(self.seq): self.cost.append(round(math.log2(RELAY_M / self.last[1][x]), 2))
                 else: self.cost.append(None)
                 self.seq.append(x)
-            else: raise GameError(tr(f'data 裡只能放 0–{len(self.sym) - 1} 的整數或字串，有一個是 {x!r}', f'data may hold only integers 0–{len(self.sym) - 1} or strings, found {x!r}'))
+            else: raise GameError(tr(f'data 裡只能放 0–{len(self.sym) - 1} 的整數或字串，有一個是 {_shown(x)}', f'data may hold only integers 0–{len(self.sym) - 1} or strings, found {_shown(x)}'))
         self.used = len(data); _relay_learn(self.mine, self.seq, n0, len(self.seq))
     def __call__(self, data):
         self.sync(data)
@@ -1031,7 +1038,7 @@ def flatten(v, cap, name='img'):
                 opened += 1   # 自己包含自己的 list 會一直往下走，永遠碰不到整數：開了太多層 list 就停
                 if opened > 4 * cap + 16: raise GameError(tr(f'{name} 裡的 list 太多層（或是自己包含自己）', f'{name} has too many nested lists (or contains itself)'))
                 stack.append(iter(x)); break
-            if type(x) is not int: raise GameError(tr(f'{name} 裡只能放整數，有一個是 {x!r}', f'{name} may hold only integers, found {x!r}'))
+            if type(x) is not int: raise GameError(tr(f'{name} 裡只能放整數，有一個是 {_shown(x)}', f'{name} may hold only integers, found {_shown(x)}'))
             out.append(x)
             if len(out) > cap: return out
         else: stack.pop()

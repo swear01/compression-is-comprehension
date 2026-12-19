@@ -10,6 +10,7 @@
 #include "py/mpz.h"
 
 #define SCAN 16
+#define NEST 1000   // engine.NEST：list 最多包幾層
 #define BIG (1 << 22)
 
 typedef struct {
@@ -106,21 +107,26 @@ static mp_int_t scan(mp_obj_t v) {
     // 混在一起或有巢狀：一個一個看（看過的 list 不再看，和 engine 用 id() 記一樣）
     mp_int_t cnt = 0, w = 0;
     mp_obj_t stack = mp_obj_new_list(0, NULL);
+    mp_obj_t deps = mp_obj_new_list(0, NULL);   // 每個待看的 list 包在第幾層（engine 的 NEST）
     mp_obj_t seen = mp_obj_new_set(0, NULL);
     mp_obj_list_append(stack, v);
+    mp_obj_list_append(deps, MP_OBJ_NEW_SMALL_INT(0));
     for (;;) {
         size_t sn; mp_obj_t *sit; mp_obj_list_get(stack, &sn, &sit);
         if (sn == 0) break;
         mp_obj_list_t *sl = MP_OBJ_TO_PTR(stack);
         mp_obj_t x = sl->items[--sl->len];   // 從尾巴拿
+        mp_obj_list_t *dl = MP_OBJ_TO_PTR(deps);
+        mp_int_t d = MP_OBJ_SMALL_INT_VALUE(dl->items[--dl->len]);
         mp_obj_t key = mp_obj_new_int_from_uint((mp_uint_t)MP_OBJ_TO_PTR(x));
         if (mp_obj_is_true(mp_binary_op(MP_BINARY_OP_IN, key, seen))) continue;
+        if (d > NEST) mp_raise_recursion_depth();   // 包太多層（和 engine 一樣丟 RecursionError）
         mp_obj_set_store(seen, key);
         mp_obj_t *xi; mp_int_t xn = seq_items(x, &xi);
         cnt += xn;
         for (mp_int_t i = 0; i < xn; i++) {
             mp_obj_t y = xi[i];
-            if (is_list(y) || is_tuple(y)) mp_obj_list_append(stack, y);
+            if (is_list(y) || is_tuple(y)) { mp_obj_list_append(stack, y); mp_obj_list_append(deps, MP_OBJ_NEW_SMALL_INT(d + 1)); }
             else if (is_str(y)) cnt += olen(y);
             else if (is_int_exact(y)) w += bitlen(y) / 64;
         }
