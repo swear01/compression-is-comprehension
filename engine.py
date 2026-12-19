@@ -323,6 +323,24 @@ def size(v):
     return 0
 
 
+def _nest_check(v):
+    """最長的路包超過 NEST 層、或自己包含自己：丟 RecursionError。ht 記每個看完的 list 底下還有幾層，同一個 list 從不同深度碰到也算得對。"""
+    ht = {}; onp = {id(v)}; stack = [[v, [y for y in v if type(y) is list or type(y) is tuple], 0, 0]]
+    while stack:
+        f = stack[-1]; kids = f[1]
+        if f[2] < len(kids):
+            y = kids[f[2]]; f[2] += 1; k = id(y)
+            if k in ht:
+                h = ht[k] + 1
+                if len(stack) + h - 1 > NEST: raise RecursionError('maximum recursion depth exceeded')
+                if h > f[3]: f[3] = h
+            elif k in onp or len(stack) > NEST: raise RecursionError('maximum recursion depth exceeded')   # 自己包含自己，或太深
+            else: onp.add(k); stack.append([y, [z for z in y if type(z) is list or type(z) is tuple], 0, 0])
+        else:
+            stack.pop(); onp.discard(id(f[0])); ht[id(f[0])] = f[3]
+            if stack and f[3] + 1 > stack[-1][3]: stack[-1][3] = f[3] + 1
+
+
 def scan(v):
     """一個一個比較時要看幾步：字串、list、range 每 SCAN 個元素 1 步，整數每 64 bits 1 步。
     list 裡的東西也要比：裡面的 list 一路算進去，裡面的字串照長度、大整數照 bits。"""
@@ -335,10 +353,10 @@ def scan(v):
         if max(map(int.bit_length, v), default=0) < 128: return len(v) // SCAN
         return len(v) // SCAN + sum(map(int.bit_length, v)) // 64
     if kinds <= {str}: return (len(v) + sum(map(len, v))) // SCAN
-    n = w = 0; stack = [v]; deps = [0]; seen = set()   # 混在一起或有巢狀：一個一個看（照樣是收了錢才做的量）
+    n = w = 0; stack = [v]; deps = [0]; seen = set(); shared = False   # 混在一起或有巢狀：一個一個看（照樣是收了錢才做的量）
     while stack:
         x = stack.pop(); d = deps.pop()
-        if id(x) in seen: continue
+        if id(x) in seen: shared = True; continue
         if d > NEST: raise RecursionError('maximum recursion depth exceeded')   # 包太多層：網頁版 Pyodide 比較、印出時 C 堆疊會爆掉（整個當掉）
         seen.add(id(x)); n += len(x)
         for y in x:
@@ -346,6 +364,7 @@ def scan(v):
             if ty is list or ty is tuple: stack.append(y); deps.append(d + 1)
             elif ty is str: n += len(y)
             elif ty is int: w += y.bit_length() // 64
+    if shared: _nest_check(v)   # 有 list 出現兩次以上：上面看到的層數可能比實際少（淺的地方先看過），照最長的路再量一次
     return n // SCAN + w
 
 try: from _cicmeter import scan, size   # 桌面版（MicroPython）：同樣的規則寫成 C（desktop/micropython/cicmeter），網頁版沒有這個模組
