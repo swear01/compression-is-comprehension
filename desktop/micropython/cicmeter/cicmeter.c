@@ -10,6 +10,8 @@
 #include "py/mpz.h"
 
 #define SCAN 16
+#define PKEY(o) MP_OBJ_NEW_SMALL_INT((uintptr_t)MP_OBJ_TO_PTR(o) >> 2)   // 用位址當 key（和 engine 用 id() 一樣）
+#define NEST 1000   // engine.NEST：list 最多包幾層
 #define BIG (1 << 22)
 
 typedef struct {
@@ -103,26 +105,57 @@ static mp_int_t scan(mp_obj_t v) {
         for (mp_int_t i = 0; i < n; i++) s += olen(it[i]);
         return s / SCAN;
     }
-    // 混在一起或有巢狀：一個一個看（看過的 list 不再看，和 engine 用 id() 記一樣）
+    // 混在一起或有巢狀：每個 list 看一次，順便量最深包幾層（engine.scan：最長的路超過 NEST 層、或自己包含自己就丟 RecursionError）
     mp_int_t cnt = 0, w = 0;
-    mp_obj_t stack = mp_obj_new_list(0, NULL);
-    mp_obj_t seen = mp_obj_new_set(0, NULL);
-    mp_obj_list_append(stack, v);
+    mp_obj_t ht = mp_obj_new_dict(0);    // 看完的 list → 底下還有幾層
+    mp_obj_t onp = mp_obj_new_dict(0);   // 目前這條路上的 list
+    mp_obj_t fx = mp_obj_new_list(0, NULL), fk = mp_obj_new_list(0, NULL), fi = mp_obj_new_list(0, NULL), fh = mp_obj_new_list(0, NULL);
+    mp_obj_t x = v;
     for (;;) {
-        size_t sn; mp_obj_t *sit; mp_obj_list_get(stack, &sn, &sit);
-        if (sn == 0) break;
-        mp_obj_list_t *sl = MP_OBJ_TO_PTR(stack);
-        mp_obj_t x = sl->items[--sl->len];   // 從尾巴拿
-        mp_obj_t key = mp_obj_new_int_from_uint((mp_uint_t)MP_OBJ_TO_PTR(x));
-        if (mp_obj_is_true(mp_binary_op(MP_BINARY_OP_IN, key, seen))) continue;
-        mp_obj_set_store(seen, key);
-        mp_obj_t *xi; mp_int_t xn = seq_items(x, &xi);
-        cnt += xn;
-        for (mp_int_t i = 0; i < xn; i++) {
-            mp_obj_t y = xi[i];
-            if (is_list(y) || is_tuple(y)) mp_obj_list_append(stack, y);
-            else if (is_str(y)) cnt += olen(y);
-            else if (is_int_exact(y)) w += bitlen(y) / 64;
+        if (x != MP_OBJ_NULL) {   // 進入 x：算元素、收集裡面的 list
+            mp_obj_t *xi; mp_int_t xn = seq_items(x, &xi);
+            mp_obj_t kids = mp_obj_new_list(0, NULL);
+            cnt += xn;
+            for (mp_int_t i = 0; i < xn; i++) {
+                mp_obj_t y = xi[i];
+                if (is_list(y) || is_tuple(y)) mp_obj_list_append(kids, y);
+                else if (is_str(y)) cnt += olen(y);
+                else if (is_int_exact(y)) w += bitlen(y) / 64;
+            }
+            mp_map_lookup(mp_obj_dict_get_map(onp), PKEY(x), MP_MAP_LOOKUP_ADD_IF_NOT_FOUND)->value = mp_const_true;
+            mp_obj_list_append(fx, x); mp_obj_list_append(fk, kids);
+            mp_obj_list_append(fi, MP_OBJ_NEW_SMALL_INT(0)); mp_obj_list_append(fh, MP_OBJ_NEW_SMALL_INT(0));
+            x = MP_OBJ_NULL;
+        }
+        mp_obj_list_t *lx = MP_OBJ_TO_PTR(fx), *lk = MP_OBJ_TO_PTR(fk), *li = MP_OBJ_TO_PTR(fi), *lh = MP_OBJ_TO_PTR(fh);
+        size_t depth = lx->len;
+        if (depth == 0) break;
+        size_t t = depth - 1;
+        size_t kn; mp_obj_t *ki; mp_obj_list_get(lk->items[t], &kn, &ki);
+        mp_int_t i = MP_OBJ_SMALL_INT_VALUE(li->items[t]);
+        if ((size_t)i < kn) {
+            mp_obj_t y = ki[i];
+            li->items[t] = MP_OBJ_NEW_SMALL_INT(i + 1);
+            mp_map_elem_t *e = mp_map_lookup(mp_obj_dict_get_map(ht), PKEY(y), MP_MAP_LOOKUP);
+            if (e != NULL) {
+                mp_int_t h = MP_OBJ_SMALL_INT_VALUE(e->value) + 1;
+                if ((mp_int_t)depth + h - 1 > NEST) mp_raise_recursion_depth();
+                if (h > MP_OBJ_SMALL_INT_VALUE(lh->items[t])) lh->items[t] = MP_OBJ_NEW_SMALL_INT(h);
+            } else if (mp_map_lookup(mp_obj_dict_get_map(onp), PKEY(y), MP_MAP_LOOKUP) != NULL) {
+                mp_raise_recursion_depth();   // 自己包含自己
+            } else if (depth > NEST) {
+                mp_raise_recursion_depth();
+            } else {
+                x = y;
+            }
+        } else {   // x 看完：記下底下有幾層，交給上一層
+            mp_obj_t node = lx->items[t], hh = lh->items[t];
+            lx->len--; lk->len--; li->len--; lh->len--;
+            mp_map_lookup(mp_obj_dict_get_map(onp), PKEY(node), MP_MAP_LOOKUP_REMOVE_IF_FOUND);
+            mp_map_lookup(mp_obj_dict_get_map(ht), PKEY(node), MP_MAP_LOOKUP_ADD_IF_NOT_FOUND)->value = hh;
+            if (t > 0 && MP_OBJ_SMALL_INT_VALUE(hh) + 1 > MP_OBJ_SMALL_INT_VALUE(lh->items[t - 1])) {
+                lh->items[t - 1] = MP_OBJ_NEW_SMALL_INT(MP_OBJ_SMALL_INT_VALUE(hh) + 1);
+            }
         }
     }
     return cnt / SCAN + w;
